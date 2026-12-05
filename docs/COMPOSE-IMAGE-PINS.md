@@ -19,10 +19,10 @@ Dockerfile build args (when set): `rust:1.100.0-alpine@sha256:8d0e82abfdf9a38071
 | Service | Image |
 |---------|--------|
 | postgres | same as above |
-| gateway | `ghcr.io/synapticfour/ferrum:v0.3.13-full-infra@sha256:bfef9ecfa72fbd641fa19a464186796e329ba0808761c5dc00f3b86a53c7d658` |
-| ui | `ghcr.io/synapticfour/ferrum-ui:v0.3.13@sha256:ead8237a7ca619b8bf74fe46a938174408812710e8df99c62f9a267748f21521` |
+| gateway | `ghcr.io/synapticfour/ferrum:v0.3.17-full-infra@sha256:01a179b87db0d051b928a9b44e0c61d29c9786fe7e221e80e1afe56a52de8adb` |
+| ui | `ghcr.io/synapticfour/ferrum-ui:v0.3.17@sha256:e196d754f15081c23257d91ac9733f141606909990aaa48fce864780f7147ab6` |
 
-Gateway and UI digests are the multi-arch index (linux/amd64 and linux/arm64) from the image workflow of tag v0.3.13 (Actions run 44904447775), so the demo has no `platform:` line and runs natively on arm64 hosts.
+Gateway and UI digests are the multi-arch index (linux/amd64 and linux/arm64) from the image workflow of tag v0.3.17 (Actions run 47525477116), so the demo has no `platform:` line and runs natively on arm64 hosts.
 | nginx | same as above |
 
 ## `deploy/docker-compose.ga4gh-infra.yml`
