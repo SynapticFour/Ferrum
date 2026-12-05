@@ -20,13 +20,15 @@ fn multipart_err(e: MultipartError) -> DrsError {
     };
     DrsError::Validation(message)
 }
-use ferrum_crypt4gh::{recipient_keys_from_pubkey, stream_encrypt, KeyStore, LocalKeyStore};
+use ferrum_crypt4gh::{
+    recipient_keys_from_pubkey, stream_decrypt, stream_encrypt, C4ghKeys, KeyStore, LocalKeyStore,
+};
 use ferrum_storage::TransferDirection;
 use sha2::{Digest, Sha256, Sha512};
 use std::collections::HashSet;
 use std::path::Path;
 use std::sync::Arc;
-use tokio::io::AsyncReadExt;
+use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite};
 use utoipa::ToSchema;
 
 /// Parsed multipart fields for file ingest (GA4GH `/ingest/file` and `/api/v1/ingest/upload`).
@@ -584,6 +586,105 @@ pub async fn process_upload_from_spooled(
     })
 }
 
+struct RunningDigests {
+    sha256: Sha256,
+    sha512: Sha512,
+    md5: md5::Context,
+}
+
+struct DigestWriter {
+    digests: std::sync::Arc<std::sync::Mutex<RunningDigests>>,
+}
+
+impl AsyncWrite for DigestWriter {
+    fn poll_write(
+        self: std::pin::Pin<&mut Self>,
+        _cx: &mut std::task::Context<'_>,
+        buf: &[u8],
+    ) -> std::task::Poll<std::io::Result<usize>> {
+        let mut guard = match self.digests.lock() {
+            Ok(guard) => guard,
+            Err(_) => {
+                return std::task::Poll::Ready(Err(std::io::Error::other(
+                    "checksum digest lock poisoned",
+                )));
+            }
+        };
+        guard.sha256.update(buf);
+        guard.sha512.update(buf);
+        guard.md5.consume(buf);
+        std::task::Poll::Ready(Ok(buf.len()))
+    }
+
+    fn poll_flush(
+        self: std::pin::Pin<&mut Self>,
+        _cx: &mut std::task::Context<'_>,
+    ) -> std::task::Poll<std::io::Result<()>> {
+        std::task::Poll::Ready(Ok(()))
+    }
+
+    fn poll_shutdown(
+        self: std::pin::Pin<&mut Self>,
+        _cx: &mut std::task::Context<'_>,
+    ) -> std::task::Poll<std::io::Result<()>> {
+        std::task::Poll::Ready(Ok(()))
+    }
+}
+
+fn finish_digests(digests: &mut RunningDigests) -> (String, String, String) {
+    let sha256 = hex::encode(std::mem::replace(&mut digests.sha256, Sha256::new()).finalize());
+    let sha512 = hex::encode(std::mem::replace(&mut digests.sha512, Sha512::new()).finalize());
+    let md5_hex = format!(
+        "{:x}",
+        std::mem::replace(&mut digests.md5, md5::Context::new()).compute()
+    );
+    (sha256, sha512, md5_hex)
+}
+
+/// SHA-256, SHA-512, and MD5 of the logical file.
+/// Encrypted objects are decrypted with the node key first, so the advertised checksum
+/// matches the plaintext `/stream` returns. Plain objects are hashed as stored.
+async fn digest_stored_or_plaintext<R>(
+    mut reader: R,
+    decrypt_keys: Option<Vec<C4ghKeys>>,
+) -> std::result::Result<(String, String, String), String>
+where
+    R: AsyncRead + Unpin + Send + 'static,
+{
+    if let Some(keys) = decrypt_keys {
+        let digests = std::sync::Arc::new(std::sync::Mutex::new(RunningDigests {
+            sha256: Sha256::new(),
+            sha512: Sha512::new(),
+            md5: md5::Context::new(),
+        }));
+        let writer = DigestWriter {
+            digests: std::sync::Arc::clone(&digests),
+        };
+        stream_decrypt(&keys, reader, writer, None)
+            .await
+            .map_err(|e| e.to_string())?;
+        let mut guard = digests.lock().map_err(|e| e.to_string())?;
+        return Ok(finish_digests(&mut guard));
+    }
+
+    let mut buf = vec![0u8; 64 * 1024];
+    let mut running = RunningDigests {
+        sha256: Sha256::new(),
+        sha512: Sha512::new(),
+        md5: md5::Context::new(),
+    };
+    loop {
+        let n = reader.read(&mut buf).await.map_err(|e| e.to_string())?;
+        if n == 0 {
+            break;
+        }
+        running.sha256.update(&buf[..n]);
+        running.sha512.update(&buf[..n]);
+        running.md5.consume(&buf[..n]);
+    }
+    Ok(finish_digests(&mut running))
+}
+
 pub fn spawn_checksum_job(
     state: Arc<AppState>,
     repo: Arc<crate::repo::DrsRepo>,
@@ -613,8 +714,22 @@ pub fn spawn_checksum_job(
     let storage_key_bg = storage_key.clone();
     let object_id_bg = object_id.clone();
     let storage_bg = storage;
+    let key_dir = state.crypt4gh_key_dir.clone();
+    let key_id = state.crypt4gh_master_key_id.clone();
     tokio::spawn(async move {
-        let mut reader = match storage_bg.get(&storage_key_bg).await {
+        let encrypted = match repo.get_storage_ref(&object_id_bg).await {
+            Ok(Some((_, _, enc))) => enc,
+            Ok(None) => false,
+            Err(e) => {
+                tracing::error!(object_id = %object_id_bg, error = %e, "checksum compute: storage ref lookup failed");
+                let _ = repo
+                    .set_checksum_status(&object_id_bg, &format!("failed:{e}"))
+                    .await;
+                return;
+            }
+        };
+
+        let reader = match storage_bg.get(&storage_key_bg).await {
             Ok(r) => r,
             Err(e) => {
                 tracing::error!(object_id = %object_id_bg, error = %e, "checksum compute: failed to open storage object");
@@ -625,33 +740,51 @@ pub fn spawn_checksum_job(
             }
         };
 
-        let mut buf = vec![0u8; 64 * 1024];
-        let mut sha256 = Sha256::new();
-        let mut sha512 = Sha512::new();
-        let mut md5_hasher = md5::Context::new();
-
-        loop {
-            let n = match reader.read(&mut buf).await {
-                Ok(n) => n,
+        let decrypt_keys = if encrypted {
+            let Some(dir) = key_dir else {
+                tracing::error!(object_id = %object_id_bg, "checksum compute: encrypted object and no Crypt4GH key dir");
+                let _ = repo
+                    .set_checksum_status(&object_id_bg, "failed:crypt4gh key dir unset")
+                    .await;
+                return;
+            };
+            let ks = LocalKeyStore::new(dir.as_path());
+            match ks.get_private_key(&key_id).await {
+                Ok(Some(keys)) => Some(keys),
+                Ok(None) => {
+                    tracing::error!(object_id = %object_id_bg, key_id = %key_id, "checksum compute: Crypt4GH private key missing");
+                    let _ = repo
+                        .set_checksum_status(&object_id_bg, "failed:crypt4gh private key missing")
+                        .await;
+                    return;
+                }
                 Err(e) => {
-                    tracing::error!(object_id = %object_id_bg, error = %e, "checksum compute: read failed");
+                    tracing::error!(object_id = %object_id_bg, error = %e, "checksum compute: Crypt4GH key store");
                     let _ = repo
                         .set_checksum_status(&object_id_bg, &format!("failed:{e}"))
                         .await;
                     return;
                 }
-            };
-            if n == 0 {
-                break;
             }
-            sha256.update(&buf[..n]);
-            sha512.update(&buf[..n]);
-            md5_hasher.consume(&buf[..n]);
-        }
+        } else {
+            None
+        };
 
-        let sha256_hex = hex::encode(sha256.finalize());
-        let sha512_hex = hex::encode(sha512.finalize());
-        let md5_hex = format!("{:x}", md5_hasher.compute());
+        let (sha256_hex, sha512_hex, md5_hex) = match digest_stored_or_plaintext(
+            reader,
+            decrypt_keys,
+        )
+        .await
+        {
+            Ok(sums) => sums,
+            Err(e) => {
+                tracing::error!(object_id = %object_id_bg, error = %e, "checksum compute: digest failed");
+                let _ = repo
+                    .set_checksum_status(&object_id_bg, &format!("failed:{e}"))
+                    .await;
+                return;
+            }
+        };
 
         let checksum_pairs = vec![
             ("sha-256", sha256_hex.as_str()),
@@ -1004,4 +1137,43 @@ pub async fn ingest_batch(
 #[derive(serde::Serialize, ToSchema)]
 pub struct IngestBatchResponse {
     pub ids: Vec<String>,
+}
+
+#[cfg(test)]
+mod checksum_plaintext_tests {
+    use super::digest_stored_or_plaintext;
+    use ferrum_crypt4gh::{encrypt_bytes_for_pubkey, generate_keypair, KeyStore, LocalKeyStore};
+    use sha2::{Digest, Sha256};
+
+    #[tokio::test]
+    async fn encrypted_digest_is_plaintext_not_ciphertext() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let sec = dir.path().join("node.sec");
+        let pub_path = dir.path().join("node.pub");
+        generate_keypair(&sec, &pub_path, Some("")).expect("keypair");
+        let store = LocalKeyStore::new(dir.path());
+        let pubkey = store
+            .get_public_key_bytes("node")
+            .await
+            .expect("public key")
+            .expect("public key bytes");
+        let plain = b"logical-file-bytes-for-drs-checksum";
+        let cipher = encrypt_bytes_for_pubkey(&pubkey, plain).expect("encrypt");
+        let keys = store
+            .get_private_key("node")
+            .await
+            .expect("private key")
+            .expect("private key bytes");
+        let (sha256, _, _) =
+            digest_stored_or_plaintext(std::io::Cursor::new(cipher.clone()), Some(keys))
+                .await
+                .expect("digest");
+        assert_eq!(sha256, hex::encode(Sha256::digest(plain)));
+        assert_ne!(sha256, hex::encode(Sha256::digest(&cipher)));
+
+        let (stored, _, _) = digest_stored_or_plaintext(std::io::Cursor::new(plain.to_vec()), None)
+            .await
+            .expect("plain digest");
+        assert_eq!(stored, hex::encode(Sha256::digest(plain)));
+    }
 }

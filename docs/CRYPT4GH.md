@@ -78,6 +78,10 @@ Configuration (TOML or `FERRUM_ENCRYPTION__*` env):
 
 **Security note:** Plaintext leaves the server over the **TLS** connection only; it is not written to disk as part of this handler. Operators who require Crypt4GH on the wire as well should use re-wrap flows or disable this path.
 
+### DRS checksums are the logical file
+
+`spawn_checksum_job` advertises SHA-256, SHA-512, and MD5 of the bytes `/stream` returns. For an encrypted object that is the plaintext after the node key decrypts it. A plain object is hashed as stored. The catalog `size` stays the stored byte count, header included. If the node key directory or the private key is missing, the checksum status is `failed` and the ciphertext hash is not published. The same `encryption.crypt4gh_key_dir` and `crypt4gh_master_key_id` already used by `/stream` are enough. Image tag `v0.3.16` hashes the stored bytes. This contract starts with the build that contains the change.
+
 ### Benchmarking Plain vs. Crypt4GH (external repos)
 
 For **reproducible** comparisons over the **GA4GH DRS API** (micro-benchmarks, demo stacks), see **[PERFORMANCE-CRYPT4GH.md](PERFORMANCE-CRYPT4GH.md)** — paired objects (same payload), **`GET .../stream`** timing, response header **`X-Ferrum-DRS-Stream-Path`**, structured logs (`ferrum_drs::stream`), and seeded **`microbench-plain-v1`**.
