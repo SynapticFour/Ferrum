@@ -3,8 +3,9 @@
 //!
 //! **Crypt4GH integration:** When `storage_references.is_encrypted = true`, bytes are stored in
 //! Crypt4GH form. `GET /objects/{id}/stream` can decrypt server-side and stream **plaintext** when
-//! `crypt4gh_decrypt_stream` is enabled and a node key is configured. Optional: wrap stream routes
-//! with `Crypt4GHLayer` in the gateway to re-encrypt for the client's public key.
+//! `crypt4gh_decrypt_stream` is enabled and a node key is configured. `X-Crypt4GH-Public-Key`
+//! on that route re-wraps the header instead. The gateway `Crypt4GHLayer` is not mounted:
+//! this handler already chooses plaintext or rewrap.
 
 use crate::presign::S3Presigner;
 use crate::repo::DrsRepo;

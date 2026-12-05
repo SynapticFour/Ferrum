@@ -15,11 +15,14 @@ use axum::{
 };
 use bytes::Bytes;
 use ferrum_core::{FerrumError, Organization, ServiceInfo, ServiceType};
-use ferrum_crypt4gh::{stream_decrypt, KeyStore, LocalKeyStore};
+use ferrum_crypt4gh::{
+    recipient_keys_from_pubkey, stream_decrypt, stream_reencrypt, KeyStore, LocalKeyStore,
+};
 use ferrum_storage::{ObjectStorage, TransferDirection};
 use futures_util::stream::StreamExt;
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
+use std::collections::HashSet;
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -268,7 +271,24 @@ pub async fn get_access(
 
     let range = parse_range_header(headers.get("range"), 0);
     let storage_ref = state.repo.get_storage_ref(&canonical).await?;
-    if let (Some((backend, key, _)), Some(presigner)) = (storage_ref, state.s3_presigner.as_ref()) {
+    let rewrap_requested = headers
+        .get("x-crypt4gh-public-key")
+        .and_then(|v| v.to_str().ok())
+        .is_some_and(|v| !v.trim().is_empty());
+    let encrypted_at_rest = storage_ref
+        .as_ref()
+        .map(|(_, _, encrypted)| *encrypted)
+        .unwrap_or(false);
+    // A presigned bucket URL is node-key ciphertext and never sees this header.
+    // A rewrap request stays on Ferrum /stream, where the header is applied.
+    if rewrap_requested && encrypted_at_rest {
+        url.url = format!(
+            "https://{}/ga4gh/drs/v1/objects/{canonical}/stream",
+            state.repo.hostname()
+        );
+    } else if let (Some((backend, key, _)), Some(presigner)) =
+        (storage_ref, state.s3_presigner.as_ref())
+    {
         if backend.eq_ignore_ascii_case("s3") || backend.eq_ignore_ascii_case("minio") {
             let expires_secs: i64 = 3600;
             url.expires_at =
@@ -918,6 +938,23 @@ pub async fn get_object_stream(
             .map_err(|e| DrsError::Other(e.into()));
     }
 
+    if is_encrypted {
+        if let Some(header_value) = headers
+            .get("x-crypt4gh-public-key")
+            .and_then(|v| v.to_str().ok())
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
+        {
+            if skip_bytes > 0 {
+                return Err(DrsError::Validation(
+                    "resume is not supported for a Crypt4GH rewrap; request the whole object"
+                        .into(),
+                ));
+            }
+            return stream_crypt4gh_rewrap(&state, reader, &canonical, header_value).await;
+        }
+    }
+
     if !state.crypt4gh_decrypt_stream {
         return Err(DrsError::Validation(
             "object is Crypt4GH-encrypted; plaintext streaming is disabled (encryption.crypt4gh_decrypt_stream=false)"
@@ -990,6 +1027,106 @@ pub async fn get_object_stream(
         .header(
             HeaderName::from_static("x-ferrum-drs-stream-path"),
             HeaderValue::from_static("crypt4gh_decrypt"),
+        )
+        .body(body)
+        .map_err(|e| DrsError::Other(e.into()))
+}
+
+/// Base64 of a raw 32-byte X25519 key, or base64 of a Crypt4GH public-key file.
+fn client_x25519_public_key(value: &str) -> std::result::Result<Vec<u8>, &'static str> {
+    use base64::Engine;
+    let decoded = base64::engine::general_purpose::STANDARD
+        .decode(value.trim())
+        .map_err(|_| "X-Crypt4GH-Public-Key is not base64")?;
+    if decoded.len() == 32 {
+        return Ok(decoded);
+    }
+    let text =
+        String::from_utf8(decoded).map_err(|_| "X-Crypt4GH-Public-Key is not a 32-byte key")?;
+    let inner: String = text
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty() && !line.starts_with("-----"))
+        .collect();
+    let raw = base64::engine::general_purpose::STANDARD
+        .decode(inner)
+        .map_err(|_| "X-Crypt4GH-Public-Key is not a 32-byte key")?;
+    if raw.len() == 32 {
+        Ok(raw)
+    } else {
+        Err("X-Crypt4GH-Public-Key is not a 32-byte key")
+    }
+}
+
+/// Header rewrap for a download. The body ciphertext is copied. Analysis without
+/// this header still uses the plaintext `/stream` path.
+async fn stream_crypt4gh_rewrap(
+    state: &AppState,
+    reader: Box<dyn tokio::io::AsyncRead + Send + Unpin>,
+    canonical: &str,
+    header_value: &str,
+) -> Result<Response> {
+    let pubkey =
+        client_x25519_public_key(header_value).map_err(|msg| DrsError::Validation(msg.into()))?;
+    let key_dir = state.crypt4gh_key_dir.as_ref().ok_or_else(|| {
+        DrsError::Validation(
+            "Crypt4GH rewrap needs encryption.crypt4gh_key_dir (or FERRUM_ENCRYPTION__CRYPT4GH_KEY_DIR)"
+                .into(),
+        )
+    })?;
+    let ks = LocalKeyStore::new(key_dir.as_path());
+    let keys = ks
+        .get_private_key(&state.crypt4gh_master_key_id)
+        .await
+        .map_err(|e| DrsError::Other(anyhow::anyhow!("Crypt4GH key store: {}", e)))?
+        .ok_or_else(|| {
+            DrsError::Validation(format!(
+                "no Crypt4GH private key for id '{}' under {:?}",
+                state.crypt4gh_master_key_id, key_dir
+            ))
+        })?;
+    let recipients = HashSet::from([recipient_keys_from_pubkey(&pubkey)]);
+
+    const CLIENT_SEND_TIMEOUT: Duration = Duration::from_secs(30);
+    const DECRYPT_TO_HTTP_CHANNEL_CAPACITY: usize = 4;
+    let (tx, rx) = mpsc::channel::<Bytes>(DECRYPT_TO_HTTP_CHANNEL_CAPACITY);
+    let bytes_to_client = Arc::new(AtomicU64::new(0));
+    let bytes_counter = bytes_to_client.clone();
+    let writer = BoundedBodyWriter {
+        tx,
+        pending_send: None,
+        pending_timeout: None,
+        pending_len: 0,
+        send_timeout: CLIENT_SEND_TIMEOUT,
+        byte_counter: Some(bytes_counter),
+    };
+    let oid_for_log = canonical.to_string();
+    tokio::spawn(async move {
+        let r = stream_reencrypt(&keys, &recipients, reader, writer, true).await;
+        let n = bytes_to_client.load(Ordering::Relaxed);
+        tracing::info!(
+            target: "ferrum_drs::stream",
+            object_id = %oid_for_log,
+            event = "drs.stream.finished",
+            stream_path = "crypt4gh_rewrap",
+            bytes_to_client = n,
+            rewrap_ok = r.is_ok(),
+        );
+        if let Err(e) = r {
+            tracing::error!(object_id = %oid_for_log, error = %e, "Crypt4GH rewrap failed");
+        }
+    });
+    let stream = ReceiverStream::new(rx).map(Ok::<_, std::io::Error>);
+    let body = Body::from_stream(stream);
+    Response::builder()
+        .status(StatusCode::OK)
+        .header(
+            CONTENT_TYPE,
+            HeaderValue::from_static("application/octet-stream"),
+        )
+        .header(
+            HeaderName::from_static("x-ferrum-drs-stream-path"),
+            HeaderValue::from_static("crypt4gh_rewrap"),
         )
         .body(body)
         .map_err(|e| DrsError::Other(e.into()))
