@@ -28,11 +28,11 @@ GA4GH_INFRA_SHA=f23bbc7efb417bd9e277754845ddb35f8c29f515
 GA4GH_INFRA_IMAGE_VERSION=0.2.11
 
 # HelixTest — optional customer verification (decision: Option B, not in Ferrum bundle)
-# Tag v0.1.4 expects htsget region and class=header tickets in Ferrum modes (v0.1.3
-# expected those requests to be refused with 400). v0.1.3 remains the previous cut.
-HELIXTEST_REF=v0.1.4
-HELIXTEST_TAG=v0.1.4
-HELIXTEST_SHA=2664736546a776689a9779f31e3a110dfe6356ec
+# Tag v0.1.5 follows one DRS access URL before the Crypt4GH body check.
+# v0.1.4 remains the previous cut (htsget region and class=header tickets).
+HELIXTEST_REF=v0.1.5
+HELIXTEST_TAG=v0.1.5
+HELIXTEST_SHA=262651d80446840c319ef317b4efcacf25d06fcb
 
 # Solum — optional consent teeth on DRS/WES ([solum] / FERRUM_SOLUM__*). Fail-closed.
 # First SemVer tag v0.1.0. Unset BASE_URL leaves Ferrum behaviour unchanged.
