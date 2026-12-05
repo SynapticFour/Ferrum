@@ -68,7 +68,8 @@ For tools and pipelines that expect a normal byte stream (e.g. plain BAM/VCF ove
 `GET /ga4gh/drs/v1/objects/{object_id}/stream`
 
 - **Unencrypted objects:** bytes are streamed from configured storage (`local`, `s3`, `minio`).
-- **Crypt4GH-encrypted objects** (`storage_references.is_encrypted = true`): the gateway decrypts with the **node private key** from `encryption.crypt4gh_key_dir` (file `{crypt4gh_master_key_id}.sec`, default id `node`) and streams **decrypted** bytes. The client does not need Crypt4GH headers or `X-Crypt4GH-Public-Key`.
+- **Crypt4GH-encrypted objects** (`storage_references.is_encrypted = true`): without `X-Crypt4GH-Public-Key`, the gateway decrypts with the **node private key** from `encryption.crypt4gh_key_dir` (file `{crypt4gh_master_key_id}.sec`, default id `node`) and streams **decrypted** bytes. Analysis, WES, TES, whole-object htsget and the UI use this path. The response header is `X-Ferrum-DRS-Stream-Path: crypt4gh_decrypt`.
+- **The same URL with `X-Crypt4GH-Public-Key`:** Ferrum re-wraps only the header for that X25519 key and streams a Crypt4GH file. The body ciphertext is copied. The node key cannot decrypt that download. The response header is `X-Ferrum-DRS-Stream-Path: crypt4gh_rewrap`. A key that is not base64 of 32 bytes, or a missing node key, fails closed and does not return plaintext. `?raw=true` still returns the stored bytes and does not re-wrap.
 
 Configuration (TOML or `FERRUM_ENCRYPTION__*` env):
 
@@ -80,7 +81,7 @@ Configuration (TOML or `FERRUM_ENCRYPTION__*` env):
 
 ### DRS checksums are the logical file
 
-`spawn_checksum_job` advertises SHA-256, SHA-512, and MD5 of the bytes `/stream` returns. For an encrypted object that is the plaintext after the node key decrypts it. A plain object is hashed as stored. The catalog `size` stays the stored byte count, header included. If the node key directory or the private key is missing, the checksum status is `failed` and the ciphertext hash is not published. The same `encryption.crypt4gh_key_dir` and `crypt4gh_master_key_id` already used by `/stream` are enough. Image tag `v0.3.16` hashes the stored bytes. This contract starts with the build that contains the change.
+`spawn_checksum_job` advertises SHA-256, SHA-512, and MD5 of the bytes `/stream` returns. For an encrypted object that is the plaintext after the node key decrypts it. A plain object is hashed as stored. The catalog `size` stays the stored byte count, header included. If the node key directory or the private key is missing, the checksum status is `failed` and the ciphertext hash is not published. The same `encryption.crypt4gh_key_dir` and `crypt4gh_master_key_id` already used by `/stream` are enough. Image tag `v0.3.16` hashes the stored bytes. Image tag `v0.3.17` publishes the plaintext checksum.
 
 ### Benchmarking Plain vs. Crypt4GH (external repos)
 
@@ -119,30 +120,51 @@ For **reproducible** comparisons over the **GA4GH DRS API** (micro-benchmarks, d
 
 ## Client usage
 
-**Download (already encrypted for your key):**
+`GET /ga4gh/drs/v1/objects/{id}/access/{access_id}` returns JSON (`{"url":"..."}`), not the file. When the request carries `X-Crypt4GH-Public-Key` and the object is encrypted, that `url` is Ferrum’s `/stream` endpoint, not a presigned bucket URL. The client sends the same header again on that URL. A presigned bucket URL is node-key ciphertext. The header does not reach Ferrum there, so a rewrap request does not use one.
+
+`key.pub.b64` is the standard base64 of the raw 32-byte X25519 public key. Base64 of a Crypt4GH public-key file is also accepted. The header value is not an OpenSSH key.
 
 ```bash
-# Download
-curl -H "Authorization: Bearer $PASSPORT" \
-     -H "X-Crypt4GH-Public-Key: $(cat ~/.ssh/key.pub.b64)" \
-     "https://ferrum.institution.edu/ga4gh/drs/v1/objects/$ID/access/https" \
-     -o data.c4gh
+# Header value: base64 of the 32-byte X25519 public key.
+export CRYPT4GH_PUBLIC_KEY_B64="$(python3 -c 'import base64,pathlib,sys; from crypt4gh.keys import get_public_key; sys.stdout.write(base64.b64encode(get_public_key(sys.argv[1])).decode())' ~/.crypt4gh/client.pub)"
 
-# Decrypt with any Crypt4GH client
-crypt4gh decrypt --sk ~/.ssh/key.c4gh < data.c4gh > data.bam
+tools/crypt4gh-download.sh \
+  "https://ferrum.institution.edu" \
+  "$OBJECT_ID" \
+  "https" \
+  -o data.c4gh
+
+crypt4gh decrypt --sk ~/.crypt4gh/client.sec < data.c4gh > data.bam
 ```
 
-`key.pub.b64` is your public key in base64 (as required by the header format). The server re-wraps the header for this key; the response is a valid Crypt4GH file that only your private key can decrypt.
+`tools/crypt4gh-download.sh` sends the passport and the public key, follows one access URL, and writes the body only when it begins with `crypt4gh`. Decryption stays in the Crypt4GH tool you already have. The script does not implement Crypt4GH and never sees the node private key.
+
+Image tag `v0.3.17` contains this `/stream` rewrap. Against `v0.3.16` the client still receives either plaintext from `/stream` or node-key ciphertext from a presigned URL.
+
+---
+
+## Download clients that already exist
+
+These tools were checked against their own documentation. None of them calls a GA4GH DRS URL with `X-Crypt4GH-Public-Key`.
+
+| Tool | What it does | Use with Ferrum |
+| --- | --- | --- |
+| [pyega3](https://github.com/EGA-archive/ega-download-client) | EGA Data API. Files arrive unencrypted over HTTPS. | No. It does not speak DRS. The outcome matches Ferrum `/stream` without a client key: plaintext on TLS. |
+| [EGA Live Outbox](https://ega-archive.org/access/download/files/live-outbox/) | The user registers a Crypt4GH public key on the EGA account. EGA re-wraps the header. The user fetches `.c4gh` over SFTP and runs `crypt4gh decrypt`. | No. The rewrap happens inside EGA. The client cannot be pointed at a Ferrum DRS URL. |
+| [`crypt4gh reencrypt`](https://github.com/EGA-archive/crypt4gh) | Re-encrypts a header, including `--header-only`. `--sk` is the private key of a current recipient. | Operator tool only. A customer download must not receive the node private key. |
+| `crypt4gh decrypt`, [elixir-oslo/crypt4gh](https://github.com/elixir-oslo/crypt4gh), [crypt4gh-rust](https://crates.io/crates/crypt4gh) | Decrypt a Crypt4GH v1 file with the recipient private key. | Yes, after Ferrum has re-wrapped the download. |
+
+The missing piece was the DRS call, not another Crypt4GH implementation. `tools/crypt4gh-download.sh` is that call. It is Apache-2.0, in this repository, and small enough to ship with Ferrum rather than as a separate product.
 
 ---
 
 ## Compatibility
 
-Ferrum’s Crypt4GH layer is compliant with the **Crypt4GH v1** specification. Compatible clients include:
+Ferrum’s Crypt4GH layer is compliant with the **Crypt4GH v1** specification. After a rewrap, compatible decryptors include:
 
 - [ga4gh/crypt4gh](https://github.com/elixir-oslo/crypt4gh) (reference implementation)
 - [crypt4gh-rust](https://crates.io/crates/crypt4gh) (Rust)
-- [crypt4gh](https://pypi.org/project/crypt4gh/) (Python)
+- [crypt4gh](https://pypi.org/project/crypt4gh/) (Python, EGA-archive)
 
 ---
 

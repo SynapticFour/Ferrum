@@ -4,6 +4,14 @@ All notable changes to this project will be documented in this file. The format 
 
 ## [Unreleased]
 
+## [0.3.17] - 2026-12-05
+
+Tag `v0.3.17`. Same ga4gh-infra pin as v0.3.16 (`ga4gh-infra-v0.2.11`). Images for linux/amd64 and linux/arm64. `v0.3.16` is the previous image: it hashes stored Crypt4GH bytes and has no download rewrap.
+
+- **DRS checksums of a Crypt4GH object are the plaintext** that `/stream` returns after the node key decrypts it. A missing node key fails the checksum and does not publish the ciphertext hash. The catalog `size` stays the stored byte count.
+- **Download rewrap.** `GET .../stream` with `X-Crypt4GH-Public-Key` re-wraps the header for that key and copies the body. The same URL without the header still returns plaintext for analysis, WES, TES, whole-object htsget and the UI. A rewrap request on `GET .../access/{id}` returns a Ferrum `/stream` URL instead of a presigned bucket URL. `tools/crypt4gh-download.sh` performs that call. Decryption stays with an existing Crypt4GH v1 tool. The gateway `Crypt4GHLayer` stays unmounted: `/stream` already chooses plaintext or rewrap.
+- **Downloader design.** [CRYPT4GH-DOWNLOADER.md](docs/CRYPT4GH-DOWNLOADER.md) records whether a pure-Rust client is worth building and how it would speak DRS, htsget and Crypt4GH v1. It is not a released binary.
+
 ## [0.3.16] - 2026-11-28
 
 Tag `v0.3.16`. Revoked Visas stop working within 60 s. Same ga4gh-infra pin as v0.3.15 (`ga4gh-infra-v0.2.11`). Images for linux/amd64 and linux/arm64.
