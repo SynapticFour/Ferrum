@@ -6,7 +6,7 @@ All notable changes to this project will be documented in this file. The format 
 
 ## [0.3.19] - 2026-12-06
 
-Tag `v0.3.19`. Images for linux/amd64 and linux/arm64.
+Tag `v0.3.19`. Images for linux/amd64 and linux/arm64. Demo compose, Helm, and `.env.example` pin the published `v0.3.19-full-infra` and `ferrum-ui:v0.3.19` indexes.
 
 - **Crypt4GH server keys are per object.** `storage_references.crypt4gh_key_id` names the one server key that opens that file. The key directory holds every `{id}.sec` / `{id}.pub` the archive needs. Stream, checksum, htsget and header rewrap load that id. A row with no id still uses `crypt4gh_master_key_id`.
 - **Workspace invite SMTP compiles** with `--features email`. The demo image does not enable that feature. Public contact stays a mailto link.

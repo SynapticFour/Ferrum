@@ -16,7 +16,7 @@ services:
 
   gateway:
     # Pin to VERSIONS.lock FERRUM_VERSION + digest. Multi-arch index: linux/amd64 and linux/arm64.
-    image: ghcr.io/synapticfour/ferrum:v0.3.18-full-infra@sha256:c6d8f41239a339ac572a81593c6f57640d6b06ee5c35ec7f8e53a6f7e8431e01
+    image: ghcr.io/synapticfour/ferrum:v0.3.19-full-infra@sha256:7b64631ded250c7527019b27084f0dc90928494c00333f62f18f489c559a38fa
     ports:
       - "8080:8080"
     environment:
@@ -28,7 +28,7 @@ services:
         condition: service_healthy
 
   ui:
-    image: ghcr.io/synapticfour/ferrum-ui:v0.3.18@sha256:17de15dfd97947fb404f610ef73289279a3def3c671cc226c6bbb608382c1108
+    image: ghcr.io/synapticfour/ferrum-ui:v0.3.19@sha256:047e2c8c3da703490978f8013ddb30c6c035f98824a5ea88be071f52cf9063e6
     environment:
       VITE_API_BASE_URL: http://localhost:8080
     depends_on:
