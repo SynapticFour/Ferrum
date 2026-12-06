@@ -56,6 +56,7 @@ async fn encrypted_app() -> (AppState, tempfile::TempDir, String) {
             storage_backend: "local".into(),
             storage_key: "drs/enc1".into(),
             is_encrypted: Some(true),
+            crypt4gh_key_id: None,
             workspace_id: None,
             ont_metrics: None,
             gisaid_metadata: None,
@@ -192,4 +193,132 @@ async fn bad_client_key_does_not_return_plaintext() {
     let body = to_bytes(resp.into_body(), 64 * 1024).await.unwrap();
     assert!(!body.starts_with(b"crypt4gh"));
     assert_ne!(&body[..], PAYLOAD);
+}
+
+#[tokio::test]
+async fn each_object_opens_with_the_server_key_stored_on_that_object() {
+    std::env::set_var("FERRUM_AUTH__REQUIRE_AUTH", "false");
+    let pool = sqlx::sqlite::SqlitePoolOptions::new()
+        .connect("sqlite::memory:")
+        .await
+        .expect("pool");
+    sqlx::migrate!("../ferrum-embed/migrations")
+        .run(&pool)
+        .await
+        .expect("migrate");
+    let repo = Arc::new(ferrum_drs::repo::DrsRepo::new(
+        FerrumPool::Sqlite(pool),
+        "localhost".into(),
+    ));
+    let tmp = tempfile::tempdir().unwrap();
+    let keys = tmp.path().join("keys");
+    std::fs::create_dir_all(&keys).unwrap();
+    for id in ["node", "batch-a", "batch-b"] {
+        generate_keypair(
+            &keys.join(format!("{id}.sec")),
+            &keys.join(format!("{id}.pub")),
+            None,
+        )
+        .unwrap();
+    }
+    let store = LocalKeyStore::new(&keys);
+    let storage = Arc::new(LocalStorage::new(tmp.path()).expect("storage"));
+    let payloads = [
+        ("file-a", "batch-a", b"payload-a".as_slice()),
+        ("file-b", "batch-b", b"payload-b".as_slice()),
+    ];
+    for (object_id, key_id, payload) in payloads {
+        let pk = store.get_public_key_bytes(key_id).await.unwrap().unwrap();
+        let ciphertext = encrypt_bytes_for_pubkey(&pk, payload).unwrap();
+        storage
+            .put_bytes(&format!("drs/{object_id}"), &ciphertext)
+            .await
+            .unwrap();
+        repo.create_object_with_id(
+            &ferrum_drs::types::CreateObjectRequest {
+                name: Some(object_id.into()),
+                description: None,
+                mime_type: Some("application/octet-stream".into()),
+                size: ciphertext.len() as i64,
+                checksums: vec![],
+                aliases: None,
+                storage_backend: "local".into(),
+                storage_key: format!("drs/{object_id}"),
+                is_encrypted: Some(true),
+                crypt4gh_key_id: Some(key_id.into()),
+                workspace_id: None,
+                ont_metrics: None,
+                gisaid_metadata: None,
+                metadata_ref: None,
+            },
+            Some(object_id.into()),
+        )
+        .await
+        .unwrap();
+    }
+    let bw = Arc::new(BandwidthMonitor::new(Default::default()));
+    bw.inject_mock_bps(50_000_000);
+    let state = AppState {
+        repo: repo.clone(),
+        storage: Some(storage),
+        s3_presigner: None,
+        provenance_store: None,
+        crypt4gh_key_dir: Some(keys),
+        crypt4gh_master_key_id: "node".into(),
+        crypt4gh_decrypt_stream: true,
+        ingest: Default::default(),
+        object_storage_backend: "local".into(),
+        outbreak: None,
+        bandwidth: Some(bw),
+        transfer_queue: None,
+        residency_audit: None,
+        denied_audit: None,
+        background_gate: None,
+        ads_introspect: None,
+        solum_consent: None,
+        ingest_require_auth: false,
+        require_passport_for_bytes: false,
+        metadata_store_enabled: false,
+        pipeline: ferrum_core::PipelineConfig::default(),
+    };
+    for (object_id, payload) in [("file-a", &b"payload-a"[..]), ("file-b", &b"payload-b"[..])] {
+        let req = Request::builder()
+            .method(Method::GET)
+            .uri(format!("/objects/{object_id}/stream"))
+            .body(axum::body::Body::empty())
+            .unwrap();
+        let resp = app(state.clone()).oneshot(req).await.unwrap();
+        assert_eq!(resp.status(), StatusCode::OK, "{object_id}");
+        let body = to_bytes(resp.into_body(), 1024 * 1024).await.unwrap();
+        assert_eq!(&body[..], payload, "{object_id}");
+    }
+    repo.create_object_with_id(
+        &ferrum_drs::types::CreateObjectRequest {
+            name: Some("mismatched".into()),
+            description: None,
+            mime_type: Some("application/octet-stream".into()),
+            size: 1,
+            checksums: vec![],
+            aliases: None,
+            storage_backend: "local".into(),
+            storage_key: "drs/file-a".into(),
+            is_encrypted: Some(true),
+            crypt4gh_key_id: Some("batch-b".into()),
+            workspace_id: None,
+            ont_metrics: None,
+            gisaid_metadata: None,
+            metadata_ref: None,
+        },
+        Some("mismatched".into()),
+    )
+    .await
+    .unwrap();
+    let req = Request::builder()
+        .method(Method::GET)
+        .uri("/objects/mismatched/stream")
+        .body(axum::body::Body::empty())
+        .unwrap();
+    let resp = app(state).oneshot(req).await.unwrap();
+    let body = to_bytes(resp.into_body(), 1024 * 1024).await.unwrap();
+    assert_ne!(&body[..], b"payload-a");
 }

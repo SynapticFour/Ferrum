@@ -11,7 +11,7 @@
       "name": "Apache-2.0",
       "url": "https://github.com/SynapticFour/Ferrum/blob/main/LICENSE"
     },
-    "version": "0.3.18"
+    "version": "0.3.19"
   },
   "servers": [
     {
@@ -2106,6 +2106,11 @@
             "items": {
               "$ref": "#/components/schemas/ChecksumInput"
             }
+          },
+          "crypt4gh_key_id": {
+            "type": "string",
+            "description": "Server key basename for this file (`{id}.sec` / `{id}.pub`). One file, one header key.\nEmpty means the configured master key when the file is encrypted.",
+            "nullable": true
           },
           "description": {
             "type": "string",

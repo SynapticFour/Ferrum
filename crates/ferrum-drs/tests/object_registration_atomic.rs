@@ -65,6 +65,7 @@ fn object_req(id: &str, size: i64) -> CreateObjectRequest {
         storage_backend: "local".into(),
         storage_key: format!("drs/{id}"),
         is_encrypted: Some(false),
+        crypt4gh_key_id: None,
         workspace_id: None,
         ont_metrics: None,
         gisaid_metadata: None,

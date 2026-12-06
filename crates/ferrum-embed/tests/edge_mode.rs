@@ -263,6 +263,7 @@ async fn test_drs_repo_sqlite_crud() {
             storage_backend: "local".into(),
             storage_key: "repo-test-key".into(),
             is_encrypted: Some(false),
+            crypt4gh_key_id: None,
             workspace_id: None,
             ont_metrics: None,
             gisaid_metadata: None,

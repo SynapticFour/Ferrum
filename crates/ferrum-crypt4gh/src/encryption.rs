@@ -40,6 +40,26 @@ pub fn recipient_keys_from_pubkey(pubkey: &[u8]) -> C4ghKeys {
     }
 }
 
+/// A server key id is the basename of `{id}.sec` and `{id}.pub` in the key directory.
+///
+/// A path is refused so a stored id cannot point the key store outside that directory.
+pub fn require_key_id(id: &str) -> Result<&str> {
+    let id = id.trim();
+    let mut chars = id.chars();
+    let Some(first) = chars.next() else {
+        return Err(Crypt4GHError::KeyError("crypt4gh key id is empty".into()));
+    };
+    if id.len() > 64
+        || !first.is_ascii_alphanumeric()
+        || !chars.all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '_' || c == '-')
+    {
+        return Err(Crypt4GHError::KeyError(format!(
+            "crypt4gh key id '{id}' is not a file basename"
+        )));
+    }
+    Ok(id)
+}
+
 /// Load recipient keys from a Crypt4GH or OpenSSH public key file.
 pub fn load_recipient_keys(path: &Path) -> Result<C4ghKeys> {
     let pubkey = get_public_key(path.to_path_buf()).map_err(Crypt4GHError::Crypto)?;

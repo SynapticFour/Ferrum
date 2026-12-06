@@ -576,7 +576,7 @@ async fn region_ticket(
     );
     let objects = DrsObjects::new(storage, files);
 
-    let c4gh = if encrypted {
+    let c4gh = if encrypted || index_encrypted {
         let pk = headers
             .get("x-crypt4gh-public-key")
             .or_else(|| headers.get("htsget-context-public-key"))
@@ -603,24 +603,39 @@ async fn region_ticket(
             )
         })?;
         use ferrum_crypt4gh::KeyStore;
-        let server = ferrum_crypt4gh::LocalKeyStore::new(key_dir.as_path())
-            .get_private_key(&state.crypt4gh_master_key_id)
-            .await
-            .map_err(|e| {
-                tracing::warn!(error = %e, "Crypt4GH node key could not be read");
-                htsget_error_response(
-                    StatusCode::INTERNAL_SERVER_ERROR,
-                    "InternalError",
-                    "node Crypt4GH key could not be read",
-                )
-            })?
-            .ok_or_else(|| {
-                htsget_error_response(
-                    StatusCode::NOT_IMPLEMENTED,
-                    "NotImplemented",
-                    "node Crypt4GH key is missing",
-                )
-            })?;
+        let store = ferrum_crypt4gh::LocalKeyStore::new(key_dir.as_path());
+        let mut server = Vec::new();
+        for (needed, object_id) in [(encrypted, canonical), (index_encrypted, index_id.as_str())] {
+            if !needed {
+                continue;
+            }
+            let key_id = state
+                .repo
+                .crypt4gh_key_id_or_default(object_id, &state.crypt4gh_master_key_id)
+                .await
+                .map_err(|e| {
+                    htsget_error_response(StatusCode::BAD_REQUEST, "InvalidInput", e.to_string())
+                })?;
+            let keys = store
+                .get_private_key(&key_id)
+                .await
+                .map_err(|e| {
+                    tracing::warn!(error = %e, key_id = %key_id, "Crypt4GH server key could not be read");
+                    htsget_error_response(
+                        StatusCode::INTERNAL_SERVER_ERROR,
+                        "InternalError",
+                        "Crypt4GH server key could not be read",
+                    )
+                })?
+                .ok_or_else(|| {
+                    htsget_error_response(
+                        StatusCode::NOT_IMPLEMENTED,
+                        "NotImplemented",
+                        "Crypt4GH server key for this object is missing",
+                    )
+                })?;
+            server.extend(keys);
+        }
         Some(region::C4ghKeys {
             server,
             client_public_key,

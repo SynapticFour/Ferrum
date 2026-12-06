@@ -68,6 +68,7 @@ async fn test_pod5_ingest_round_trip() {
         storage_backend: fields.storage_backend,
         storage_key,
         is_encrypted: Some(false),
+        crypt4gh_key_id: None,
         workspace_id: None,
         ont_metrics: fields.ont_metrics.clone(),
         gisaid_metadata: None,

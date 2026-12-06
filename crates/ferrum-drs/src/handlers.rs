@@ -973,14 +973,17 @@ pub async fn get_object_stream(
         })?;
 
     let ks = LocalKeyStore::new(key_dir.as_path());
+    let key_id = state
+        .repo
+        .crypt4gh_key_id_or_default(&canonical, &state.crypt4gh_master_key_id)
+        .await?;
     let keys = ks
-        .get_private_key(&state.crypt4gh_master_key_id)
+        .get_private_key(&key_id)
         .await
         .map_err(|e| DrsError::Other(anyhow::anyhow!("Crypt4GH key store: {}", e)))?
         .ok_or_else(|| {
             DrsError::Validation(format!(
-                "no Crypt4GH private key for id '{}' under {:?}",
-                state.crypt4gh_master_key_id, key_dir
+                "no Crypt4GH private key for id '{key_id}' under {key_dir:?}"
             ))
         })?;
 
@@ -1075,14 +1078,17 @@ async fn stream_crypt4gh_rewrap(
         )
     })?;
     let ks = LocalKeyStore::new(key_dir.as_path());
+    let key_id = state
+        .repo
+        .crypt4gh_key_id_or_default(canonical, &state.crypt4gh_master_key_id)
+        .await?;
     let keys = ks
-        .get_private_key(&state.crypt4gh_master_key_id)
+        .get_private_key(&key_id)
         .await
         .map_err(|e| DrsError::Other(anyhow::anyhow!("Crypt4GH key store: {}", e)))?
         .ok_or_else(|| {
             DrsError::Validation(format!(
-                "no Crypt4GH private key for id '{}' under {:?}",
-                state.crypt4gh_master_key_id, key_dir
+                "no Crypt4GH private key for id '{key_id}' under {key_dir:?}"
             ))
         })?;
     let recipients = HashSet::from([recipient_keys_from_pubkey(&pubkey)]);

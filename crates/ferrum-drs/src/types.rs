@@ -116,6 +116,10 @@ pub struct CreateObjectRequest {
     pub storage_backend: String,
     pub storage_key: String,
     pub is_encrypted: Option<bool>,
+    /// Server key basename for this file (`{id}.sec` / `{id}.pub`). One file, one header key.
+    /// Empty means the configured master key when the file is encrypted.
+    #[serde(default)]
+    pub crypt4gh_key_id: Option<String>,
     /// Optional workspace ID (caller must be workspace editor/owner).
     pub workspace_id: Option<String>,
     /// ONT quality metrics (JSON) for Nanopore ingest.
