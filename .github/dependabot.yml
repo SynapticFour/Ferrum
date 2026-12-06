@@ -20,6 +20,9 @@ updates:
       # Major bumps change APIs; do those in a reviewed PR against MSRV.
       - dependency-name: "*"
         update-types: [version-update:semver-major]
+      # Git tag is pinned by hand next to VERSIONS.lock. Dependabot opened a
+      # downgrade from ga4gh-infra-v0.2.11 to v0.2.10.
+      - dependency-name: "ga4gh-clearinghouse"
 
   - package-ecosystem: github-actions
     directory: /
