@@ -904,12 +904,13 @@ impl DrsRepo {
                 .await?;
             }
             sqlx::query(
-                "INSERT INTO storage_references (object_id, storage_backend, storage_key, is_encrypted) VALUES ($1, $2, $3, $4)",
+                "INSERT INTO storage_references (object_id, storage_backend, storage_key, is_encrypted, crypt4gh_key_id) VALUES ($1, $2, $3, $4, $5)",
             )
             .bind(&id)
             .bind(&req.storage_backend)
             .bind(&req.storage_key)
             .bind(req.is_encrypted.unwrap_or(false))
+            .bind(req.crypt4gh_key_id.as_deref())
             .execute(&mut *tx)
             .await?;
             let access_id = format!("access-{}", id);
@@ -1080,6 +1081,32 @@ impl DrsRepo {
             }
         }
         Ok(out)
+    }
+
+    /// Server key id recorded for this object. `None` means the configured master key.
+    pub async fn get_crypt4gh_key_id(&self, object_id: &str) -> Result<Option<String>> {
+        let row: Option<(Option<String>,)> = pool_query!(self, |p| {
+            sqlx::query_as("SELECT crypt4gh_key_id FROM storage_references WHERE object_id = $1")
+                .bind(object_id)
+                .fetch_optional(p)
+                .await
+        })?;
+        Ok(row.and_then(|r| r.0).filter(|id| !id.trim().is_empty()))
+    }
+
+    /// The key id that opens this object: the stored id, or `default_id` when the row has none.
+    pub async fn crypt4gh_key_id_or_default(
+        &self,
+        object_id: &str,
+        default_id: &str,
+    ) -> Result<String> {
+        let id = self
+            .get_crypt4gh_key_id(object_id)
+            .await?
+            .unwrap_or_else(|| default_id.to_string());
+        ferrum_crypt4gh::require_key_id(&id)
+            .map(|id| id.to_string())
+            .map_err(|e| DrsError::Validation(e.to_string()))
     }
 
     /// Storage ref for object (backend, key, is_encrypted).
@@ -1762,6 +1789,7 @@ impl DrsRepo {
             storage_backend: "bundle".into(),
             storage_key: bundle_id.to_string(),
             is_encrypted: Some(false),
+            crypt4gh_key_id: None,
             workspace_id: None,
             ont_metrics,
             gisaid_metadata: None,

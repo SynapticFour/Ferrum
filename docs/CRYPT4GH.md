@@ -73,9 +73,17 @@ For tools and pipelines that expect a normal byte stream (e.g. plain BAM/VCF ove
 
 Configuration (TOML or `FERRUM_ENCRYPTION__*` env):
 
-- `crypt4gh_key_dir` — directory containing the node `.sec` / `.pub` pair.
-- `crypt4gh_master_key_id` — basename of the key files (default `node`).
+- `crypt4gh_key_dir` — directory of server key files. Each id is `{id}.sec` and `{id}.pub`.
+- `crypt4gh_master_key_id` — basename used when an encrypted object has no key id of its own (default `node`).
 - `crypt4gh_decrypt_stream` — when `false`, encrypted objects return a validation error on `/stream` (plaintext streaming disabled).
+
+### One server key per file
+
+A stored file has one Crypt4GH recipient: the server key named on that object (`storage_references.crypt4gh_key_id`). The payload key is the session key inside that file's header, so two files do not share a payload key. The directory can hold as many server keys as there are files. `/stream`, checksums, htsget and header rewrap load the private key recorded for that object. A missing key fails closed. The caller does not send the server key id.
+
+An encrypted ingest writes the id it used. A registration of an already encrypted file sends `crypt4gh_key_id` with the object. An older row with no id still opens with `crypt4gh_master_key_id`.
+
+New files can use a new id while older files keep theirs. Replacing a key for one file rewrites that file's header. The other files stay as they are.
 
 **Security note:** Plaintext leaves the server over the **TLS** connection only; it is not written to disk as part of this handler. Operators who require Crypt4GH on the wire as well should use re-wrap flows or disable this path.
 

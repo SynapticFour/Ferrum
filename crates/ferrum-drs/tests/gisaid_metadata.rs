@@ -39,6 +39,7 @@ async fn test_gisaid_metadata_stored() {
         storage_backend: "local".into(),
         storage_key: "drs/test-seq".into(),
         is_encrypted: Some(false),
+        crypt4gh_key_id: None,
         workspace_id: None,
         ont_metrics: None,
         gisaid_metadata: Some(gisaid.clone()),

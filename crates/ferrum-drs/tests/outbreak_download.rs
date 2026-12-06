@@ -43,6 +43,7 @@ async fn outbreak_drs_state() -> AppState {
             storage_backend: "local".into(),
             storage_key: "drs/obj-mpox-1".into(),
             is_encrypted: Some(false),
+            crypt4gh_key_id: None,
             workspace_id: None,
             ont_metrics: None,
             gisaid_metadata: None,

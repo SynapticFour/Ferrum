@@ -2107,6 +2107,11 @@
               "$ref": "#/components/schemas/ChecksumInput"
             }
           },
+          "crypt4gh_key_id": {
+            "type": "string",
+            "description": "Server key basename for this file (`{id}.sec` / `{id}.pub`). One file, one header key.\nEmpty means the configured master key when the file is encrypted.",
+            "nullable": true
+          },
           "description": {
             "type": "string",
             "nullable": true

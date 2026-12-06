@@ -72,6 +72,7 @@ async fn workspace_drs_state() -> (AppState, tempfile::TempDir) {
             storage_backend: "local".into(),
             storage_key: "drs/ws-obj".into(),
             is_encrypted: Some(false),
+            crypt4gh_key_id: None,
             workspace_id: Some("ws-1".into()),
             ont_metrics: None,
             gisaid_metadata: None,

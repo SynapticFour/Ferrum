@@ -36,6 +36,7 @@ async fn base_state() -> (AppState, tempfile::TempDir, Arc<DrsRepo>) {
             storage_backend: "local".into(),
             storage_key: "drs/obj-teeth".into(),
             is_encrypted: Some(false),
+            crypt4gh_key_id: None,
             workspace_id: None,
             ont_metrics: None,
             gisaid_metadata: None,

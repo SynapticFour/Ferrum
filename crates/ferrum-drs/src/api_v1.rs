@@ -191,6 +191,9 @@ pub enum RegisterItem {
         mime_type: Option<String>,
         #[serde(default)]
         is_encrypted: Option<bool>,
+        /// Server key basename for this already-encrypted file. One file, one key.
+        #[serde(default)]
+        crypt4gh_key_id: Option<String>,
         #[serde(default)]
         checksums: Option<Vec<ChecksumInput>>,
         /// Optional ONT metadata (stored as `ont_metrics`; tags pathogen for Beacon).
@@ -367,6 +370,7 @@ async fn process_register_items(
                     storage_backend: "url".to_string(),
                     storage_key: url.clone(),
                     is_encrypted: Some(false),
+                    crypt4gh_key_id: None,
                     workspace_id: body.workspace_id.clone(),
                     ont_metrics: None,
                     gisaid_metadata: gisaid_metadata.clone(),
@@ -408,6 +412,7 @@ async fn process_register_items(
                 description,
                 mime_type,
                 is_encrypted,
+                crypt4gh_key_id,
                 checksums,
                 ont_metadata,
                 gisaid_metadata: item_gisaid,
@@ -425,6 +430,10 @@ async fn process_register_items(
                         "storage_key must be a relative object key without '..' or absolute paths",
                     ));
                 }
+                if let Some(id) = crypt4gh_key_id.as_deref() {
+                    ferrum_crypt4gh::require_key_id(id)
+                        .map_err(|e| IngestApiError::validation(e.to_string()))?;
+                }
                 let object_id = ulid::Ulid::new().to_string();
                 let ch: Vec<ChecksumInput> = checksums.clone().unwrap_or_default();
                 let obj_name = name
@@ -441,6 +450,7 @@ async fn process_register_items(
                     storage_backend: storage_backend.clone(),
                     storage_key: storage_key.clone(),
                     is_encrypted: Some(is_encrypted.unwrap_or(false)),
+                    crypt4gh_key_id: crypt4gh_key_id.clone().filter(|id| !id.trim().is_empty()),
                     workspace_id: body.workspace_id.clone(),
                     ont_metrics: ont_metadata.clone(),
                     gisaid_metadata: item_gisaid.clone().or(gisaid_metadata),
@@ -920,6 +930,7 @@ async fn store_uploaded_object(
         storage_backend: fields.storage_backend,
         storage_key: storage_key.clone(),
         is_encrypted: Some(false),
+        crypt4gh_key_id: None,
         workspace_id: None,
         ont_metrics: None,
         gisaid_metadata: None,

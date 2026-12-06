@@ -34,6 +34,7 @@ async fn unbound_object_state(require_passport_for_bytes: bool) -> (AppState, te
             storage_backend: "local".into(),
             storage_key: "drs/open-obj".into(),
             is_encrypted: Some(false),
+            crypt4gh_key_id: None,
             workspace_id: None,
             ont_metrics: None,
             gisaid_metadata: None,

@@ -124,6 +124,7 @@ async fn register(f: &Fixture, id: &str, name: &str, mime: &str, bytes: &[u8], e
                 storage_backend: "local".into(),
                 storage_key: key,
                 is_encrypted: Some(encrypted),
+                crypt4gh_key_id: None,
                 workspace_id: None,
                 ont_metrics: None,
                 gisaid_metadata: None,

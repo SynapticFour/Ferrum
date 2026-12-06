@@ -40,6 +40,8 @@ pub struct ParsedMultipartUpload {
     /// When absent, callers should apply [`ferrum_core::IngestConfig::default_encrypt_upload`].
     pub encrypt: Option<bool>,
     pub expected_sha256: Option<String>,
+    /// Basename of the server key for this file. Empty uses the configured master key.
+    pub crypt4gh_key_id: Option<String>,
     pub workspace_id: Option<String>,
     pub client_request_id: Option<String>,
     /// Resumable chunked upload: token from the first chunk response.
@@ -100,6 +102,14 @@ pub async fn parse_multipart_upload(multipart: &mut Multipart) -> Result<ParsedM
                     out.expected_sha256 = Some(v.trim().to_string());
                 }
             }
+            "crypt4gh_key_id" => {
+                if let Ok(v) = field.text().await {
+                    let id = v.trim().to_string();
+                    if !id.is_empty() {
+                        out.crypt4gh_key_id = Some(id);
+                    }
+                }
+            }
             "upload_token" | "resume_token" => {
                 if let Ok(v) = field.text().await {
                     let t = v.trim().to_string();
@@ -128,8 +138,28 @@ pub async fn parse_multipart_upload(multipart: &mut Multipart) -> Result<ParsedM
     Ok(out)
 }
 
-/// Returns Ok when Crypt4GH keys are present for ingest encryption.
+/// Returns Ok when the default server key is present for ingest encryption.
 pub async fn ensure_crypt4gh_ingest_ready(state: &AppState) -> Result<()> {
+    ensure_crypt4gh_key(state, &state.crypt4gh_master_key_id).await
+}
+
+/// The key id written on the object. Encryption uses this one public key.
+fn recorded_crypt4gh_key_id(
+    state: &AppState,
+    encrypt: bool,
+    requested: Option<&str>,
+) -> Result<Option<String>> {
+    let requested = requested.map(str::trim).filter(|id| !id.is_empty());
+    let id = match requested {
+        Some(id) => id.to_string(),
+        None if encrypt => state.crypt4gh_master_key_id.clone(),
+        None => return Ok(None),
+    };
+    ferrum_crypt4gh::require_key_id(&id).map_err(|e| DrsError::Validation(e.to_string()))?;
+    Ok(Some(id))
+}
+
+async fn ensure_crypt4gh_key(state: &AppState, key_id: &str) -> Result<()> {
     let key_dir = state.crypt4gh_key_dir.as_ref().ok_or_else(|| {
         DrsError::Validation(
             "encrypt=true requires FERRUM_ENCRYPTION__CRYPT4GH_KEY_DIR (or [encryption].crypt4gh_key_dir)"
@@ -137,14 +167,13 @@ pub async fn ensure_crypt4gh_ingest_ready(state: &AppState) -> Result<()> {
         )
     })?;
     let ks = LocalKeyStore::new(key_dir.as_path());
-    let key_id = state.crypt4gh_master_key_id.clone();
     let pk = ks
-        .get_public_key_bytes(&key_id)
+        .get_public_key_bytes(key_id)
         .await
         .map_err(|e| DrsError::Validation(format!("crypt4gh key store: {e}")))?;
     if pk.is_none() {
         return Err(DrsError::Validation(format!(
-            "no public key for crypt4gh_master_key_id={key_id} under CRYPT4GH_KEY_DIR"
+            "no public key for crypt4gh key id '{key_id}' under CRYPT4GH_KEY_DIR"
         )));
     }
     Ok(())
@@ -185,13 +214,13 @@ async fn verify_expected_sha256(path: &Path, expected: &str) -> Result<()> {
 async fn encrypt_spool_to_temp(
     state: &AppState,
     spool_path: &Path,
+    key_id: &str,
 ) -> Result<(tempfile::NamedTempFile, i64)> {
-    ensure_crypt4gh_ingest_ready(state).await?;
+    ensure_crypt4gh_key(state, key_id).await?;
     let key_dir = state.crypt4gh_key_dir.as_ref().expect("checked above");
     let ks = LocalKeyStore::new(key_dir.as_path());
-    let key_id = state.crypt4gh_master_key_id.clone();
     let pk = ks
-        .get_public_key_bytes(&key_id)
+        .get_public_key_bytes(key_id)
         .await
         .map_err(|e| DrsError::Validation(format!("crypt4gh key store: {e}")))?
         .expect("checked above");
@@ -342,18 +371,22 @@ pub async fn process_upload_from_parts(
             ));
         }
     }
+    let crypt4gh_key_id =
+        recorded_crypt4gh_key_id(&state, encrypt, parsed.crypt4gh_key_id.as_deref())?;
     if encrypt {
-        ensure_crypt4gh_ingest_ready(state.as_ref()).await?;
+        let key_id = crypt4gh_key_id
+            .as_deref()
+            .expect("encrypt records a key id");
+        ensure_crypt4gh_key(state.as_ref(), key_id).await?;
         let key_dir = state.crypt4gh_key_dir.as_ref().expect("checked above");
         let ks = ferrum_crypt4gh::LocalKeyStore::new(key_dir.as_path());
-        let key_id = state.crypt4gh_master_key_id.clone();
         let pk = ks
-            .get_public_key_bytes(&key_id)
+            .get_public_key_bytes(key_id)
             .await
             .map_err(|e| DrsError::Validation(format!("crypt4gh key store: {e}")))?;
         let pubkey = pk.ok_or_else(|| {
             DrsError::Validation(format!(
-                "no public key for crypt4gh_master_key_id={key_id} under CRYPT4GH_KEY_DIR"
+                "no public key for crypt4gh key id '{key_id}' under CRYPT4GH_KEY_DIR"
             ))
         })?;
         let plaintext = std::mem::take(&mut data);
@@ -378,6 +411,7 @@ pub async fn process_upload_from_parts(
         storage_backend: backend,
         storage_key: storage_key.clone(),
         is_encrypted: Some(encrypt),
+        crypt4gh_key_id,
         workspace_id: parsed.workspace_id,
         ont_metrics: None,
         gisaid_metadata: None,
@@ -497,12 +531,17 @@ pub async fn process_upload_from_spooled(
     let object_id = ulid::Ulid::new().to_string();
     let storage_key = format!("drs/{}", object_id);
     let backend = state.object_storage_backend.clone();
+    let crypt4gh_key_id =
+        recorded_crypt4gh_key_id(&state, encrypt, parsed.crypt4gh_key_id.as_deref())?;
 
     let encrypted = if encrypt {
         if let Some(ref expected) = parsed.expected_sha256 {
             verify_expected_sha256(&spool_path, expected).await?;
         }
-        Some(encrypt_spool_to_temp(state.as_ref(), &spool_path).await?)
+        let key_id = crypt4gh_key_id
+            .as_deref()
+            .expect("encrypt records a key id");
+        Some(encrypt_spool_to_temp(state.as_ref(), &spool_path, key_id).await?)
     } else {
         if let Some(ref expected) = parsed.expected_sha256 {
             verify_expected_sha256(&spool_path, expected).await?;
@@ -529,6 +568,7 @@ pub async fn process_upload_from_spooled(
         storage_backend: backend,
         storage_key: storage_key.clone(),
         is_encrypted: Some(encrypt),
+        crypt4gh_key_id,
         workspace_id: parsed.workspace_id,
         ont_metrics: None,
         gisaid_metadata: None,
@@ -715,7 +755,7 @@ pub fn spawn_checksum_job(
     let object_id_bg = object_id.clone();
     let storage_bg = storage;
     let key_dir = state.crypt4gh_key_dir.clone();
-    let key_id = state.crypt4gh_master_key_id.clone();
+    let master_key_id = state.crypt4gh_master_key_id.clone();
     tokio::spawn(async move {
         let encrypted = match repo.get_storage_ref(&object_id_bg).await {
             Ok(Some((_, _, enc))) => enc,
@@ -747,6 +787,19 @@ pub fn spawn_checksum_job(
                     .set_checksum_status(&object_id_bg, "failed:crypt4gh key dir unset")
                     .await;
                 return;
+            };
+            let key_id = match repo
+                .crypt4gh_key_id_or_default(&object_id_bg, &master_key_id)
+                .await
+            {
+                Ok(id) => id,
+                Err(e) => {
+                    tracing::error!(object_id = %object_id_bg, error = %e, "checksum compute: Crypt4GH key id");
+                    let _ = repo
+                        .set_checksum_status(&object_id_bg, &format!("failed:{e}"))
+                        .await;
+                    return;
+                }
             };
             let ks = LocalKeyStore::new(dir.as_path());
             match ks.get_private_key(&key_id).await {
@@ -881,6 +934,7 @@ pub async fn ingest_url(
         storage_backend: "url".to_string(),
         storage_key: req.url,
         is_encrypted: Some(false),
+        crypt4gh_key_id: None,
         workspace_id: req.workspace_id,
         ont_metrics: None,
         gisaid_metadata: None,
@@ -968,6 +1022,7 @@ pub async fn ingest_batch(
                     storage_backend: "url".to_string(),
                     storage_key: url,
                     is_encrypted: Some(false),
+                    crypt4gh_key_id: None,
                     workspace_id: req.workspace_id.clone(),
                     ont_metrics: None,
                     gisaid_metadata: None,
@@ -1033,6 +1088,7 @@ pub async fn ingest_batch(
                     storage_backend: state.object_storage_backend.clone(),
                     storage_key: storage_key.clone(),
                     is_encrypted: Some(false),
+                    crypt4gh_key_id: None,
                     workspace_id: req.workspace_id.clone(),
                     ont_metrics: None,
                     gisaid_metadata: None,
