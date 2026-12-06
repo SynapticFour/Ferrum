@@ -2713,7 +2713,7 @@ dependencies = [
 [[package]]
 name = "ga4gh-clearinghouse"
 version = "0.1.0"
-source = "git+https://github.com/SynapticFour/ga4gh-infra?tag=ga4gh-infra-v0.2.11#f23bbc7efb417bd9e277754845ddb35f8c29f515"
+source = "git+https://github.com/SynapticFour/ga4gh-infra?tag=ga4gh-infra-v0.2.12#9519716ca8f66ddd5babe38b3fd927b762f07c4c"
 dependencies = [
  "async-trait",
  "base64 0.22.1",
@@ -2731,7 +2731,7 @@ dependencies = [
 [[package]]
 name = "ga4gh-types"
 version = "0.1.0"
-source = "git+https://github.com/SynapticFour/ga4gh-infra?tag=ga4gh-infra-v0.2.11#f23bbc7efb417bd9e277754845ddb35f8c29f515"
+source = "git+https://github.com/SynapticFour/ga4gh-infra?tag=ga4gh-infra-v0.2.12#9519716ca8f66ddd5babe38b3fd927b762f07c4c"
 dependencies = [
  "chrono",
  "serde",
@@ -6508,7 +6508,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "32497e9a4c7b38532efcdebeef879707aa9f794296a4f0244f6f69e9bc8574bd"
 dependencies = [
  "fastrand",
- "getrandom 0.4.3",
+ "getrandom 0.3.4",
  "once_cell",
  "rustix",
  "windows-sys 0.61.2",
