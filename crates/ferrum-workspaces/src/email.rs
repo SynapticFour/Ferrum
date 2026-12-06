@@ -35,6 +35,7 @@ impl EmailSender for NoopEmailSender {
 #[cfg(feature = "email")]
 mod smtp {
     use super::*;
+    use crate::error::WorkspaceError;
     use lettre::{
         message::header::ContentType, transport::smtp::authentication::Credentials,
         AsyncSmtpTransport, AsyncTransport, Message, Tokio1Executor,
