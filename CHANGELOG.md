@@ -4,6 +4,10 @@ All notable changes to this project will be documented in this file. The format 
 
 ## [Unreleased]
 
+## [0.3.18] - 2026-12-06
+
+Tag `v0.3.18`. Pins ga4gh-infra `ga4gh-infra-v0.2.12`, the tag the demo broker image already runs. That tag keeps the authorization code out of the broker log. The gateway and UI dependency lines move forward on the same major. Images for linux/amd64 and linux/arm64.
+
 ## [0.3.17] - 2026-12-05
 
 Tag `v0.3.17`. Same ga4gh-infra pin as v0.3.16 (`ga4gh-infra-v0.2.11`). Images for linux/amd64 and linux/arm64. `v0.3.16` is the previous image: it hashes stored Crypt4GH bytes and has no download rewrap.
