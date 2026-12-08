@@ -4,6 +4,10 @@ All notable changes to this project will be documented in this file. The format 
 
 ## [Unreleased]
 
+## [0.3.22] - 2026-12-08
+
+Tag `v0.3.22`. The crate version reported by `/health` and service-info matches this image tag. `v0.3.21` is not retagged; that image already contains the schema fix and still prints `0.3.20`.
+
 ## [0.3.21] - 2026-12-08
 
 Tag `v0.3.21`. Images for linux/amd64 and linux/arm64. The demo compose digest stays on the published `v0.3.20` index until this tag's images exist.
