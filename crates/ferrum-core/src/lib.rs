@@ -90,9 +90,9 @@ pub use pipeline::{
 pub use pool::{postgres_pool_from_config, DbDialect, FerrumPool};
 pub use power::{
     allows_background_work, checkpoint_path, default_power_monitor, max_concurrent_requests,
-    resolve_power_mode, write_emergency_checkpoint, AcpiPowerMonitor, BackgroundWorkGate,
-    FerrumPowerMode, LinuxPowerMonitor, MacOsPowerMonitor, PowerLevel, PowerMonitor, PowerSource,
-    StubPowerMonitor,
+    parse_power_status_json, power_monitor_for, resolve_power_mode, write_emergency_checkpoint,
+    AcpiPowerMonitor, BackgroundWorkGate, FerrumPowerMode, FilePowerMonitor, FilePowerReading,
+    LinuxPowerMonitor, MacOsPowerMonitor, PowerLevel, PowerMonitor, PowerSource, StubPowerMonitor,
 };
 pub use provenance::{
     EdgeType, NodeType, ProvenanceEdge, ProvenanceGraph, ProvenanceNode, ProvenanceStore,

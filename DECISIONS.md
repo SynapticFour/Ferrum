@@ -12,6 +12,15 @@ Track important architectural and operational decisions here.
 
 ---
 
+### 2026-12-08 - ADR-039: Android phone as an experimental second edge target
+
+- **Status:** Proposed
+- **Context:** A phone has a battery, a mobile modem, GPS, a camera and a hardware key store, and is far more common in field teams than a Pi 5. The edge gateway is one Rust process with SQLite and local files, so it can be built for Android. MinKNOW does not run on Android and Dorado has no phone backend, so a phone cannot replace the sequencing host. ADR-026 names one supported field board and should stay that way until a phone has a recorded field run.
+- **Decision:** Build the edge gateway for `aarch64-linux-android` and `x86_64-linux-android` in CI (`android-edge.yml`, NDK API 24) and smoke-test the x86_64 build on Android 10 and 14 emulator images. Treat `target_os = "android"` like Linux for `/proc` memory and power defaults. Add `[power] status_file` (battery JSON written by another process, e.g. `termux-battery-status` or a future app) and `[power] thermal_low_power_celsius`. The phone is the node after sequencing: storage, DRS, Beacon, Crypt4GH, sync over the mobile network. ADR-026 is unchanged: the phone is **experimental**, not a field target.
+- **Consequences:** Two more CI builds and an emulator job on PRs touching crates. Public text may say "built for Android and smoke-tested on the Android emulator" only; "runs on phones" needs a recorded physical-device run (`scripts/android/termux-edge-smoke.sh`). Follow-ups in docs/FIELD-MOBILE.md: app shell with foreground service, Keystore, Android ingest paths, metered sync. **Not decided:** iOS; whether the phone becomes a supported target; any MinION control from a phone (depends on Oxford Nanopore).
+
+---
+
 ### 2026-10-12 - ADR-029: Published `full-infra` gateway variant
 
 - **Status:** Accepted

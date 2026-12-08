@@ -588,6 +588,20 @@ pub struct PowerConfig {
     pub low_power_threshold: u8,
     #[serde(default = "default_emergency_threshold")]
     pub emergency_threshold: u8,
+    /// JSON battery status written by another process (Android app, Termux
+    /// `termux-battery-status`, a UPS daemon). When set, it replaces the
+    /// built-in sysfs / pmset reader. Android blocks `/sys/class/power_supply`
+    /// for app processes, so this is the phone path. See docs/FIELD-MOBILE.md.
+    #[serde(default)]
+    pub status_file: Option<std::path::PathBuf>,
+    /// A status file older than this is ignored (battery treated as unknown).
+    #[serde(default = "default_status_max_age_secs")]
+    pub status_max_age_secs: u64,
+    /// Enter LowPower when the reported battery temperature is at or above this
+    /// value (°C), even on AC. Off when unset. Only sources that report a
+    /// temperature (the status file) can trigger it.
+    #[serde(default)]
+    pub thermal_low_power_celsius: Option<f32>,
 }
 
 impl Default for PowerConfig {
@@ -596,12 +610,19 @@ impl Default for PowerConfig {
             enabled: default_power_enabled(),
             low_power_threshold: default_low_power_threshold(),
             emergency_threshold: default_emergency_threshold(),
+            status_file: None,
+            status_max_age_secs: default_status_max_age_secs(),
+            thermal_low_power_celsius: None,
         }
     }
 }
 
 fn default_power_enabled() -> bool {
-    cfg!(target_os = "linux")
+    cfg!(any(target_os = "linux", target_os = "android"))
+}
+
+fn default_status_max_age_secs() -> u64 {
+    300
 }
 
 fn default_low_power_threshold() -> u8 {

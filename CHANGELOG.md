@@ -4,6 +4,9 @@ All notable changes to this project will be documented in this file. The format 
 
 ## [Unreleased]
 
+- **Android edge build (experimental, ADR-039).** CI builds the edge gateway for `aarch64-linux-android` and `x86_64-linux-android` and runs the DRS ingest-stream smoke on Android 10 and 14 emulator images. This is not a run on a physical phone and not a field target; the Pi 5 stays the supported board (ADR-026). [FIELD-MOBILE.md](docs/FIELD-MOBILE.md).
+- **`[power] status_file`.** Battery state can come from a JSON file kept current by another process (`termux-battery-status` output or `{"source","percent","temperature_celsius"}`). Android blocks `/sys/class/power_supply` for apps. A file older than `status_max_age_secs` (default 300) counts as unknown battery.
+- **`[power] thermal_low_power_celsius`.** Optional: LowPower at or above this battery temperature, also on AC. It never softens Emergency. The gateway logs the resolved power mode at start and on each change.
 - **Swagger UI has an Authorize button.** DRS, Beacon, htsget, WES, TES and TRS declare the GA4GH Passport as an optional HTTP bearer scheme (`bearerAuth`) in `openapi.json`. Anonymous reads stay possible where the handler allows them; the second, empty security requirement says so.
 
 ## [0.3.19] - 2026-12-06

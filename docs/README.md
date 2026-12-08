@@ -29,6 +29,7 @@ These pages are technical orientation. They are not legal advice. The licence fi
 | [FIELD-SYNC-QUEUE.md](FIELD-SYNC-QUEUE.md) | Queue on the edge for a later upload. |
 | [FIELD-SYNC-HUB.md](FIELD-SYNC-HUB.md) | What the hub does when that upload arrives. |
 | [FIELD-ONT-BASECALLING.md](FIELD-ONT-BASECALLING.md) | External Nanopore basecalling (Dorado or Guppy). |
+| [FIELD-MOBILE.md](FIELD-MOBILE.md) | Experimental: edge gateway on an Android phone, what CI checks and what is not done. |
 | [FIELD-BEACON-INDEX.md](FIELD-BEACON-INDEX.md) | Build a Beacon index from VCF on the edge, and the limits of that index. |
 | [FIELD-GA4GH-DEMO-PI.md](FIELD-GA4GH-DEMO-PI.md) | Field edge on a Raspberry Pi beside the laptop demo. |
 | [FIELD-REGULATORY.md](FIELD-REGULATORY.md) | Regulatory pointers. Not legal advice. |
