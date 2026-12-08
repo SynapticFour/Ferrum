@@ -109,6 +109,8 @@ These numbers set expectations for **Edge mode only** (one `ferrum-gateway` proc
 | **macOS** (Intel / Apple Silicon) | Supported | `install.sh`, darwin release binary | Memory cap logs are best-effort (no Linux `/proc`); otherwise same as Linux |
 | **Windows (native)** | Not supported | — | No official Windows binary or install script |
 | **Windows (WSL2 Ubuntu)** | Supported | Linux flow inside WSL | Treat as Linux; store data on Linux filesystem (`~/.ferrum/`), not `/mnt/c/` for performance |
+| **Android phone or tablet** | Experimental, not a field target (ADR-039) | `android-edge.yml` artifact; Termux for a manual check | Built and smoke-tested on the Android emulator only. Battery through `[power] status_file`. [FIELD-MOBILE.md](FIELD-MOBILE.md) |
+| **iPhone or iPad** | Experimental, not a field target (ADR-039) | `FerrumMobile.xcframework` from `ios-edge.yml`, embedded in an app | Built and smoke-tested in the iOS Simulator only. Serves only while the app is in front. [FIELD-MOBILE.md](FIELD-MOBILE.md) |
 
 #### Preflight check
 

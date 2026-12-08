@@ -22,6 +22,37 @@ MinION ── USB-C ── laptop / Pi 5 (MinKNOW + Dorado, unchanged)
 - **MinKNOW does not run on Android.** The MinION Mk1D is powered and controlled by a host running MinKNOW (Linux, macOS, Windows). The MinKNOW mobile app is a remote control for such a host, not a host.
 - **Basecalling stays external**, as in [FIELD-ONT-BASECALLING.md](FIELD-ONT-BASECALLING.md). Dorado needs an NVIDIA GPU or Apple Silicon. Phone NPUs are not a Dorado backend.
 - What the phone adds over the Pi: its own battery, a mobile modem, GPS and a camera (sample metadata), and a hardware key store (planned, below).
+- **MinKNOW does not run on ARM at all.** Oxford Nanopore lists Snapdragon and other ARM chips as unsupported hosts for the MinION Mk1D, so neither a phone nor a Pi can drive the sequencer. MinKNOW also expects an internet connection for updates and telemetry; offline use is arranged with ONT support.
+
+## The field workflow this serves
+
+Design target: targeted sequencing of a known pathogen (tiled amplicons, ARTIC-style), the best-documented field use of the MinION. The published bottlenecks are internet access, sample metadata, and turning results into action, not compute. The phone takes the steps around sequencing; Ferrum gives them storage, sharing rules and an audit trail.
+
+| Step | Device today | Data | Phone + Ferrum |
+|------|--------------|------|----------------|
+| 1 Sample capture (ID, place, time, host, consent) | paper, spreadsheet, ODK | KB | form, barcode, GPS, photo into a ferrum-meta bundle (`pathogen-profile`, GENEPIO terms) |
+| 2 Lab steps (extraction, PCR, library, kit lots) | lab book | KB | checklist, lot numbers |
+| 3 Sequencing | MinION + MinKNOW on x86 laptop or Mac | GB | — |
+| 4 Basecalling | laptop GPU or hub | GB | — |
+| 5 Consensus, mutations, resistance markers | laptop | MB → KB | Ferrum ingests FASTQ/consensus + QC; clade assignment on the phone is possible later (Nextclade is Rust) |
+| 6 Interpretation | person | KB | result shown against the sample |
+| 7 Sharing (national institute, AGARI, ENA) | e-mail, USB, portals | KB | approval, Crypt4GH, sync over the mobile network |
+| 8 Retention, raw data stays in country | disk | GB | encryption, residency audit |
+
+### Demo 1: sample to result
+
+A field officer with only a phone captures the sample. The lab sequences with laptop and MinION. The result returns to the same phone, linked to the sample, and is approved for sharing there.
+**In the code:** edge gateway on Android and iOS, `[power] status_file`, sync queue, ferrum-meta pathogen profile. **Missing:** app shell with form and barcode reader, result view, sample-to-DRS-object link in a UI.
+
+### Demo 2: field lab without a network
+
+Laptop and MinION sequence; the phone is the sovereign uplink. It receives consensus, QC and metadata from the laptop over Wi-Fi, encrypts them and sends kilobytes over the mobile network. Raw data stays in the country.
+**In the code:** ingest, Crypt4GH, sync queue with resume. **Missing:** receive from the laptop without a command line, small results before raw data in the queue, data-cost display, compressed upload (download already uses zstd; upload does not).
+
+### Platform limits that shape the app
+
+- **Android:** apps targeting API 29+ may not execute files from their writable home directory (W^X). A shipped binary must sit in the APK's native-library directory as `lib….so`; or the app loads `libferrum_mobile.so` in-process. From Android 15, `dataSync` foreground services run at most 6 hours per 24 hours, so a full sequencing day needs another service type or in-process serving while the app is in use.
+- **iOS:** a local HTTP server is suspended shortly after the app leaves the foreground, and App Review limits background modes. Ferrum serves while the app is in front; uploads belong in the app's `URLSession` background session, not in Ferrum's own `sync push`.
 
 ## What is in the code
 
@@ -60,15 +91,28 @@ The Android build links against bionic, so DNS uses the system resolver. The old
 
 ## Not done (ordered)
 
-1. **A recorded run on a physical phone.** Until then: "built and smoke-tested on the Android emulator", not "runs on phones".
-2. **Android app shell.** A foreground service that embeds the gateway, writes the battery file from `BatteryManager`, and survives Doze. Without it Android may stop a Termux process in the background.
+0. **Interviews with field teams** (European Mobile Laboratory / BNITM, ARTIC, two African labs): which pathogen first, how sample data is captured (ODK?), how MinKNOW gets online, where results go. Until then the workflow above is a design target, not an observed requirement.
+1. **A recorded run on a physical phone.** Until then: "built and smoke-tested on the Android emulator and in the iOS Simulator", not "runs on phones".
+2. **Android app shell.** Loads `libferrum_mobile.so` (JNI shim not written yet) or ships the binary as `lib….so`, writes the battery file from `BatteryManager`, and picks a foreground-service type that fits a full day (not `dataSync`, which Android 15 caps at 6 h per 24 h). Without it Android may stop a Termux process in the background.
 3. **Keys in Android Keystore** for the Crypt4GH node key and the Edge JWT secret.
 4. **Ingest on Android.** Wi-Fi receive from the sequencing laptop, USB-C storage through the Storage Access Framework, share-to-app. The watch folder (`ingest watch`) assumes POSIX paths.
 5. **Sync on metered networks.** Respect the metered flag, schedule with WorkManager, send metadata and small results before raw data, show the expected data cost.
 6. **Field metadata from the phone.** GPS, time with the existing clock check, sample barcode, photo, into the ferrum-meta bundle.
 7. **QC numbers computed in Rust** (read count, N50, mean Q). Today Ferrum stores caller-supplied numbers. Useful on the Pi as well.
-8. **iOS app.** iOS does not keep a background HTTP server alive: Ferrum serves while the app is in front, and sync must run as scheduled background tasks. The XCFramework is the start; the Swift app shell, an Apple developer account and a device run are not done. Oxford Nanopore names an iPad Pro accessory for the MinION Mk1D ("when released"); MinKNOW on iPadOS is ONT's decision.
+8. **iOS app.** iOS does not keep a background HTTP server alive: Ferrum serves while the app is in front, and uploads go through the app's `URLSession` background session. The XCFramework is the start; the Swift app shell, an Apple developer account and a device run are not done. Oxford Nanopore names an iPad Pro accessory for the MinION Mk1D ("when released"); MinKNOW on iPadOS is ONT's decision.
 9. **Measure before tuning further.** Crypt4GH throughput (`cargo bench`), battery drain over a sequencing day, and SQLite durability settings (`synchronous`) on a real phone. Ferrum keeps SQLite's default durability, because field nodes lose power.
+
+## Sources
+
+Checked 2026-12-08.
+
+- Oxford Nanopore, [MinION Mk1D IT requirements](https://nanoporetech.com/document/requirements/minion-mk1d-it-reqs) (hosts, ARM not supported, GPU for basecalling) and [Can I use MinKNOW offline?](https://nanoporetech.com/support/software/MinKNOW/Installation-and-Setup/can-i-use-minknow-offline)
+- Quick et al., [Real-time, portable genome sequencing for Ebola surveillance](https://www.nature.com/articles/nature16996), Nature 2016
+- Quick et al., [Multiplex PCR method for MinION and Illumina sequencing of Zika and other virus genomes](https://www.doi.org/10.1038/NPROT.2017.066), Nat Protoc 2017 (analysis without internet)
+- Gardy & Loman, [challenges to in-field metagenomics](https://pmc.ncbi.nlm.nih.gov/articles/PMC7097748/figure/Fig2), Nat Rev Genet 2018
+- PHA4GE, [SARS-CoV-2 contextual data specification](https://pmc.ncbi.nlm.nih.gov/articles/PMC8847733), GigaScience 2022
+- Android, [behaviour changes for API 29+](https://developer.android.com/about/versions/10/behavior-changes-10) and [foreground service timeouts](https://developer.android.com/develop/background-work/services/fgs/timeout)
+- Nextstrain, [Nextclade developer guide](https://docs.nextstrain.org/projects/nextclade/en/latest/dev/developer-guide.html) (CLI written in Rust)
 
 ## Related
 
