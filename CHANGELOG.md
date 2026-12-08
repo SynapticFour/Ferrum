@@ -14,6 +14,16 @@ All notable changes to this project will be documented in this file. The format 
 - **Mobile CI is manual**, like the rest of product CI: `android-edge.yml` and `ios-edge.yml` run on `workflow_dispatch` ([docs/CI.md](docs/CI.md)).
 - **FIELD-MOBILE.md** describes the field workflow the phone serves (targeted pathogen sequencing; the phone takes sample capture, results and sharing, not MinKNOW or basecalling), two demo scenarios, and the Android and iOS background limits.
 
+## [0.3.22] - 2026-12-08
+
+Tag `v0.3.22`. The crate version reported by `/health` and service-info matches this image tag. `v0.3.21` is not retagged; that image already contains the schema fix and still prints `0.3.20`.
+
+## [0.3.21] - 2026-12-08
+
+Tag `v0.3.21`. Images for linux/amd64 and linux/arm64. The demo compose digest stays on the published `v0.3.20` index until this tag's images exist.
+
+- **Each service OpenAPI document defines the schemas it cites.** DRS registers service info, organization, checksum input, and provenance nodes and edges. WES registers provenance and the reference warning. A cited name such as `ferrum_core.Checksum` is copied from the registered `Checksum` schema, so Swagger UI no longer reports a missing resolver. The merged dump and a per-service test both fail if a local schema reference has no definition.
+
 ## [0.3.20] - 2026-12-08
 
 Tag `v0.3.20`. Pins ga4gh-infra `ga4gh-infra-v0.2.13`, the tag the demo broker already runs. Images for linux/amd64 and linux/arm64. The demo compose digest stays on the published `v0.3.19` index until this tag's images exist.

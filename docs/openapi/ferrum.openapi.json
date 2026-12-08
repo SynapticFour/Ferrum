@@ -11,7 +11,7 @@
       "name": "Apache-2.0",
       "url": "https://github.com/SynapticFour/Ferrum/blob/main/LICENSE"
     },
-    "version": "0.3.20"
+    "version": "0.3.22"
   },
   "servers": [
     {
@@ -1638,6 +1638,20 @@
           }
         }
       },
+      "AccessType": {
+        "type": "string",
+        "description": "Access type for DRS AccessMethod (GA4GH standard).",
+        "enum": [
+          "s3",
+          "gs",
+          "ftp",
+          "gsiftp",
+          "globus",
+          "htsget",
+          "https",
+          "file"
+        ]
+      },
       "AccessUrl": {
         "type": "object",
         "description": "Access URL response (GET /objects/{id}/access/{access_id}).",
@@ -1788,6 +1802,21 @@
           }
         }
       },
+      "ChecksumInput": {
+        "type": "object",
+        "required": [
+          "type",
+          "checksum"
+        ],
+        "properties": {
+          "checksum": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          }
+        }
+      },
       "CohortDetail": {
         "type": "object",
         "required": [
@@ -1804,7 +1833,8 @@
         ],
         "properties": {
           "created_at": {
-            "$ref": "#/components/schemas/DateTime"
+            "type": "string",
+            "format": "date-time"
           },
           "description": {
             "type": "string",
@@ -1834,7 +1864,8 @@
             }
           },
           "updated_at": {
-            "$ref": "#/components/schemas/DateTime"
+            "type": "string",
+            "format": "date-time"
           },
           "version": {
             "type": "integer",
@@ -1873,7 +1904,8 @@
         ],
         "properties": {
           "added_at": {
-            "$ref": "#/components/schemas/DateTime"
+            "type": "string",
+            "format": "date-time"
           },
           "added_by": {
             "type": "string"
@@ -1955,7 +1987,8 @@
         ],
         "properties": {
           "created_at": {
-            "$ref": "#/components/schemas/DateTime"
+            "type": "string",
+            "format": "date-time"
           },
           "description": {
             "type": "string",
@@ -1984,7 +2017,8 @@
             }
           },
           "updated_at": {
-            "$ref": "#/components/schemas/DateTime"
+            "type": "string",
+            "format": "date-time"
           },
           "version": {
             "type": "integer",
@@ -2010,7 +2044,8 @@
             "type": "string"
           },
           "created_at": {
-            "$ref": "#/components/schemas/DateTime"
+            "type": "string",
+            "format": "date-time"
           },
           "created_by": {
             "type": "string"
@@ -2291,6 +2326,27 @@
           }
         }
       },
+      "DataTypeStat": {
+        "type": "object",
+        "required": [
+          "count",
+          "total_size",
+          "mime_type"
+        ],
+        "properties": {
+          "count": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "mime_type": {
+            "type": "string"
+          },
+          "total_size": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
       "DefaultWorkflowEngineParameter": {
         "type": "object",
         "required": [
@@ -2426,6 +2482,15 @@
             "nullable": true
           }
         }
+      },
+      "EdgeType": {
+        "type": "string",
+        "description": "Edge type: input (run consumed object), output (run produced object), derived_from (object derived from another).",
+        "enum": [
+          "input",
+          "output",
+          "derived_from"
+        ]
       },
       "ExpandQuery": {
         "type": "object",
@@ -2836,6 +2901,14 @@
           }
         }
       },
+      "NodeType": {
+        "type": "string",
+        "description": "Node type in the provenance graph.",
+        "enum": [
+          "drs_object",
+          "wes_run"
+        ]
+      },
       "OidcConfiguration": {
         "type": "object",
         "required": [
@@ -2941,6 +3014,43 @@
           }
         }
       },
+      "ProvenanceEdge": {
+        "type": "object",
+        "required": [
+          "id",
+          "from_type",
+          "from_id",
+          "to_type",
+          "to_id",
+          "edge_type"
+        ],
+        "properties": {
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "edge_type": {
+            "$ref": "#/components/schemas/EdgeType"
+          },
+          "from_id": {
+            "type": "string"
+          },
+          "from_type": {
+            "$ref": "#/components/schemas/NodeType"
+          },
+          "id": {
+            "type": "string"
+          },
+          "metadata": {},
+          "to_id": {
+            "type": "string"
+          },
+          "to_type": {
+            "$ref": "#/components/schemas/NodeType"
+          }
+        }
+      },
       "ProvenanceGraphQuery": {
         "type": "object",
         "description": "Query params for GET /provenance/graph",
@@ -2988,6 +3098,84 @@
               "$ref": "#/components/schemas/ferrum_core.ProvenanceNode"
             }
           }
+        }
+      },
+      "ProvenanceNode": {
+        "oneOf": [
+          {
+            "type": "object",
+            "required": [
+              "id",
+              "size",
+              "type"
+            ],
+            "properties": {
+              "created_at": {
+                "type": "string",
+                "format": "date-time",
+                "nullable": true
+              },
+              "id": {
+                "type": "string"
+              },
+              "mime_type": {
+                "type": "string",
+                "nullable": true
+              },
+              "name": {
+                "type": "string",
+                "nullable": true
+              },
+              "size": {
+                "type": "integer",
+                "format": "int64"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "drs_object"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "id",
+              "type"
+            ],
+            "properties": {
+              "created_at": {
+                "type": "string",
+                "format": "date-time",
+                "nullable": true
+              },
+              "id": {
+                "type": "string"
+              },
+              "state": {
+                "type": "string",
+                "nullable": true
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "wes_run"
+                ]
+              },
+              "workflow_type": {
+                "type": "string",
+                "nullable": true
+              },
+              "workflow_url": {
+                "type": "string",
+                "nullable": true
+              }
+            }
+          }
+        ],
+        "discriminator": {
+          "propertyName": "type"
         }
       },
       "ProvenanceQuery": {
@@ -3997,6 +4185,32 @@
           }
         }
       },
+      "WesReferenceWarning": {
+        "type": "object",
+        "required": [
+          "code",
+          "message",
+          "reference_used",
+          "suggested_alternatives"
+        ],
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "reference_used": {
+            "type": "string"
+          },
+          "suggested_alternatives": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
       "WesServiceInfo": {
         "type": "object",
         "description": "ServiceInfo (GA4GH) with workflow types and engines.",
@@ -4106,6 +4320,199 @@
         ],
         "properties": {
           "workflow_type_version": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "ferrum_core.Checksum": {
+        "type": "object",
+        "description": "GA4GH Checksum.",
+        "required": [
+          "checksum",
+          "type"
+        ],
+        "properties": {
+          "checksum": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          }
+        }
+      },
+      "ferrum_core.ProvenanceEdge": {
+        "type": "object",
+        "required": [
+          "id",
+          "from_type",
+          "from_id",
+          "to_type",
+          "to_id",
+          "edge_type"
+        ],
+        "properties": {
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "edge_type": {
+            "$ref": "#/components/schemas/EdgeType"
+          },
+          "from_id": {
+            "type": "string"
+          },
+          "from_type": {
+            "$ref": "#/components/schemas/NodeType"
+          },
+          "id": {
+            "type": "string"
+          },
+          "metadata": {},
+          "to_id": {
+            "type": "string"
+          },
+          "to_type": {
+            "$ref": "#/components/schemas/NodeType"
+          }
+        }
+      },
+      "ferrum_core.ProvenanceNode": {
+        "oneOf": [
+          {
+            "type": "object",
+            "required": [
+              "id",
+              "size",
+              "type"
+            ],
+            "properties": {
+              "created_at": {
+                "type": "string",
+                "format": "date-time",
+                "nullable": true
+              },
+              "id": {
+                "type": "string"
+              },
+              "mime_type": {
+                "type": "string",
+                "nullable": true
+              },
+              "name": {
+                "type": "string",
+                "nullable": true
+              },
+              "size": {
+                "type": "integer",
+                "format": "int64"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "drs_object"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "id",
+              "type"
+            ],
+            "properties": {
+              "created_at": {
+                "type": "string",
+                "format": "date-time",
+                "nullable": true
+              },
+              "id": {
+                "type": "string"
+              },
+              "state": {
+                "type": "string",
+                "nullable": true
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "wes_run"
+                ]
+              },
+              "workflow_type": {
+                "type": "string",
+                "nullable": true
+              },
+              "workflow_url": {
+                "type": "string",
+                "nullable": true
+              }
+            }
+          }
+        ],
+        "discriminator": {
+          "propertyName": "type"
+        }
+      },
+      "ferrum_core.ServiceInfo": {
+        "type": "object",
+        "description": "GA4GH Service info.",
+        "required": [
+          "id",
+          "name",
+          "type",
+          "version"
+        ],
+        "properties": {
+          "description": {
+            "type": "string",
+            "nullable": true
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "organization": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Organization"
+              }
+            ],
+            "nullable": true
+          },
+          "type": {
+            "$ref": "#/components/schemas/ServiceType"
+          },
+          "version": {
+            "type": "string"
+          }
+        }
+      },
+      "ferrum_reference.WesReferenceWarning": {
+        "type": "object",
+        "required": [
+          "code",
+          "message",
+          "reference_used",
+          "suggested_alternatives"
+        ],
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "reference_used": {
+            "type": "string"
+          },
+          "suggested_alternatives": {
             "type": "array",
             "items": {
               "type": "string"

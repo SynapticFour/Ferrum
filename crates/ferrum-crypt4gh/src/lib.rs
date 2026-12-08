@@ -38,7 +38,10 @@ pub fn router() -> Router {
         .route("/service-info", get(get_service_info))
         .merge(
             SwaggerUi::new("/swagger-ui")
-                .url("/openapi.json", Crypt4GhApiDoc::openapi())
+                .url(
+                    "/openapi.json",
+                    ferrum_core::openapi::publish_openapi(Crypt4GhApiDoc::openapi()),
+                )
                 .config(Config::new(["/ga4gh/crypt4gh/v1/openapi.json"])),
         )
 }

@@ -1,13 +1,13 @@
 [package]
 name = "ferrum-cohorts"
-version = "0.3.20"
+version = "0.3.22"
 edition = "2021"
 rust-version = "1.100"
 description = "Cohort Browser: sample collections with phenotype, DRS, Beacon, WES"
 license = "Apache-2.0"
 
 [dependencies]
-ferrum-core = { path = "../ferrum-core" }
+ferrum-core = { path = "../ferrum-core", features = ["openapi"] }
 axum = { version = "0.7", features = ["json", "multipart"] }
 tokio.workspace = true
 serde = { version = "1", features = ["derive"] }

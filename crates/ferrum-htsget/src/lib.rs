@@ -71,7 +71,10 @@ pub fn router(state: Arc<HtsgetState>) -> Router {
         .route("/variants/:id", post(handlers::post_variants_ticket))
         .merge(
             SwaggerUi::new("/swagger-ui")
-                .url("/openapi.json", HtsgetApiDoc::openapi())
+                .url(
+                    "/openapi.json",
+                    ferrum_core::openapi::publish_openapi(HtsgetApiDoc::openapi()),
+                )
                 .config(Config::new(["/ga4gh/htsget/v1/openapi.json"])),
         )
         .with_state(state)

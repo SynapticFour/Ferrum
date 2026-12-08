@@ -83,7 +83,15 @@ use utoipa_swagger_ui::{Config, SwaggerUi};
         handlers::ProvenanceGraphResponse,
         ferrum_core::Checksum,
         ferrum_core::AccessMethod,
+        ferrum_core::AccessType,
         ferrum_core::ServiceInfo,
+        ferrum_core::ServiceType,
+        ferrum_core::Organization,
+        types::ChecksumInput,
+        ferrum_core::ProvenanceEdge,
+        ferrum_core::ProvenanceNode,
+        ferrum_core::NodeType,
+        ferrum_core::EdgeType,
     ))
 )]
 pub struct DrsApiDoc;
@@ -189,7 +197,10 @@ pub fn router(state: AppState) -> Router {
         .route("/ingest/batch", post(ingest_batch_json))
         .merge(
             SwaggerUi::new("/swagger-ui")
-                .url("/openapi.json", DrsApiDoc::openapi())
+                .url(
+                    "/openapi.json",
+                    ferrum_core::openapi::publish_openapi(DrsApiDoc::openapi()),
+                )
                 .config(Config::new(["/ga4gh/drs/v1/openapi.json"])),
         )
         .with_state(state)

@@ -8,6 +8,7 @@ use sqlx::PgPool;
 
 /// Node type in the provenance graph.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[serde(rename_all = "snake_case")]
 pub enum NodeType {
     DrsObject,
@@ -35,6 +36,7 @@ impl std::str::FromStr for NodeType {
 
 /// Edge type: input (run consumed object), output (run produced object), derived_from (object derived from another).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[serde(rename_all = "snake_case")]
 pub enum EdgeType {
     Input,
@@ -64,6 +66,7 @@ impl std::str::FromStr for EdgeType {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct ProvenanceEdge {
     pub id: String,
     pub from_type: NodeType,
@@ -78,6 +81,7 @@ pub struct ProvenanceEdge {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum ProvenanceNode {
     DrsObject {
