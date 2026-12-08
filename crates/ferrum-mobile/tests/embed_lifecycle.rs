@@ -3,6 +3,9 @@
 
 use std::time::Duration;
 
+// The library holds one gateway per process; tests take turns.
+static SERIAL: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 fn free_port() -> u16 {
     std::net::TcpListener::bind("127.0.0.1:0")
         .unwrap()
@@ -39,6 +42,7 @@ fn wait_health(port: u16) -> bool {
 
 #[test]
 fn start_stop_restart() {
+    let _serial = SERIAL.lock().unwrap_or_else(|p| p.into_inner());
     let dir = tempfile::tempdir().unwrap();
     let port = free_port();
     let cfg = dir.path().join("config.toml");
@@ -77,4 +81,39 @@ fn start_stop_restart() {
         ferrum_mobile::stop(Duration::from_secs(1)),
         ferrum_mobile::FERRUM_ERR_NOT_RUNNING
     );
+}
+
+#[test]
+fn startup_error_stops_gateway_not_process() {
+    let _serial = SERIAL.lock().unwrap_or_else(|p| p.into_inner());
+    let dir = tempfile::tempdir().unwrap();
+    let port = free_port();
+    let cfg = dir.path().join("config.toml");
+    // Encryption on upload without a Crypt4GH key directory: start-up fails.
+    std::fs::write(
+        &cfg,
+        format!(
+            "bind = \"127.0.0.1:{port}\"\n[auth]\nrequire_auth = false\n[ingest]\ndefault_encrypt_upload = true\n[africa]\noffline_first = true\nsqlite_path = \"{db}\"\nobjects_path = \"{obj}\"\n",
+            db = dir.path().join("ferrum.db").display(),
+            obj = dir.path().join("objects").display(),
+        ),
+    )
+    .unwrap();
+    std::env::set_var("HOME", dir.path());
+
+    assert_eq!(
+        ferrum_mobile::start(cfg.to_str().unwrap()),
+        ferrum_mobile::FERRUM_OK
+    );
+    let stopped = (0..100).any(|_| {
+        std::thread::sleep(Duration::from_millis(100));
+        !ferrum_mobile::is_running()
+    });
+    assert!(
+        stopped,
+        "gateway thread should end after the start-up error"
+    );
+    // Still here: the process was not ended.
+    assert!(!health_ok(port));
+    let _ = ferrum_mobile::stop(Duration::from_secs(1));
 }

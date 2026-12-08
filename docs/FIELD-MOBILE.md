@@ -1,6 +1,6 @@
 # Ferrum Edge on Android and iOS phones and tablets (experimental)
 
-Status: **experimental, not a field target.** ADR-039. The supported field board is still the Raspberry Pi 5 (ADR-026). This page records what runs on a phone today, what is checked and what is not.
+Status: **experimental, not a field target.** ADR-039 (accepted for experimental targets). The supported field board is still the Raspberry Pi 5 (ADR-026). This page records what runs on a phone today, what is checked and what is not.
 
 For an engineer evaluating a phone as a field node, and for a reader checking a claim about one.
 

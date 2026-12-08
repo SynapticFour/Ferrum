@@ -631,6 +631,19 @@ fn external_shutdown_notify() -> &'static tokio::sync::Notify {
     NOTIFY.get_or_init(tokio::sync::Notify::new)
 }
 
+static EMBEDDED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Mark this process as an embedding host (`ferrum-mobile`). The gateway then
+/// never ends the process itself: emergency power mode stops the gateway only.
+pub fn set_embedded(embedded: bool) {
+    EMBEDDED.store(embedded, std::sync::atomic::Ordering::SeqCst);
+}
+
+/// True after [`set_embedded`]`(true)`.
+pub fn is_embedded() -> bool {
+    EMBEDDED.load(std::sync::atomic::Ordering::SeqCst)
+}
+
 /// Ask a running gateway to drain and stop, as SIGTERM does. For embedding
 /// hosts (`ferrum-mobile`) that cannot send a signal to their own process.
 /// Safe to call from any thread, before or after the server started.
@@ -721,7 +734,10 @@ pub async fn run(
                 eprintln!(
                     "error: default_encrypt_upload is enabled but Crypt4GH keys are not ready: {e}"
                 );
-                std::process::exit(1);
+                // An error, not process::exit: an embedding app must survive this.
+                return Err(std::io::Error::other(format!(
+                    "default_encrypt_upload is enabled but Crypt4GH keys are not ready: {e}"
+                )));
             }
         }
         let pool = ds.repo.pool().clone();

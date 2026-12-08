@@ -76,7 +76,15 @@ pub fn spawn_power_watcher(
                     } else {
                         let _ = write_emergency_checkpoint(None).await;
                     }
+                    // Drain and stop the gateway (new requests already get 503).
+                    crate::request_shutdown();
                     sleep(Duration::from_secs(30)).await;
+                    if crate::is_embedded() {
+                        // The host app keeps running; the gateway has stopped.
+                        return;
+                    }
+                    // Standalone binary: end the process as before, even if a
+                    // long download is still draining.
                     std::process::exit(0);
                 }
             }

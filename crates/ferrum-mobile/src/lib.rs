@@ -63,6 +63,8 @@ pub fn start(config_path: &str) -> i32 {
     // Set once here, before the gateway thread exists.
     std::env::set_var("FERRUM_CONFIG", config_path);
     std::env::set_var("FERRUM_OFFLINE", "1");
+    // Emergency power mode and start-up errors stop the gateway, never the app.
+    ferrum_gateway::set_embedded(true);
 
     let threads = worker_threads();
     let spawned = std::thread::Builder::new()
