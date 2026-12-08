@@ -4,6 +4,8 @@ All notable changes to this project will be documented in this file. The format 
 
 ## [Unreleased]
 
+- **Swagger UI has an Authorize button.** DRS, Beacon, htsget, WES, TES and TRS declare the GA4GH Passport as an optional HTTP bearer scheme (`bearerAuth`) in `openapi.json`. Anonymous reads stay possible where the handler allows them; the second, empty security requirement says so.
+
 ## [0.3.19] - 2026-12-06
 
 Tag `v0.3.19`. Images for linux/amd64 and linux/arm64. Demo compose, Helm, and `.env.example` pin the published `v0.3.19-full-infra` and `ferrum-ui:v0.3.19` indexes.

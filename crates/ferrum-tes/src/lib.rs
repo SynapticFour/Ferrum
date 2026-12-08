@@ -13,6 +13,7 @@ pub mod types;
 
 use axum::routing::{get, post};
 use axum::Router;
+use ferrum_core::openapi::BearerAuth;
 use std::path::PathBuf;
 use std::sync::Arc;
 use utoipa::OpenApi;
@@ -31,6 +32,7 @@ use crate::types::{
 
 #[derive(OpenApi)]
 #[openapi(
+    modifiers(&BearerAuth),
     paths(
         handlers::get_service_info,
         handlers::create_task,

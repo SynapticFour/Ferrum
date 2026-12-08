@@ -8,6 +8,7 @@ pub mod types;
 
 use axum::routing::get;
 use axum::Router;
+use ferrum_core::openapi::BearerAuth;
 use std::sync::Arc;
 use utoipa::OpenApi;
 use utoipa_swagger_ui::{Config, SwaggerUi};
@@ -21,6 +22,7 @@ use crate::types::*;
 
 #[derive(OpenApi)]
 #[openapi(
+    modifiers(&BearerAuth),
     paths(
         handlers::get_service_info,
         handlers::list_tools,

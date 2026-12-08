@@ -10,6 +10,8 @@ pub mod denied_audit;
 pub mod dialect;
 pub mod disk;
 mod durable;
+#[cfg(feature = "openapi")]
+pub mod openapi;
 pub use durable::{
     publish_staged_file, stage_bytes_beside, stage_file_beside, sweep_stale_partials,
     STALE_PARTIAL_MAX_AGE,

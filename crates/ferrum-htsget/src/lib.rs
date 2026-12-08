@@ -17,6 +17,7 @@ mod ticket;
 
 use axum::http::StatusCode;
 use axum::routing::{get, post, Router};
+use ferrum_core::openapi::BearerAuth;
 use ferrum_drs::repo::DrsRepo;
 use std::sync::Arc;
 use utoipa::OpenApi;
@@ -37,6 +38,7 @@ pub struct HtsgetState {
 
 #[derive(OpenApi)]
 #[openapi(
+    modifiers(&BearerAuth),
     info(
         title = "Ferrum htsget",
         description = "GA4GH htsget tickets over DRS streams (whole object, regions and class=header via the object index)",
