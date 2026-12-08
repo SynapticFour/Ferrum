@@ -15,7 +15,7 @@ on:
       - "scripts/android/edge-e2e-http.sh"
       - ".github/workflows/ios-edge.yml"
   push:
-    branches: [main]
+    branches: [main, "feat/android-edge"]
     paths:
       - "crates/**"
       - "Cargo.lock"
