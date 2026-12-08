@@ -28,7 +28,7 @@ t1=$(date +%s)
 curl -sf "$BASE/ga4gh/drs/v1/objects/$id/stream" -o "$W/d.bin"
 t2=$(date +%s)
 cmp -s "$W/p.bin" "$W/d.bin" || { echo "FAIL: streamed bytes differ"; exit 1; }
-echo "DRS ingest -> stream byte-identical: OK ($((BYTES / 1000000)) MB, ingest ${t1}-${t0}s, stream ${t2}-${t1}s epoch)"
+echo "DRS ingest -> stream byte-identical: OK ($((BYTES / 1000000)) MB, ingest $((t1 - t0)) s, stream $((t2 - t1)) s)"
 need "/ga4gh/drs/v1/objects/$id" 200
 need /api/v1/sync/status 200
 echo "EDGE_E2E_OK"
