@@ -90,7 +90,10 @@ pub fn router_with_services(
         .route("/biosamples/query", post(handlers::query_biosamples))
         .merge(
             SwaggerUi::new("/swagger-ui")
-                .url("/openapi.json", BeaconApiDoc::openapi())
+                .url(
+                    "/openapi.json",
+                    ferrum_core::openapi::publish_openapi(BeaconApiDoc::openapi()),
+                )
                 .config(Config::new(["/ga4gh/beacon/v2/openapi.json"])),
         )
         .with_state(state)

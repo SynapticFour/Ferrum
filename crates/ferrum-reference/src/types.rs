@@ -76,6 +76,7 @@ pub struct LoadReferenceRequest {
 }
 
 #[derive(Debug, Clone, Serialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct WesReferenceWarning {
     pub code: String,
     pub message: String,

@@ -81,6 +81,11 @@ use crate::types::*;
         handlers::RunProvenanceResponse,
         handlers::RunProvenanceGraphResponse,
         handlers::ProvenanceGraphQuery,
+        ferrum_core::ProvenanceEdge,
+        ferrum_core::ProvenanceNode,
+        ferrum_core::NodeType,
+        ferrum_core::EdgeType,
+        ferrum_reference::WesReferenceWarning,
     ))
 )]
 pub struct WesApiDoc;
@@ -233,7 +238,10 @@ pub fn router(
         .route("/cache", axum::routing::delete(handlers::evict_cache));
     r.merge(
         SwaggerUi::new("/swagger-ui")
-            .url("/openapi.json", WesApiDoc::openapi())
+            .url(
+                "/openapi.json",
+                ferrum_core::openapi::publish_openapi(WesApiDoc::openapi()),
+            )
             .config(Config::new(["/ga4gh/wes/v1/openapi.json"])),
     )
     .with_state(state)

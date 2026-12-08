@@ -7,7 +7,7 @@ description = "GA4GH Passports & Visas (AAI)"
 license = "Apache-2.0"
 
 [dependencies]
-ferrum-core = { path = "../ferrum-core" }
+ferrum-core = { path = "../ferrum-core", features = ["openapi"] }
 axum = { version = "0.7", features = ["json"] }
 tokio.workspace = true
 serde = { version = "1", features = ["derive"] }
