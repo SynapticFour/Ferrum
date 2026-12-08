@@ -7,7 +7,10 @@ description = "Object storage backends (local POSIX, S3) for Ferrum"
 license = "Apache-2.0"
 
 [features]
-default = []
+default = ["s3"]
+# S3-compatible backend (AWS SDK). Off in local-only builds (ferrum-mobile,
+# gateway without the `s3` feature): the SDK is a large share of the binary.
+s3 = ["dep:aws-config", "dep:aws-credential-types", "dep:aws-sdk-s3", "dep:aws-smithy-types"]
 opendal = ["dep:opendal"]
 
 [dev-dependencies]
@@ -17,10 +20,10 @@ tokio.workspace = true
 anyhow = "1"
 ferrum-core = { path = "../ferrum-core" }
 async-trait = "0.1"
-aws-config = { version = "1", default-features = false, features = ["behavior-version-latest", "rt-tokio", "default-https-client"] }
-aws-credential-types = "1"
-aws-sdk-s3 = { version = "1", default-features = false, features = ["behavior-version-latest", "rt-tokio", "default-https-client"] }
-aws-smithy-types = "1"
+aws-config = { version = "1", optional = true, default-features = false, features = ["behavior-version-latest", "rt-tokio", "default-https-client"] }
+aws-credential-types = { version = "1", optional = true }
+aws-sdk-s3 = { version = "1", optional = true, default-features = false, features = ["behavior-version-latest", "rt-tokio", "default-https-client"] }
+aws-smithy-types = { version = "1", optional = true }
 bytes = "1"
 tokio.workspace = true
 opendal = { version = "0.59", optional = true, default-features = false, features = [

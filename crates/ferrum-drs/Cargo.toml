@@ -11,7 +11,7 @@ ferrum-beacon = { path = "../ferrum-beacon" }
 ferrum-core = { path = "../ferrum-core", features = ["openapi"] }
 ferrum-ont = { path = "../ferrum-ont" }
 ferrum-meta-connect = { path = "../ferrum-meta-connect" }
-ferrum-storage = { path = "../ferrum-storage" }
+ferrum-storage = { path = "../ferrum-storage", default-features = false }
 ferrum-crypt4gh = { path = "../ferrum-crypt4gh" }
 axum = { version = "0.7", features = ["json", "multipart"] }
 tokio.workspace = true

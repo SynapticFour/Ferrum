@@ -1,4 +1,4 @@
-# Ferrum Edge on an Android phone (experimental)
+# Ferrum Edge on Android and iOS phones and tablets (experimental)
 
 Status: **experimental, not a field target.** ADR-039. The supported field board is still the Raspberry Pi 5 (ADR-026). This page records what runs on a phone today, what is checked and what is not.
 
@@ -30,6 +30,11 @@ MinION ── USB-C ── laptop / Pi 5 (MinKNOW + Dorado, unchanged)
 | `aarch64-linux-android` and `x86_64-linux-android` builds of the edge gateway (`--features edge`, `release-edge`) | CI job `Android Edge / build` (NDK on the runner, API 24). Binary must stay under 50 MB. |
 | HTTP smoke on Android system images | CI job `Android Edge / emulator-e2e`, Android 10 (API 29) and 14 (API 34), x86_64 emulator, run as the `shell` user under `adb`, not inside an app sandbox. |
 | Linux-only code paths also enabled for Android | `/proc` memory cap and RAM detection (`ferrum-embed`), power monitoring default on. |
+| `aarch64-apple-ios` and `aarch64-apple-ios-sim` builds | CI job `iOS Edge`: gateway binary (link check, 50 MB budget), `ferrum-mobile` static library for device and simulator, packaged as `FerrumMobile.xcframework` (artifact). |
+| Simulator smoke on iOS | Same job: the gateway runs in a booted iPhone Simulator (`xcrun simctl spawn`), HTTP smoke from the host; then the `ferrum-mobile` start/stop/restart test runs inside the simulator. Not a device run, no app bundle, no App Store build. |
+| `ferrum-mobile` crate | C ABI for app shells: `ferrum_mobile_start(config_path)`, `ferrum_mobile_stop()`, `ferrum_mobile_is_running()` (`crates/ferrum-mobile/include/ferrum_mobile.h`). The gateway runs on its own thread with its own Tokio runtime (2 workers by default). iOS needs this: an iOS app cannot start a second process. Android can use it through a JNI shim (not written yet) or start the binary from the app's native-library directory. Start-up moved from `main.rs` to `ferrum_gateway::server`, and `ferrum_gateway::request_shutdown()` stops a running gateway without a signal. |
+| Local-files build (no S3) | `ferrum-storage` has an `s3` feature (AWS SDK). The gateway enables it in `full` and `edge`, so published binaries are unchanged. `ferrum-mobile` and `--no-default-features` builds leave it out: smaller binary and library, local storage only. Android CI also builds this slim binary and the `libferrum_mobile.so` and reports all sizes. |
+| `FERRUM_WORKER_THREADS` | Caps Tokio worker threads in the binary (default one per core). Fewer threads mean fewer wake-ups on a phone or Pi. |
 | Battery status file `[power] status_file` | Android blocks `/sys/class/power_supply` for app processes. Ferrum reads a JSON file instead. Accepts `termux-battery-status` output or `{"source","percent","temperature_celsius"}`. Stale file (default 300 s) means unknown battery, as on a machine without one. |
 | Thermal LowPower `[power] thermal_low_power_celsius` | Phones throttle when hot. At or above the limit the gateway enters LowPower (4 concurrent requests, background work paused), also on AC. It never softens Emergency. Off when unset. |
 
@@ -62,7 +67,8 @@ The Android build links against bionic, so DNS uses the system resolver. The old
 5. **Sync on metered networks.** Respect the metered flag, schedule with WorkManager, send metadata and small results before raw data, show the expected data cost.
 6. **Field metadata from the phone.** GPS, time with the existing clock check, sample barcode, photo, into the ferrum-meta bundle.
 7. **QC numbers computed in Rust** (read count, N50, mean Q). Today Ferrum stores caller-supplied numbers. Useful on the Pi as well.
-8. **iOS.** iOS does not allow a long-running background HTTP server. Not planned before Android has a field run.
+8. **iOS app.** iOS does not keep a background HTTP server alive: Ferrum serves while the app is in front, and sync must run as scheduled background tasks. The XCFramework is the start; the Swift app shell, an Apple developer account and a device run are not done. Oxford Nanopore names an iPad Pro accessory for the MinION Mk1D ("when released"); MinKNOW on iPadOS is ONT's decision.
+9. **Measure before tuning further.** Crypt4GH throughput (`cargo bench`), battery drain over a sequencing day, and SQLite durability settings (`synchronous`) on a real phone. Ferrum keeps SQLite's default durability, because field nodes lose power.
 
 ## Related
 

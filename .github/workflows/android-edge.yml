@@ -56,27 +56,40 @@ jobs:
           shared-key: ferrum-android-${{ matrix.target }}
       - name: Install cargo-ndk
         run: cargo install cargo-ndk --locked
-      - name: Build ferrum-gateway (edge, release-edge, Android API ${{ env.ANDROID_API }})
+      - name: Build slim gateway (local files only, no S3) and ferrum-mobile library
         run: |
           export ANDROID_NDK_HOME="${ANDROID_NDK_LATEST_HOME:-$ANDROID_NDK_ROOT}"
           echo "NDK: $ANDROID_NDK_HOME"
+          cargo ndk -t ${{ matrix.abi }} -P "$ANDROID_API" build --locked \
+            --profile release-edge -p ferrum-gateway --no-default-features
+          mkdir -p dist
+          cp target/${{ matrix.target }}/release-edge/ferrum-gateway dist/ferrum-gateway-slim
+          cargo ndk -t ${{ matrix.abi }} -P "$ANDROID_API" build --locked \
+            --profile release-edge -p ferrum-mobile
+          cp target/${{ matrix.target }}/release-edge/libferrum_mobile.so dist/
+      - name: Build ferrum-gateway (edge, release-edge, Android API ${{ env.ANDROID_API }})
+        run: |
+          export ANDROID_NDK_HOME="${ANDROID_NDK_LATEST_HOME:-$ANDROID_NDK_ROOT}"
           cargo ndk -t ${{ matrix.abi }} -P "$ANDROID_API" build --locked \
             --profile release-edge -p ferrum-gateway --no-default-features --features edge
       - name: Binary facts and 50 MB budget
         run: |
           BIN=target/${{ matrix.target }}/release-edge/ferrum-gateway
           file "$BIN"
-          SIZE=$(stat -c%s "$BIN")
-          echo "ferrum-gateway (${{ matrix.target }} release-edge): $SIZE bytes"
-          echo "### ${{ matrix.target }}: $SIZE bytes" >> "$GITHUB_STEP_SUMMARY"
+          cp "$BIN" dist/ferrum-gateway
+          echo "### ${{ matrix.target }}" >> "$GITHUB_STEP_SUMMARY"
+          for f in dist/ferrum-gateway dist/ferrum-gateway-slim dist/libferrum_mobile.so; do
+            SIZE=$(stat -c%s "$f")
+            echo "$f: $SIZE bytes"
+            echo "- \`$(basename "$f")\`: $SIZE bytes" >> "$GITHUB_STEP_SUMMARY"
+          done
+          SIZE=$(stat -c%s dist/ferrum-gateway)
           if [ "$SIZE" -ge 52428800 ]; then
             echo "::error::Binary exceeds 50 MB edge budget ($SIZE bytes)"
             exit 1
           fi
-          mkdir -p dist
-          cp "$BIN" dist/ferrum-gateway
           cp scripts/android/termux-edge-smoke.sh scripts/android/edge-e2e-http.sh dist/
-          (cd dist && sha256sum ferrum-gateway > SHA256SUMS)
+          (cd dist && sha256sum ferrum-gateway ferrum-gateway-slim libferrum_mobile.so > SHA256SUMS)
       - uses: actions/upload-artifact@v7
         with:
           name: ferrum-gateway-${{ matrix.target }}

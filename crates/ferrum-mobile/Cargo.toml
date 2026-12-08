@@ -1,0 +1,18 @@
+[package]
+name = "ferrum-mobile"
+version = "0.3.19"
+edition = "2021"
+rust-version = "1.100"
+description = "Embeddable Ferrum Edge gateway with a C ABI for iOS and Android app shells"
+license = "Apache-2.0"
+
+[lib]
+# staticlib: iOS (XCFramework). cdylib: Android (JNI shim, later). rlib: Rust tests.
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[dependencies]
+ferrum-gateway = { path = "../ferrum-gateway", default-features = false }
+tokio.workspace = true
+
+[dev-dependencies]
+tempfile = "3"

@@ -2278,6 +2278,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "ferrum-mobile"
+version = "0.3.19"
+dependencies = [
+ "ferrum-gateway",
+ "tempfile",
+ "tokio",
+]
+
+[[package]]
 name = "ferrum-ont"
 version = "0.3.19"
 dependencies = [
