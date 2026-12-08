@@ -27,6 +27,7 @@ use axum::{
     routing::{get, post},
     Json, Router,
 };
+use ferrum_core::openapi::BearerAuth;
 use handlers::{
     delete_object, get_access, get_object, get_object_provenance, get_object_stream,
     get_object_view, get_service_info, list_bundle_contents, list_objects, options_object,
@@ -41,6 +42,7 @@ use utoipa_swagger_ui::{Config, SwaggerUi};
 
 #[derive(OpenApi)]
 #[openapi(
+    modifiers(&BearerAuth),
     paths(
         handlers::get_service_info,
         handlers::get_object,

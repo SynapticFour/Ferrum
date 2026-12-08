@@ -7,7 +7,7 @@ description = "GA4GH Beacon v2 API"
 license = "Apache-2.0"
 
 [dependencies]
-ferrum-core = { path = "../ferrum-core", default-features = false }
+ferrum-core = { path = "../ferrum-core", default-features = false, features = ["openapi"] }
 ferrum-reference = { path = "../ferrum-reference" }
 ferrum-federation = { path = "../ferrum-federation" }
 axum = { version = "0.7", features = ["json"] }

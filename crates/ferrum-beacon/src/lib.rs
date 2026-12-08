@@ -11,6 +11,7 @@ pub mod vcf_index;
 
 use axum::routing::{get, post};
 use axum::Router;
+use ferrum_core::openapi::BearerAuth;
 use ferrum_core::{OutbreakService, ResidencyAuditLog};
 use ferrum_federation::FederationClient;
 use std::sync::Arc;
@@ -21,6 +22,7 @@ use crate::repo::BeaconRepo;
 
 #[derive(OpenApi)]
 #[openapi(
+    modifiers(&BearerAuth),
     paths(
         handlers::get_service_info,
         handlers::get_info,

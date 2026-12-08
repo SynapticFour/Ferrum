@@ -8,7 +8,7 @@ description = "htsget service for Ferrum"
 repository = "https://github.com/SynapticFour/Ferrum"
 
 [dependencies]
-ferrum-core = { path = "../ferrum-core" }
+ferrum-core = { path = "../ferrum-core", features = ["openapi"] }
 ferrum-drs = { path = "../ferrum-drs" }
 axum = { version = "0.7", features = ["macros"] }
 serde = { version = "1.0", features = ["derive"] }
