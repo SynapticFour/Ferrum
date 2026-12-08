@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 //! Swagger UI shows "Authorize" only when the spec declares a security scheme.
 use utoipa::OpenApi;
 

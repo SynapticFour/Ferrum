@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 //! Shared OpenAPI pieces for the GA4GH crates.
 //!
 //! Every Ferrum `openapi.json` declares the GA4GH Passport as an optional HTTP
