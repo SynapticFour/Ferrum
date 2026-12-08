@@ -9,20 +9,19 @@ For an engineer evaluating a phone as a field node, and for a reader checking a 
 The phone is the field node **after** sequencing. It is not the sequencing host.
 
 ```text
-MinION ── USB-C ── laptop / Pi 5 (MinKNOW + Dorado, unchanged)
-                        │  FASTQ, consensus, QC numbers
+MinION ── USB-C ── x86 laptop or Mac (MinKNOW; Dorado on its GPU, or later at the hub)
+                        │  FASTQ, consensus, QC numbers (Wi-Fi, USB)
                         ▼
-                  Android phone: ferrum-gateway (edge)
+                  Android or iOS phone / tablet: ferrum-gateway (edge)
                   DRS · Beacon · Crypt4GH · sync queue · battery-aware power modes
                         │  mobile network (2G/3G/4G/5G) or USB export
                         ▼
                   hub Ferrum
 ```
 
-- **MinKNOW does not run on Android.** The MinION Mk1D is powered and controlled by a host running MinKNOW (Linux, macOS, Windows). The MinKNOW mobile app is a remote control for such a host, not a host.
-- **Basecalling stays external**, as in [FIELD-ONT-BASECALLING.md](FIELD-ONT-BASECALLING.md). Dorado needs an NVIDIA GPU or Apple Silicon. Phone NPUs are not a Dorado backend.
+- **MinKNOW does not run on ARM.** The MinION Mk1D is powered and controlled by a host running MinKNOW (Ubuntu, macOS, Windows). Oxford Nanopore lists Snapdragon and other ARM chips as unsupported hosts, so neither a phone nor a Pi can drive the sequencer. The MinKNOW mobile app is a remote control for such a host, not a host. MinKNOW also expects an internet connection for updates and telemetry; offline use is arranged with ONT support.
+- **Basecalling stays external**, as in [FIELD-ONT-BASECALLING.md](FIELD-ONT-BASECALLING.md). Dorado runs accelerated on NVIDIA GPUs (including Jetson Orin) and Apple Silicon; on a CPU it is much slower. Phone NPUs are not a Dorado backend.
 - What the phone adds over the Pi: its own battery, a mobile modem, GPS and a camera (sample metadata), and a hardware key store (planned, below).
-- **MinKNOW does not run on ARM at all.** Oxford Nanopore lists Snapdragon and other ARM chips as unsupported hosts for the MinION Mk1D, so neither a phone nor a Pi can drive the sequencer. MinKNOW also expects an internet connection for updates and telemetry; offline use is arranged with ONT support.
 
 ## The field workflow this serves
 

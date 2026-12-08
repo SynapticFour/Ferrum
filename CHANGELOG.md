@@ -5,14 +5,19 @@ All notable changes to this project will be documented in this file. The format 
 ## [Unreleased]
 
 - **Android edge build (experimental, ADR-039).** CI builds the edge gateway for `aarch64-linux-android` and `x86_64-linux-android` and runs the DRS ingest-stream smoke on Android 10 and 14 emulator images. This is not a run on a physical phone and not a field target; the Pi 5 stays the supported board (ADR-026). [FIELD-MOBILE.md](docs/FIELD-MOBILE.md).
-- **`[power] status_file`.** Battery state can come from a JSON file kept current by another process (`termux-battery-status` output or `{"source","percent","temperature_celsius"}`). Android blocks `/sys/class/power_supply` for apps. A file older than `status_max_age_secs` (default 300) counts as unknown battery.
 - **iOS edge build (experimental, ADR-039).** CI builds the edge gateway and the new `ferrum-mobile` library for iOS devices and the simulator, packages `FerrumMobile.xcframework`, and runs the smoke plus an in-process start/stop/restart test in the iOS Simulator. Not a device run.
 - **`ferrum-mobile` crate.** C ABI (`ferrum_mobile_start`, `_stop`, `_is_running`) to run the gateway inside an app. Gateway start-up moved from the binary to `ferrum_gateway::server`; `ferrum_gateway::request_shutdown()` stops it without a signal.
 - **S3 is a feature of `ferrum-storage`.** `full` and `edge` builds keep it, so published binaries are unchanged. `--no-default-features` gateway builds and `ferrum-mobile` are local-files only and leave the AWS SDK out.
+- **`[power] status_file`.** Battery state can come from a JSON file kept current by another process (`termux-battery-status` output or `{"source","percent","temperature_celsius"}`). Android blocks `/sys/class/power_supply` for apps. A file older than `status_max_age_secs` (default 300) counts as unknown battery.
+- **`[power] thermal_low_power_celsius`.** Optional: LowPower at or above this battery temperature, also on AC. It never softens Emergency. The gateway logs the resolved power mode at start and on each change.
+- **`FERRUM_WORKER_THREADS`** caps the gateway's Tokio worker threads (default: one per core).
 - **Mobile CI is manual**, like the rest of product CI: `android-edge.yml` and `ios-edge.yml` run on `workflow_dispatch` ([docs/CI.md](docs/CI.md)).
 - **FIELD-MOBILE.md** describes the field workflow the phone serves (targeted pathogen sequencing; the phone takes sample capture, results and sharing, not MinKNOW or basecalling), two demo scenarios, and the Android and iOS background limits.
-- **`FERRUM_WORKER_THREADS`** caps the gateway's Tokio worker threads (default: one per core).
-- **`[power] thermal_low_power_celsius`.** Optional: LowPower at or above this battery temperature, also on AC. It never softens Emergency. The gateway logs the resolved power mode at start and on each change.
+
+## [0.3.20] - 2026-12-08
+
+Tag `v0.3.20`. Pins ga4gh-infra `ga4gh-infra-v0.2.13`, the tag the demo broker already runs. Images for linux/amd64 and linux/arm64. The demo compose digest stays on the published `v0.3.19` index until this tag's images exist.
+
 - **Swagger UI has an Authorize button.** DRS, Beacon, htsget, WES, TES and TRS declare the GA4GH Passport as an optional HTTP bearer scheme (`bearerAuth`) in `openapi.json`. Anonymous reads stay possible where the handler allows them; the second, empty security requirement says so.
 
 ## [0.3.19] - 2026-12-06
