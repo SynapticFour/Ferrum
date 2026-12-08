@@ -107,7 +107,10 @@ pub fn router(pool: sqlx::PgPool, backend: Option<String>, work_dir: Option<Path
         .route("/tasks/:id/cancel", post(cancel_task))
         .merge(
             SwaggerUi::new("/swagger-ui")
-                .url("/openapi.json", TesApiDoc::openapi())
+                .url(
+                    "/openapi.json",
+                    ferrum_core::openapi::publish_openapi(TesApiDoc::openapi()),
+                )
                 .config(Config::new(["/ga4gh/tes/v1/openapi.json"])),
         )
         .with_state(state)

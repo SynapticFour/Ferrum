@@ -9,7 +9,7 @@ license = "Apache-2.0"
 [dependencies]
 ferrum-core = { path = "../ferrum-core", features = ["openapi"] }
 ferrum-discovery = { path = "../ferrum-discovery", optional = true }
-ferrum-reference = { path = "../ferrum-reference" }
+ferrum-reference = { path = "../ferrum-reference", features = ["openapi"] }
 axum = { version = "0.7", features = ["json", "multipart"] }
 tokio = { workspace = true, features = ["process"] }
 serde = { version = "1", features = ["derive"] }

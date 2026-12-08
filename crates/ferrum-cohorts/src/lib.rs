@@ -37,6 +37,7 @@ use crate::state::AppState;
     types::QueryResult,
     types::QueryFacets,
     types::CohortStats,
+    types::DataTypeStat,
     types::CohortVersionInfo,
     query::CohortQuery,
     query::Filter,
@@ -103,7 +104,10 @@ pub fn router(pool: sqlx::PgPool) -> Router {
             get(|s, p, auth| async move { CohortJsonResult(list_versions(s, p, auth).await) }),
         )
         .merge(SwaggerUi::new("/swagger-ui")
-            .url("/openapi.json", CohortApiDoc::openapi())
+            .url(
+                "/openapi.json",
+                ferrum_core::openapi::publish_openapi(CohortApiDoc::openapi()),
+            )
             .config(Config::new(["/cohorts/v1/openapi.json"])))
         .with_state(state)
 }

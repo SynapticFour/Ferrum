@@ -78,7 +78,10 @@ pub fn router(pool: sqlx::PgPool) -> Router {
         )
         .merge(
             SwaggerUi::new("/swagger-ui")
-                .url("/openapi.json", PassportsApiDoc::openapi())
+                .url(
+                    "/openapi.json",
+                    ferrum_core::openapi::publish_openapi(PassportsApiDoc::openapi()),
+                )
                 .config(Config::new(["/passports/v1/openapi.json"])),
         )
         .with_state(state)

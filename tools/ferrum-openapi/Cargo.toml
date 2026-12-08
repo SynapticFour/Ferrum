@@ -12,6 +12,7 @@ name = "ferrum-openapi"
 path = "src/main.rs"
 
 [dependencies]
+ferrum-core = { path = "../../crates/ferrum-core", features = ["openapi"] }
 ferrum-beacon = { path = "../../crates/ferrum-beacon" }
 ferrum-cohorts = { path = "../../crates/ferrum-cohorts" }
 ferrum-crypt4gh = { path = "../../crates/ferrum-crypt4gh" }

@@ -39,6 +39,94 @@ impl Modify for BearerAuth {
     }
 }
 
+/// Copy a registered schema onto every local name that cites it.
+///
+/// A field written as `ferrum_core::Checksum` in another crate becomes the
+/// reference `ferrum_core.Checksum`, while `components(schemas(...))` records
+/// the type as `Checksum`. Swagger UI then reports a missing schema. The same
+/// split happens the other way. This copies the existing schema under the
+/// missing name. It does not invent a schema that was never registered.
+pub fn publish_openapi(mut spec: OpenApi) -> OpenApi {
+    let value = serde_json::to_value(&spec).expect("serialize OpenAPI");
+    let mut wanted = Vec::new();
+    collect_schema_refs(&value, &mut wanted);
+    let Some(components) = spec.components.as_mut() else {
+        return spec;
+    };
+    let existing: Vec<String> = components.schemas.keys().cloned().collect();
+    let mut additions = Vec::new();
+    for name in wanted {
+        if components.schemas.contains_key(&name) {
+            continue;
+        }
+        if let Some((_, short)) = name.rsplit_once('.') {
+            if let Some(src) = components.schemas.get(short) {
+                additions.push((name, src.clone()));
+            }
+            continue;
+        }
+        let matches: Vec<&String> = existing
+            .iter()
+            .filter(|key| {
+                key.rsplit_once('.')
+                    .is_some_and(|(_, type_name)| type_name == name)
+            })
+            .collect();
+        if matches.len() == 1 {
+            if let Some(src) = components.schemas.get(matches[0].as_str()) {
+                additions.push((name, src.clone()));
+            }
+        }
+    }
+    for (name, schema) in additions {
+        components.schemas.entry(name).or_insert(schema);
+    }
+    spec
+}
+
+/// Local `#/components/schemas/` names that this document cites and does not define.
+pub fn unresolved_schema_refs(spec: &OpenApi) -> Vec<String> {
+    let value = serde_json::to_value(spec).expect("serialize OpenAPI");
+    let mut wanted = Vec::new();
+    collect_schema_refs(&value, &mut wanted);
+    let mut missing = Vec::new();
+    for name in wanted {
+        let present = spec
+            .components
+            .as_ref()
+            .is_some_and(|components| components.schemas.contains_key(&name));
+        if !present {
+            missing.push(name);
+        }
+    }
+    missing.sort();
+    missing.dedup();
+    missing
+}
+
+fn collect_schema_refs(value: &serde_json::Value, out: &mut Vec<String>) {
+    match value {
+        serde_json::Value::Object(map) => {
+            if let Some(serde_json::Value::String(reference)) = map.get("$ref") {
+                if let Some(name) = reference.strip_prefix("#/components/schemas/") {
+                    if !name.is_empty() && !name.contains('/') {
+                        out.push(name.to_string());
+                    }
+                }
+            }
+            for child in map.values() {
+                collect_schema_refs(child, out);
+            }
+        }
+        serde_json::Value::Array(items) => {
+            for child in items {
+                collect_schema_refs(child, out);
+            }
+        }
+        _ => {}
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

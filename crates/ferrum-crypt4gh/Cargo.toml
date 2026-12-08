@@ -7,7 +7,7 @@ description = "Crypt4GH encryption layer and DRS proxy"
 license = "Apache-2.0"
 
 [dependencies]
-ferrum-core = { path = "../ferrum-core" }
+ferrum-core = { path = "../ferrum-core", features = ["openapi"] }
 axum = "0.7"
 tokio.workspace = true
 tower = "0.4"

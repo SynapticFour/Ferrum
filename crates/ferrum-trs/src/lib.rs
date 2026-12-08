@@ -81,7 +81,10 @@ pub fn router(pool: sqlx::PgPool) -> Router {
         .route("/internal/register", axum::routing::post(register_tool))
         .merge(
             SwaggerUi::new("/swagger-ui")
-                .url("/openapi.json", TrsApiDoc::openapi())
+                .url(
+                    "/openapi.json",
+                    ferrum_core::openapi::publish_openapi(TrsApiDoc::openapi()),
+                )
                 .config(Config::new(["/ga4gh/trs/v2/openapi.json"])),
         )
         .with_state(state)

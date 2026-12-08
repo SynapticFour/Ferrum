@@ -27,9 +27,16 @@ fn merge_service(spec: &mut OpenApi, other: OpenApi, prefix: &str) {
     spec.merge(prefix_paths(other, prefix));
 }
 
+fn service_openapi(spec: OpenApi) -> OpenApi {
+    ferrum_core::openapi::publish_openapi(spec)
+}
+
 /// Gateway-absolute OpenAPI 3 document.
 pub fn ferrum_openapi() -> OpenApi {
-    let mut spec = prefix_paths(ferrum_drs::DrsApiDoc::openapi(), "/ga4gh/drs/v1");
+    let mut spec = prefix_paths(
+        service_openapi(ferrum_drs::DrsApiDoc::openapi()),
+        "/ga4gh/drs/v1",
+    );
     spec.info = InfoBuilder::new()
         .title("Ferrum")
         .version(VERSION)
@@ -56,32 +63,44 @@ pub fn ferrum_openapi() -> OpenApi {
         ))
         .build()]);
 
-    merge_service(&mut spec, ferrum_wes::WesApiDoc::openapi(), "/ga4gh/wes/v1");
-    merge_service(&mut spec, ferrum_tes::TesApiDoc::openapi(), "/ga4gh/tes/v1");
-    merge_service(&mut spec, ferrum_trs::TrsApiDoc::openapi(), "/ga4gh/trs/v2");
     merge_service(
         &mut spec,
-        ferrum_beacon::BeaconApiDoc::openapi(),
+        service_openapi(ferrum_wes::WesApiDoc::openapi()),
+        "/ga4gh/wes/v1",
+    );
+    merge_service(
+        &mut spec,
+        service_openapi(ferrum_tes::TesApiDoc::openapi()),
+        "/ga4gh/tes/v1",
+    );
+    merge_service(
+        &mut spec,
+        service_openapi(ferrum_trs::TrsApiDoc::openapi()),
+        "/ga4gh/trs/v2",
+    );
+    merge_service(
+        &mut spec,
+        service_openapi(ferrum_beacon::BeaconApiDoc::openapi()),
         "/ga4gh/beacon/v2",
     );
     merge_service(
         &mut spec,
-        ferrum_htsget::HtsgetApiDoc::openapi(),
+        service_openapi(ferrum_htsget::HtsgetApiDoc::openapi()),
         "/ga4gh/htsget/v1",
     );
     merge_service(
         &mut spec,
-        ferrum_crypt4gh::Crypt4GhApiDoc::openapi(),
+        service_openapi(ferrum_crypt4gh::Crypt4GhApiDoc::openapi()),
         "/ga4gh/crypt4gh/v1",
     );
     merge_service(
         &mut spec,
-        ferrum_passports::PassportsApiDoc::openapi(),
+        service_openapi(ferrum_passports::PassportsApiDoc::openapi()),
         "/passports/v1",
     );
     merge_service(
         &mut spec,
-        ferrum_cohorts::CohortApiDoc::openapi(),
+        service_openapi(ferrum_cohorts::CohortApiDoc::openapi()),
         "/cohorts/v1",
     );
     spec
@@ -116,6 +135,48 @@ mod tests {
         assert!(
             json.contains("/ga4gh/htsget/v1/reads/service-info"),
             "htsget reads service-info missing"
+        );
+    }
+
+    #[test]
+    fn each_service_document_resolves_local_schema_refs() {
+        let docs = [
+            ("drs", service_openapi(ferrum_drs::DrsApiDoc::openapi())),
+            ("wes", service_openapi(ferrum_wes::WesApiDoc::openapi())),
+            ("tes", service_openapi(ferrum_tes::TesApiDoc::openapi())),
+            ("trs", service_openapi(ferrum_trs::TrsApiDoc::openapi())),
+            (
+                "beacon",
+                service_openapi(ferrum_beacon::BeaconApiDoc::openapi()),
+            ),
+            (
+                "htsget",
+                service_openapi(ferrum_htsget::HtsgetApiDoc::openapi()),
+            ),
+            (
+                "crypt4gh",
+                service_openapi(ferrum_crypt4gh::Crypt4GhApiDoc::openapi()),
+            ),
+            (
+                "passports",
+                service_openapi(ferrum_passports::PassportsApiDoc::openapi()),
+            ),
+            (
+                "cohorts",
+                service_openapi(ferrum_cohorts::CohortApiDoc::openapi()),
+            ),
+        ];
+        for (name, spec) in docs {
+            let missing = ferrum_core::openapi::unresolved_schema_refs(&spec);
+            assert!(
+                missing.is_empty(),
+                "{name} openapi.json cites schemas that are not defined: {missing:?}"
+            );
+        }
+        let merged = ferrum_core::openapi::unresolved_schema_refs(&ferrum_openapi());
+        assert!(
+            merged.is_empty(),
+            "merged openapi cites schemas that are not defined: {merged:?}"
         );
     }
 
