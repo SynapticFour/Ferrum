@@ -24,7 +24,9 @@ Since 2026-11-20 this directory is EGA-archive/crypt4gh-rust `main` at commit `2
 (1) the unused GPL-3.0 dependency `ed25519_to_curve25519` is removed from `Cargo.toml`;
 (2) debug/info log lines that printed secret key material (private keys, X25519 shared
 keys, KDF-derived keys, decrypted private-key blobs) are removed from `src/header.rs`,
-`src/keys.rs` and `src/bin.rs`. Those modifications are Apache-2.0. Earlier Synaptic Four modifications (replacing `rust-crypto`) are no
+`src/keys.rs` and `src/bin.rs`;
+(3) `curve25519-dalek` 5.1 instead of 4.x, and `crypto_kx` 0.2.1 replaced by `src/kx.rs` (same session
+keys, known-answer tests from `crypto_kx` 0.2.1). Those modifications are Apache-2.0. Earlier Synaptic Four modifications (replacing `rust-crypto`) are no
 longer present; upstream made the equivalent change.
 
 SPDX-License-Identifier: Apache-2.0
