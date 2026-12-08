@@ -26,8 +26,8 @@ use chacha20poly1305::{self, ChaCha20Poly1305};
 
 use ctr;
 
-use curve25519_dalek::montgomery::MontgomeryPoint;
-use curve25519_dalek::traits::IsIdentity;
+use curve25519_dalek::edwards::CompressedEdwardsY;
+use sha2::{Digest, Sha512};
 
 use crate::error::Crypt4GHError;
 
@@ -518,47 +518,33 @@ fn ssh_get_public_key(line: &str) -> Result<[u8; 32], Crypt4GHError> {
 	convert_ed25519_pk_to_curve25519(&pubkey_bytes)
 }
 
-// TODO: Move all this SSH-key parsing related logic to a higher abstraction crate that does precisely that.
-// Alternatively, use: 	ed25519_to_curve25519::ed25519_sk_to_curve25519(ed25519_sk) from ed25519_to_curve25519 crate
+/// OpenSSH ed25519 public key to X25519 (Montgomery u), as libsodium
+/// `crypto_sign_ed25519_pk_to_curve25519` (used by the Python crypt4gh).
+///
+/// Rejects encodings that are not a curve point and small-order points.
 fn convert_ed25519_pk_to_curve25519(ed25519_pk: &[u8]) -> Result<[u8; 32], Crypt4GHError> {
-		if ed25519_pk.len() != 32 {
-			return Err(Crypt4GHError::ConversionFailed);
-		}
-	
-		let mut curve_pk = [0_u8; 32];
-	
-		// let mut montgomery_point = MontgomeryPoint(CompressedEdwardsY::identity());
-		let mut montgomery_point = MontgomeryPoint(curve_pk); // TODO: Fix this nonsense :point_up:
-		montgomery_point.0.copy_from_slice(ed25519_pk);
-	
-		// Ensure the given point is not the identity point
-		if montgomery_point.is_identity() {
-			return Err(Crypt4GHError::ConversionFailed);
-		}
-	
-		curve_pk.copy_from_slice(&montgomery_point.to_bytes());
-	
-		Ok(curve_pk)
+	let bytes: [u8; 32] = ed25519_pk.try_into().map_err(|_| Crypt4GHError::ConversionFailed)?;
+	let point = CompressedEdwardsY(bytes)
+		.decompress()
+		.ok_or(Crypt4GHError::ConversionFailed)?;
+	if point.is_small_order() {
+		return Err(Crypt4GHError::ConversionFailed);
+	}
+	Ok(point.to_montgomery().to_bytes())
 }
 
+/// OpenSSH ed25519 secret seed to X25519 secret, as libsodium
+/// `crypto_sign_ed25519_sk_to_curve25519`: first half of SHA-512(seed), clamped.
 fn convert_ed25519_sk_to_curve25519(ed25519_sk: &[u8]) -> Result<[u8; 32], Crypt4GHError> {
 	if ed25519_sk.len() != 32 {
 		return Err(Crypt4GHError::ConversionFailed);
 	}
-
+	let digest = Sha512::digest(ed25519_sk);
 	let mut curve_sk = [0_u8; 32];
-
-	// let mut montgomery_point = MontgomeryPoint(CompressedEdwardsY::identity());
-	let mut montgomery_point = MontgomeryPoint(curve_sk); // TODO: Fix this nonsense :point_up:
-	montgomery_point.0.copy_from_slice(ed25519_sk);
-
-	// Ensure the given point is not the identity point
-	if montgomery_point.is_identity() {
-		return Err(Crypt4GHError::ConversionFailed);
-	}
-
-	curve_sk.copy_from_slice(&montgomery_point.to_bytes());
-
+	curve_sk.copy_from_slice(&digest[..32]);
+	curve_sk[0] &= 248;
+	curve_sk[31] &= 127;
+	curve_sk[31] |= 64;
 	Ok(curve_sk)
 }
 
@@ -694,4 +680,45 @@ pub fn get_public_key_from_private_key(sk: &[u8]) -> Result<Vec<u8>, Crypt4GHErr
 	let keypair = Keypair::from(secret_key);
 	let public_key = keypair.public();
 	Ok(public_key.as_ref().to_vec())
+}
+#[cfg(test)]
+mod openssh_ed25519_tests {
+	use super::*;
+
+	fn h(s: &str) -> [u8; 32] {
+		let v: Vec<u8> = (0..s.len()).step_by(2).map(|i| u8::from_str_radix(&s[i..i + 2], 16).unwrap()).collect();
+		v.try_into().unwrap()
+	}
+
+	// ed25519 seed 00..1f; expected X25519 values from Python crypt4gh 1.8.6
+	// (libsodium) reading the same OpenSSH key.
+	const SEED: &str = "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f";
+	const ED_PK: &str = "03a107bff3ce10be1d70dd18e74bc09967e4d6309ba50d5f1ddc8664125531b8";
+	const X_PK: &str = "4701d08488451f545a409fb58ae3e58581ca40ac3f7f114698cd71deac73ca01";
+	const X_SK: &str = "3894eea49c580aef816935762be049559d6d1440dede12e6a125f1841fff8e6f";
+
+	#[test]
+	fn public_key_matches_libsodium() {
+		assert_eq!(convert_ed25519_pk_to_curve25519(&h(ED_PK)).unwrap(), h(X_PK));
+	}
+
+	#[test]
+	fn secret_key_matches_libsodium() {
+		assert_eq!(convert_ed25519_sk_to_curve25519(&h(SEED)).unwrap(), h(X_SK));
+	}
+
+	#[test]
+	fn converted_pair_is_consistent() {
+		let sk = convert_ed25519_sk_to_curve25519(&h(SEED)).unwrap();
+		assert_eq!(get_public_key_from_private_key(&sk).unwrap(), h(X_PK).to_vec());
+	}
+
+	#[test]
+	fn rejects_identity_and_bad_lengths() {
+		let mut identity = [0u8; 32];
+		identity[0] = 1; // Edwards identity (0, 1)
+		assert!(convert_ed25519_pk_to_curve25519(&identity).is_err());
+		assert!(convert_ed25519_pk_to_curve25519(&[0u8; 31]).is_err());
+		assert!(convert_ed25519_sk_to_curve25519(&[0u8; 33]).is_err());
+	}
 }
