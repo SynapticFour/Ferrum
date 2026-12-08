@@ -77,4 +77,5 @@ jobs:
             dist/SHA256SUMS
           retention-days: 30
       - name: Simulator E2E (gateway process + embedded lifecycle test)
+        timeout-minutes: 20
         run: bash scripts/ios/simulator-e2e.sh target/aarch64-apple-ios-sim/release-edge/ferrum-gateway "${{ steps.embedtest.outputs.bin }}"
