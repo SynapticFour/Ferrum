@@ -16,7 +16,7 @@ use lazy_static::lazy_static;
 use rand_chacha;
 use rand::{SeedableRng, RngCore, Rng};
 
-use crypto_kx::{Keypair, SecretKey};
+use crate::kx::{Keypair, SecretKey};
 
 use aes::cipher::{KeyInit, KeyIvInit};
 use aes::cipher::consts::U48;
