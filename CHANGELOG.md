@@ -4,6 +4,9 @@ All notable changes to this project will be documented in this file. The format 
 
 ## [Unreleased]
 
+- **Release musl binaries build with `--locked`** (`cross build` in `release.yml`), like the macOS builds and every Dockerfile. `scripts/build-edge-native.sh` does the same. A release can no longer resolve dependency versions that differ from the checked `Cargo.lock`.
+- **`ferrum-discovery` tests start without a cached registry listing.** wiremock reuses pooled servers, so a URL could repeat across tests while the listing cache is process-wide; `resolve_artifact_reuses_cached_listing` then failed depending on test order.
+
 ## [0.3.22] - 2026-12-08
 
 Tag `v0.3.22`. The crate version reported by `/health` and service-info matches this image tag. `v0.3.21` is not retagged; that image already contains the schema fix and still prints `0.3.20`.

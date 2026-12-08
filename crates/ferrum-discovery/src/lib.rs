@@ -643,9 +643,17 @@ mod tests {
     use wiremock::matchers::{method, path};
     use wiremock::{Mock, MockServer, ResponseTemplate};
 
+    /// wiremock reuses pooled servers, so a URL can repeat across tests while
+    /// the listing cache is process-wide. Start each test with no cached entry.
+    async fn fresh_mock_server() -> MockServer {
+        let server = MockServer::start().await;
+        invalidate_listing(server.uri().trim_end_matches('/')).await;
+        server
+    }
+
     #[tokio::test]
     async fn registers_and_lists_services() {
-        let server = MockServer::start().await;
+        let server = fresh_mock_server().await;
         Mock::given(method("POST"))
             .and(path("/services"))
             .respond_with(ResponseTemplate::new(200))
@@ -719,7 +727,7 @@ mod tests {
 
     #[tokio::test]
     async fn resolve_artifact_reuses_cached_listing() {
-        let server = MockServer::start().await;
+        let server = fresh_mock_server().await;
         Mock::given(method("GET"))
             .and(path("/services"))
             .respond_with(
@@ -890,7 +898,7 @@ mod tests {
             String,
             i64,
         >::new()));
-        let server = MockServer::start().await;
+        let server = fresh_mock_server().await;
         Mock::given(path("/services"))
             .respond_with(LiveRegistry {
                 stale_after: 10,
@@ -975,7 +983,7 @@ mod tests {
 
     #[tokio::test]
     async fn deregister_deletes_only_the_named_id() {
-        let server = MockServer::start().await;
+        let server = fresh_mock_server().await;
         Mock::given(method("DELETE"))
             .and(path("/services/org.synapticfour.ferrum.drs"))
             .respond_with(ResponseTemplate::new(204))

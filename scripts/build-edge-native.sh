@@ -124,12 +124,12 @@ fi
 echo "[ferrum] Building ferrum-gateway (edge feature set)..."
 TARGET_DIR="$(cargo metadata --format-version 1 --no-deps | python3 -c 'import json,sys; print(json.load(sys.stdin)["target_directory"])')"
 if [ "$USE_TARGET_FLAG" -eq 1 ]; then
-  cargo build --profile "$PROFILE" -p ferrum-gateway \
+  cargo build --locked --profile "$PROFILE" -p ferrum-gateway \
     --target "$TARGET" \
     --no-default-features --features edge
   BIN="$TARGET_DIR/$TARGET/$PROFILE/ferrum-gateway"
 else
-  cargo build --profile "$PROFILE" -p ferrum-gateway \
+  cargo build --locked --profile "$PROFILE" -p ferrum-gateway \
     --no-default-features --features edge
   BIN="$TARGET_DIR/$PROFILE/ferrum-gateway"
 fi
