@@ -4,6 +4,10 @@ All notable changes to this project will be documented in this file. The format 
 
 ## [Unreleased]
 
+## [0.3.20] - 2026-12-08
+
+Tag `v0.3.20`. Pins ga4gh-infra `ga4gh-infra-v0.2.13`, the tag the demo broker already runs. Images for linux/amd64 and linux/arm64. The demo compose digest stays on the published `v0.3.19` index until this tag's images exist.
+
 - **Swagger UI has an Authorize button.** DRS, Beacon, htsget, WES, TES and TRS declare the GA4GH Passport as an optional HTTP bearer scheme (`bearerAuth`) in `openapi.json`. Anonymous reads stay possible where the handler allows them; the second, empty security requirement says so.
 
 ## [0.3.19] - 2026-12-06
