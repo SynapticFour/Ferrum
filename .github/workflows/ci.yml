@@ -274,6 +274,21 @@ jobs:
           helm template ferrum deploy/helm --values deploy/helm/values-local.yaml >/dev/null
           helm template ferrum deploy/helm --values deploy/helm/values-production.yaml >/dev/null
           helm template ferrum deploy/helm --values deploy/helm/values-selfhosted.yaml >/dev/null
+          # ADR-041: Crypt4GH on by default. Local storage renders with the key created
+          # in the object root; S3 without a key source must refuse to render; a Secret
+          # is mounted read-only and turns key generation off.
+          helm template ferrum deploy/helm >/tmp/default.yaml
+          grep -q 'FERRUM_INGEST__DEFAULT_ENCRYPT_UPLOAD: "true"' /tmp/default.yaml
+          grep -q 'FERRUM_ENCRYPTION__GENERATE_NODE_KEY: "true"' /tmp/default.yaml
+          if helm template ferrum deploy/helm --set config.storage.backend=s3 >/dev/null 2>/tmp/s3.err; then
+            echo "S3 without a Crypt4GH key source must not render" >&2; exit 1
+          fi
+          grep -q 'config.encryption' /tmp/s3.err
+          helm template ferrum deploy/helm --values deploy/helm/values-production.yaml >/tmp/prod.yaml
+          grep -q 'secretName: ferrum-crypt4gh' /tmp/prod.yaml
+          grep -q 'FERRUM_ENCRYPTION__GENERATE_NODE_KEY: "false"' /tmp/prod.yaml
+          helm template ferrum deploy/helm --set config.storage.backend=s3 --set config.encryption.defaultEncryptUpload=false \
+            | grep -q 'FERRUM_INGEST__DEFAULT_ENCRYPT_UPLOAD: "false"'
           grep -q 'appVersion: "0.3.22"' deploy/helm/Chart.yaml
           grep -q 'tag: "v0.3.22-full-infra"' deploy/helm/values.yaml
           grep -q 'FERRUM_VERSION=v0.3.22' deploy/.env.example

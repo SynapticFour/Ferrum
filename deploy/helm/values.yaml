@@ -75,6 +75,22 @@ config:
     enable_tes: true
     enable_beacon: true
     enable_trs: true
+  # Crypt4GH at rest (ADR-041). Uploads are encrypted to the node key by default.
+  # Local storage: with keyDir and keySecret empty, the gateway creates the key on
+  # first start in <base_path>/.crypt4gh-keys (on the same PVC as the objects).
+  # S3 storage: set keySecret (recommended) or keyDir; the chart refuses to render
+  # otherwise. Create the Secret once and back it up:
+  #   ferrum-node-keygen ./keys   (or: docker run --rm -v "$PWD/keys:/k" <ferrum-init image> ferrum-node-keygen /k)
+  #   kubectl create secret generic ferrum-crypt4gh --from-file=node.sec=keys/node.sec --from-file=node.pub=keys/node.pub
+  encryption:
+    defaultEncryptUpload: true
+    # Existing Secret with node.sec / node.pub, mounted read-only at keySecretMountPath.
+    keySecret: ""
+    keySecretMountPath: /etc/ferrum/crypt4gh
+    # Key directory on a volume you mount yourself (ignored when keySecret is set).
+    keyDir: ""
+    # Create the key on first start when none exists (never replaces one).
+    generateNodeKey: true
   # Lab Kit adapters map onto these (empty = Ferrum defaults).
   wesBackend: ""
   tesBackend: ""

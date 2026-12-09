@@ -113,22 +113,16 @@ pub struct SanitizedServices {
     pub enable_beacon: bool,
     pub enable_passports: bool,
     pub enable_crypt4gh: bool,
-    /// True when a Crypt4GH key directory is configured so ingest can encrypt uploads.
+    /// True when the node key pair is in the effective key directory (configured, or
+    /// `<local objects root>/.crypt4gh-keys`), so ingest can encrypt uploads.
     pub crypt4gh_ingest_ready: bool,
 }
 
 fn crypt4gh_ingest_ready(c: &ferrum_core::FerrumConfig) -> bool {
-    let dir = std::env::var("FERRUM_ENCRYPTION__CRYPT4GH_KEY_DIR")
-        .ok()
-        .filter(|s| !s.trim().is_empty())
-        .or_else(|| {
-            c.encryption
-                .crypt4gh_key_dir
-                .as_ref()
-                .filter(|s| !s.trim().is_empty())
-                .cloned()
-        });
-    let Some(dir) = dir else {
+    let Some(dir) = ferrum_core::crypt4gh_key_dir_for(
+        &c.encryption,
+        &crate::server::merged_storage_config(Some(&c.storage)),
+    ) else {
         return false;
     };
     let key_id = std::env::var("FERRUM_ENCRYPTION__CRYPT4GH_MASTER_KEY_ID")

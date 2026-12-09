@@ -1091,6 +1091,28 @@ impl DrsRepo {
         Ok(row.and_then(|r| r.0).filter(|id| !id.trim().is_empty()))
     }
 
+    /// Number of stored objects encrypted to `key_id` (rows without a key id count for
+    /// `default_id`, the configured master key).
+    pub async fn count_encrypted_objects_for_key(
+        &self,
+        key_id: &str,
+        default_id: &str,
+    ) -> Result<i64> {
+        let use_default = key_id == default_id;
+        let row: (i64,) = pool_query!(self, |p| {
+            sqlx::query_as(
+                "SELECT COUNT(*) FROM storage_references WHERE is_encrypted = $1 \
+                 AND (crypt4gh_key_id = $2 OR ($3 AND (crypt4gh_key_id IS NULL OR crypt4gh_key_id = '')))",
+            )
+            .bind(true)
+            .bind(key_id)
+            .bind(use_default)
+            .fetch_one(p)
+            .await
+        })?;
+        Ok(row.0)
+    }
+
     /// The key id that opens this object: the stored id, or `default_id` when the row has none.
     pub async fn crypt4gh_key_id_or_default(
         &self,

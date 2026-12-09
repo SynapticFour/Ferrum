@@ -35,6 +35,9 @@ config:
   storage:
     backend: s3
     s3_region: us-east-1
+  # Crypt4GH node key from an existing Secret (ADR-041); see values.yaml.
+  encryption:
+    keySecret: ferrum-crypt4gh
   auth:
     require_auth: true
     jwks_url: "https://auth.example.org/realms/ferrum/protocol/openid-connect/certs"

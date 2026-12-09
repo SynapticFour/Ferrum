@@ -26,7 +26,7 @@ use ferrum_crypt4gh::{
 use ferrum_storage::TransferDirection;
 use sha2::{Digest, Sha256, Sha512};
 use std::collections::HashSet;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite};
 use utoipa::ToSchema;
@@ -157,6 +157,72 @@ fn recorded_crypt4gh_key_id(
     };
     ferrum_crypt4gh::require_key_id(&id).map_err(|e| DrsError::Validation(e.to_string()))?;
     Ok(Some(id))
+}
+
+/// What [`prepare_node_key`] found or did.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum NodeKeyStatus {
+    /// `{id}.sec` and `{id}.pub` were already in the key directory.
+    Present { dir: PathBuf },
+    /// A new pair was written (first start). The operator must back up `{id}.sec`.
+    Generated { dir: PathBuf, secret_key: PathBuf },
+}
+
+/// Make sure the node key pair exists before the gateway accepts encrypted uploads
+/// (ADR-041). Fails closed: never stores plaintext because a key is missing.
+///
+/// A pair is generated only when `generate` is true, the directory holds neither
+/// file, and no stored object is encrypted to that key id. If objects exist, a
+/// missing key means a lost or unmounted key directory, and a new key would hide
+/// that: the error asks to restore the key instead.
+pub async fn prepare_node_key(state: &AppState, generate: bool) -> Result<NodeKeyStatus> {
+    let key_id = state.crypt4gh_master_key_id.as_str();
+    ferrum_crypt4gh::require_key_id(key_id).map_err(|e| DrsError::Validation(e.to_string()))?;
+    let dir = state.crypt4gh_key_dir.clone().ok_or_else(|| {
+        DrsError::Validation(
+            "no Crypt4GH key directory: set FERRUM_ENCRYPTION__CRYPT4GH_KEY_DIR (or \
+             [encryption].crypt4gh_key_dir) to a persistent path; S3 storage has no default. \
+             To store uploads as plaintext instead, set [ingest].default_encrypt_upload = false"
+                .into(),
+        )
+    })?;
+    let (sec, public) = ferrum_crypt4gh::node_key_paths(&dir, key_id);
+    match (sec.exists(), public.exists()) {
+        (true, true) => return Ok(NodeKeyStatus::Present { dir }),
+        (true, false) | (false, true) => {
+            return Err(DrsError::Validation(format!(
+                "Crypt4GH key directory {} has only one of {key_id}.sec / {key_id}.pub; restore the missing file from backup",
+                dir.display()
+            )))
+        }
+        (false, false) => {}
+    }
+    let encrypted = state
+        .repo
+        .count_encrypted_objects_for_key(key_id, &state.crypt4gh_master_key_id)
+        .await?;
+    if encrypted > 0 {
+        return Err(DrsError::Validation(format!(
+            "{encrypted} stored object(s) are encrypted to Crypt4GH key '{key_id}', but {} has no {key_id}.sec / {key_id}.pub. \
+             Restore the key from backup or mount the key directory; a new key would not open those objects",
+            dir.display()
+        )));
+    }
+    if !generate {
+        return Err(DrsError::Validation(format!(
+            "no Crypt4GH node key '{key_id}' in {} and [encryption].generate_node_key = false",
+            dir.display()
+        )));
+    }
+    let (secret_key, _) = tokio::task::spawn_blocking({
+        let dir = dir.clone();
+        let key_id = key_id.to_string();
+        move || ferrum_crypt4gh::generate_node_keypair(&dir, &key_id)
+    })
+    .await
+    .map_err(|e| DrsError::Other(e.into()))?
+    .map_err(|e| DrsError::Validation(format!("generate Crypt4GH node key: {e}")))?;
+    Ok(NodeKeyStatus::Generated { dir, secret_key })
 }
 
 async fn ensure_crypt4gh_key(state: &AppState, key_id: &str) -> Result<()> {
@@ -373,6 +439,9 @@ pub async fn process_upload_from_parts(
     }
     let crypt4gh_key_id =
         recorded_crypt4gh_key_id(&state, encrypt, parsed.crypt4gh_key_id.as_deref())?;
+    // DRS `size` is the size of the bytes a client downloads from /stream, which
+    // decrypts: the plaintext, matching the plaintext checksums.
+    let mut plaintext_len = data.len();
     if encrypt {
         let key_id = crypt4gh_key_id
             .as_deref()
@@ -390,6 +459,7 @@ pub async fn process_upload_from_parts(
             ))
         })?;
         let plaintext = std::mem::take(&mut data);
+        plaintext_len = plaintext.len();
         data = tokio::task::spawn_blocking(move || {
             ferrum_crypt4gh::encrypt_bytes_for_pubkey(&pubkey, &plaintext)
         })
@@ -397,7 +467,7 @@ pub async fn process_upload_from_parts(
         .map_err(|e| DrsError::Other(e.into()))?
         .map_err(|e| DrsError::Validation(format!("crypt4gh encrypt: {e}")))?;
     }
-    let size = data.len() as i64;
+    let size = plaintext_len as i64;
     let object_id = ulid::Ulid::new().to_string();
     let storage_key = format!("drs/{}", object_id);
     let backend = state.object_storage_backend.clone();
@@ -548,10 +618,10 @@ pub async fn process_upload_from_spooled(
         }
         None
     };
-    let stored_size: i64 = encrypted
-        .as_ref()
-        .map(|(_, size)| *size)
-        .unwrap_or(spool_size as i64);
+    // DRS `size` is the plaintext size: /stream decrypts, and the checksums are
+    // of the plaintext. The stored Crypt4GH blob is larger (header + 28 bytes per
+    // 64 KiB segment); storage reports that size where it is needed.
+    let stored_size: i64 = spool_size as i64;
     let source_path = encrypted
         .as_ref()
         .map(|(file, _)| file.path())

@@ -66,7 +66,8 @@ async fn drs_test_state() -> (AppState, tempfile::TempDir) {
             storage: Some(storage),
             s3_presigner: None,
             provenance_store: None,
-            crypt4gh_key_dir: None,
+            // ADR-041 default: uploads are encrypted to the node key.
+            crypt4gh_key_dir: Some(node_key_dir(tmp.path())),
             crypt4gh_master_key_id: "node".into(),
             crypt4gh_decrypt_stream: false,
             ingest: Default::default(),
@@ -86,6 +87,14 @@ async fn drs_test_state() -> (AppState, tempfile::TempDir) {
         },
         tmp,
     )
+}
+
+fn node_key_dir(root: &std::path::Path) -> std::path::PathBuf {
+    let dir = root.join(".crypt4gh-keys");
+    if !dir.join("node.pub").exists() {
+        ferrum_crypt4gh::generate_node_keypair(&dir, "node").expect("node key");
+    }
+    dir
 }
 
 fn sha256_hex(data: &[u8]) -> String {

@@ -171,6 +171,7 @@ pub async fn index_variants_for_publish(
     pool: &sqlx::PgPool,
     object_id: &str,
     ads_dataset_id: &str,
+    config: &FerrumConfig,
 ) -> usize {
     let ferrum_pool = FerrumPool::Postgres(pool.clone());
     let drs = DrsRepo::new(ferrum_pool.clone(), "localhost".into());
@@ -205,7 +206,25 @@ pub async fn index_variants_for_publish(
     {
         return 0;
     }
-    match ferrum_beacon::vcf_index::index_vcf_path(&ferrum_pool, ads_dataset_id, &path).await {
+    let encrypted = drs
+        .get_storage_ref(object_id)
+        .await
+        .ok()
+        .flatten()
+        .map(|(_, _, enc)| enc)
+        .unwrap_or(false);
+    let key_dir = ferrum_core::crypt4gh_key_dir(config);
+    match ferrum_drs::pipeline_hooks::index_stored_vcf(
+        &drs,
+        object_id,
+        ads_dataset_id,
+        path,
+        encrypted,
+        key_dir.as_deref(),
+        &config.encryption.crypt4gh_master_key_id,
+    )
+    .await
+    {
         Ok(n) => {
             if n > 0 {
                 tracing::info!(
@@ -229,6 +248,7 @@ fn spawn_vcf_index_job(
     background_gate: Option<Arc<BackgroundWorkGate>>,
     object_id: String,
     ads_dataset_id: String,
+    config: Arc<FerrumConfig>,
 ) {
     if background_gate
         .as_ref()
@@ -251,7 +271,7 @@ fn spawn_vcf_index_job(
         let ferrum_pool = FerrumPool::Postgres(pool.clone());
         let drs = DrsRepo::new(ferrum_pool, "localhost".into());
         let _ = drs.set_vcf_index_status(&object_id, "running").await;
-        let count = index_variants_for_publish(&pool, &object_id, &ads_dataset_id).await;
+        let count = index_variants_for_publish(&pool, &object_id, &ads_dataset_id, &config).await;
         let status = if count > 0 { "completed" } else { "skipped" };
         let _ = drs.set_vcf_index_status(&object_id, status).await;
         if count > 0 {
@@ -410,6 +430,7 @@ async fn publish_dataset(
                 state.background_gate.clone(),
                 body.object_id.clone(),
                 ads_id.clone(),
+                Arc::clone(&state.config),
             );
             (None, Some("pending".to_string()))
         } else {

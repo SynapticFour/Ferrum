@@ -42,6 +42,9 @@ config:
     s3_bucket: ferrum
     s3_access_key_id: CHANGE_ME
     s3_secret_access_key: CHANGE_ME
+  # Crypt4GH node key from an existing Secret (ADR-041); see values.yaml.
+  encryption:
+    keySecret: ferrum-crypt4gh
   auth:
     require_auth: true
     jwks_url: "http://keycloak.example.svc/realms/ferrum/protocol/openid-connect/certs"

@@ -200,7 +200,11 @@ echo "Generating Crypt4GH keypair..."
 KEY_DIR="${CRYPT4GH_KEY_DIR:-/data/ferrum/keys}"
 mkdir -p "$KEY_DIR"
 if command -v ferrum-node-keygen >/dev/null 2>&1; then
-  CRYPT4GH_MASTER_KEY_ID="${CRYPT4GH_MASTER_KEY_ID:-node}" ferrum-node-keygen "$KEY_DIR"
+  # 0600 secret key, owned by the gateway user: 65532 is the distroless `nonroot`
+  # image; a root gateway (Dockerfile.gateway) reads it as well.
+  CRYPT4GH_MASTER_KEY_ID="${CRYPT4GH_MASTER_KEY_ID:-node}" \
+    CRYPT4GH_KEY_OWNER="${CRYPT4GH_KEY_OWNER:-65532:65532}" \
+    ferrum-node-keygen "$KEY_DIR"
 elif command -v ferrum-crypt4gh >/dev/null 2>&1; then
   ferrum-crypt4gh generate --output-dir "$KEY_DIR" 2>/dev/null || true
 elif command -v crypt4gh >/dev/null 2>&1; then

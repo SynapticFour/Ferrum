@@ -160,7 +160,7 @@ pub async fn pipeline_index_beacon(
     if !is_vcf_like(name.as_deref(), mime.as_deref()) {
         return Err("object does not look like VCF/BCF".into());
     }
-    let Some((backend, storage_key, _enc)) = repo
+    let Some((backend, storage_key, encrypted)) = repo
         .get_storage_ref(object_id)
         .await
         .map_err(|e| e.to_string())?
@@ -181,9 +181,18 @@ pub async fn pipeline_index_beacon(
         .ensure_dataset(&dataset, object_id, name.as_deref(), "GRCh38")
         .await
         .map_err(|e| e.to_string())?;
-    let n = ferrum_beacon::vcf_index::index_vcf_path(&pool, &dataset, &path)
-        .await
-        .map_err(|e| e.to_string())?;
+    // ADR-041: uploads are Crypt4GH by default; decrypt through a pipe with the node key.
+    let key_dir = ferrum_core::crypt4gh_key_dir(&cfg);
+    let n = ferrum_drs::pipeline_hooks::index_stored_vcf(
+        &repo,
+        object_id,
+        &dataset,
+        path,
+        encrypted,
+        key_dir.as_deref(),
+        &cfg.encryption.crypt4gh_master_key_id,
+    )
+    .await?;
     println!("Indexed {n} variant(s) from {object_id} into Beacon dataset `{dataset}`");
     Ok(())
 }

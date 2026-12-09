@@ -32,6 +32,9 @@ config:
     s3_bucket: ferrum
     s3_access_key_id: ferrum
     s3_secret_access_key: ferrumsecretkey123
+  # Crypt4GH node key from an existing Secret (ADR-041); see values.yaml.
+  encryption:
+    keySecret: ferrum-crypt4gh
   auth:
     require_auth: false
   services:

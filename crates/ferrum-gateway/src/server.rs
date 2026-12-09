@@ -18,7 +18,9 @@ use std::sync::Arc;
 use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt, EnvFilter};
 
 /// Merge `FERRUM_STORAGE__*` env into storage config so Docker/CI never lose nested fields
-fn merged_storage_config(base: Option<&ferrum_core::StorageConfig>) -> ferrum_core::StorageConfig {
+pub(crate) fn merged_storage_config(
+    base: Option<&ferrum_core::StorageConfig>,
+) -> ferrum_core::StorageConfig {
     let mut s = base.cloned().unwrap_or_default();
     if let Ok(v) = std::env::var("FERRUM_STORAGE__BACKEND") {
         let v = v.trim();
@@ -348,7 +350,21 @@ pub async fn run_gateway_server() -> Result<(), Box<dyn std::error::Error + Send
         if let Some(ref cfg) = config {
             if cfg.ops.verify_checksums_on_startup {
                 let objects_root = ferrum_core::resolve_objects_root(cfg);
-                match ferrum_core::verify_local_checksums(pool, &objects_root).await {
+                let opener = ferrum_core::crypt4gh_key_dir(cfg).map(|dir| {
+                    ferrum_crypt4gh::NodeKeyOpener::new(
+                        dir,
+                        cfg.encryption.crypt4gh_master_key_id.clone(),
+                    )
+                });
+                match ferrum_core::verify_local_checksums(
+                    pool,
+                    &objects_root,
+                    opener
+                        .as_ref()
+                        .map(|o| o as &dyn ferrum_core::PlaintextOpener),
+                )
+                .await
+                {
                     Ok(report) if report.is_clean() => {
                         tracing::info!(
                             checked = report.checked,
@@ -427,15 +443,13 @@ pub async fn run_gateway_server() -> Result<(), Box<dyn std::error::Error + Send
             .unwrap_or_default();
         let storage: Option<Arc<dyn ferrum_storage::ObjectStorage>> =
             build_object_storage(&merged_storage).await;
-        let crypt4gh_key_dir = std::env::var("FERRUM_ENCRYPTION__CRYPT4GH_KEY_DIR")
-            .ok()
-            .map(std::path::PathBuf::from)
-            .or_else(|| {
-                config
-                    .as_ref()
-                    .and_then(|c| c.encryption.crypt4gh_key_dir.as_ref())
-                    .map(std::path::PathBuf::from)
-            });
+        let crypt4gh_key_dir = ferrum_core::crypt4gh_key_dir_for(
+            &config
+                .as_ref()
+                .map(|c| c.encryption.clone())
+                .unwrap_or_default(),
+            &merged_storage,
+        );
         let crypt4gh_master_key_id = config
             .as_ref()
             .map(|c| c.encryption.crypt4gh_master_key_id.clone())

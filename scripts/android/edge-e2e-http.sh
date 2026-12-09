@@ -20,15 +20,32 @@ need /ga4gh/beacon/v2/info 200
 printf '%-36s %s (edge: WES not served)\n' /ga4gh/wes/v1/service-info "$(code /ga4gh/wes/v1/service-info)"
 
 dd if=/dev/urandom of="$W/p.bin" bs=1000000 count=$((BYTES / 1000000)) 2>/dev/null
-t0=$(date +%s)
-resp="$(curl -s -F "file=@$W/p.bin;type=application/octet-stream" "$BASE/ga4gh/drs/v1/ingest/file")"
-id="$(printf '%s' "$resp" | sed -n 's/.*"id" *: *"\([^"]*\)".*/\1/p')"
-[ -n "$id" ] || { echo "FAIL: ingest response without id: $resp"; exit 1; }
-t1=$(date +%s)
-curl -sf "$BASE/ga4gh/drs/v1/objects/$id/stream" -o "$W/d.bin"
-t2=$(date +%s)
-cmp -s "$W/p.bin" "$W/d.bin" || { echo "FAIL: streamed bytes differ"; exit 1; }
-echo "DRS ingest -> stream byte-identical: OK ($((BYTES / 1000000)) MB, ingest $((t1 - t0)) s, stream $((t2 - t1)) s)"
+MB=$((BYTES / 1000000))
+
+# One round trip: ingest (multipart field encrypt=$1 or the server default when
+# empty), then /stream. Sets $id; prints seconds as measured by curl.
+round_trip() {
+  label="$1"; enc="$2"
+  if [ -n "$enc" ]; then
+    resp="$(curl -s -w '\n%{time_total}' -F "encrypt=$enc" -F "file=@$W/p.bin;type=application/octet-stream" "$BASE/ga4gh/drs/v1/ingest/file")"
+  else
+    resp="$(curl -s -w '\n%{time_total}' -F "file=@$W/p.bin;type=application/octet-stream" "$BASE/ga4gh/drs/v1/ingest/file")"
+  fi
+  t_in="$(printf '%s' "$resp" | tail -n 1)"
+  body="$(printf '%s' "$resp" | sed '$d')"
+  id="$(printf '%s' "$body" | sed -n 's/.*"id" *: *"\([^"]*\)".*/\1/p')"
+  [ -n "$id" ] || { echo "FAIL: ingest ($label) response without id: $body"; exit 1; }
+  t_out="$(curl -sf -w '%{time_total}' "$BASE/ga4gh/drs/v1/objects/$id/stream" -o "$W/d.bin")"
+  cmp -s "$W/p.bin" "$W/d.bin" || { echo "FAIL: streamed bytes differ ($label)"; exit 1; }
+  echo "DRS ingest -> stream byte-identical ($label): OK ($MB MB, ingest ${t_in} s, stream ${t_out} s)"
+}
+
+# Plaintext first, then the server default (Crypt4GH since ADR-041) last, so $id
+# names the encrypted object for the checks below.
+round_trip plaintext false
+round_trip "default, crypt4gh" ""
+size="$(curl -sf "$BASE/ga4gh/drs/v1/objects/$id" | sed -n 's/.*"size" *: *\([0-9]*\).*/\1/p')"
+[ "$size" = "$((MB * 1000000))" ] || { echo "FAIL: DRS size $size, expected the plaintext size"; exit 1; }
 need "/ga4gh/drs/v1/objects/$id" 200
 need /api/v1/sync/status 200
 echo "EDGE_E2E_OK"

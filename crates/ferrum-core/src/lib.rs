@@ -50,12 +50,13 @@ pub use auth::{
 };
 pub use clock::{clock_status, ClockStatus, DEFAULT_MAX_SKEW_SECS, DEFAULT_NTP_HOST};
 pub use config::{
-    default_bind_for_profile, AfricaProfile, AggregateStrategy, AppConfig, AuditConfig, AuthConfig,
-    AuthMode, BandwidthConfig, DatabaseConfig, DiscoveryConfig, EmailConfig, EncryptionConfig,
-    FederationConfig, FerrumConfig, FerrumPeerConfig, IngestConfig, MetadataStoreConfig,
-    MultiQCConfig, OperationsConfig, OutbreakConfig, OutbreakPolicy, PowerConfig, PricingConfig,
-    PricingTier, SecurityConfig, ServicesConfig, SolumConfig, StorageConfig, SyncConfig,
-    WesServiceConfig, DEFAULT_BIND, EDGE_DEFAULT_BIND,
+    crypt4gh_key_dir, crypt4gh_key_dir_for, default_bind_for_profile, AfricaProfile,
+    AggregateStrategy, AppConfig, AuditConfig, AuthConfig, AuthMode, BandwidthConfig,
+    DatabaseConfig, DiscoveryConfig, EmailConfig, EncryptionConfig, FederationConfig, FerrumConfig,
+    FerrumPeerConfig, IngestConfig, MetadataStoreConfig, MultiQCConfig, OperationsConfig,
+    OutbreakConfig, OutbreakPolicy, PowerConfig, PricingConfig, PricingTier, SecurityConfig,
+    ServicesConfig, SolumConfig, StorageConfig, SyncConfig, WesServiceConfig, DEFAULT_BIND,
+    EDGE_DEFAULT_BIND,
 };
 pub use db::DatabasePool;
 pub use denied_audit::{
@@ -79,7 +80,7 @@ pub use gisaid::{missing_gisaid_fields, validate_gisaid_metadata, GISAID_REQUIRE
 pub use health::{health_router, set_health_clock_config, set_health_data_path};
 pub use ops::{
     create_field_backup, resolve_sqlite_path, restore_field_backup, verify_local_checksums,
-    BackupManifest, IntegrityReport,
+    BackupManifest, IntegrityReport, PlaintextOpener,
 };
 pub use outbreak::{
     build_gisaid_package, ActivateRequest, ApproveDownloadRequest, DeactivateRequest, GisaidEntry,
