@@ -34,6 +34,11 @@ pub struct HtsgetState {
     /// Directory with `{crypt4gh_master_key_id}.sec` (node key) for Crypt4GH region tickets.
     pub crypt4gh_key_dir: Option<std::path::PathBuf>,
     pub crypt4gh_master_key_id: String,
+    /// A client that sends no `X-Crypt4GH-Public-Key` gets plaintext region tickets for
+    /// encrypted objects: ranges are cut from the plaintext and served by DRS `/stream`,
+    /// which decrypts only the segments a range touches (ADR-041). Same switch as
+    /// `encryption.crypt4gh_decrypt_stream`. When false, such clients get an error.
+    pub crypt4gh_decrypt_stream: bool,
 }
 
 #[derive(OpenApi)]

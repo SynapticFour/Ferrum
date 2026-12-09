@@ -12,6 +12,7 @@ pub mod ingest_chunk;
 pub mod metadata;
 pub mod metadata_api;
 pub mod pipeline_hooks;
+pub mod plaintext_storage;
 pub mod presign;
 pub mod repo;
 pub mod state;

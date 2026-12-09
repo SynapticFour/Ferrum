@@ -27,7 +27,7 @@ This guide supports **reproducible benchmarks** (e.g. a separate **Ferrum GA4GH 
 | **Crypt4GH `/stream`** | Read encrypted blob → **decrypt** (header + ChaCha20-Poly1305 segments) → chunk to HTTP. Expect **more CPU** than plain; wall time also depends on **storage latency** and **TLS**. |
 | **Header re-wrap** (client pubkey, non-`/stream` flows) | **O(header size)** — body streamed through; see [CRYPT4GH.md](CRYPT4GH.md). |
 
-Ferrum does **not** implement **HTTP Range** on `/stream` today; clients that read only **N** bytes should stop reading after N on the socket (wall time still includes server work for data sent before cancel).
+`/stream` answers **HTTP Range** for plain objects with a native ranged read, and for Crypt4GH objects by reading and decrypting only the 64 KiB segments the range touches (4 MiB per step), so the cost follows the range, not the object size.
 
 ---
 

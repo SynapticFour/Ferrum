@@ -132,3 +132,68 @@ async fn decrypting_reader_returns_plaintext_and_rejects_tampering() {
     );
     let _ = fs::remove_dir_all(root).await;
 }
+
+#[tokio::test]
+async fn segment_layout_serves_any_plaintext_range() {
+    use ferrum_crypt4gh::SegmentLayout;
+    let root = temp_path("layout");
+    fs::create_dir_all(&root).await.unwrap();
+    let skpk = crypt4gh::keys::generate_private_key().expect("generate key");
+    let (sk, pk) = skpk.split_at(32);
+    let mut recipients = HashSet::new();
+    recipients.insert(recipient_keys_from_pubkey(pk));
+    let keys = vec![C4ghKeys {
+        method: 0,
+        privkey: sk.to_vec(),
+        recipient_pubkey: pk.to_vec(),
+    }];
+    for len in [1usize, 1000, SEGMENT, SEGMENT + 1, 3 * SEGMENT + 4321] {
+        let plaintext: Vec<u8> = (0..len).map(|i| (i * 31 % 251) as u8).collect();
+        let (plain, enc) = (root.join(format!("p{len}")), root.join(format!("e{len}")));
+        fs::write(&plain, &plaintext).await.unwrap();
+        stream_encrypt(
+            &recipients,
+            fs::File::open(&plain).await.unwrap(),
+            fs::File::create(&enc).await.unwrap(),
+        )
+        .await
+        .unwrap();
+        let cipher = fs::read(&enc).await.unwrap();
+        let head = &cipher[..cipher.len().min(65_536)];
+        let layout = SegmentLayout::from_header(head, cipher.len() as u64, &keys).unwrap();
+        assert_eq!(layout.plaintext_size(), len as u64, "len={len}");
+
+        let mut ranges = vec![(0, len - 1), (len - 1, len - 1), (0, 0)];
+        if len > SEGMENT {
+            ranges.push((SEGMENT - 3, (SEGMENT + 2).min(len - 1))); // across a segment boundary
+            ranges.push((SEGMENT, len - 1));
+        }
+        if len > 2000 {
+            ranges.push((123, 1999));
+        }
+        for (a, b) in ranges {
+            let (first, last) = layout.segments_for(a as u64, b as u64).unwrap();
+            let (cs, ce) = layout.cipher_range(first, last);
+            let got = layout
+                .decrypt_range(
+                    first,
+                    &cipher[cs as usize..=ce as usize],
+                    a as u64,
+                    b as u64,
+                )
+                .unwrap();
+            assert_eq!(got, plaintext[a..=b], "len={len} range={a}-{b}");
+        }
+        assert!(layout.segments_for(0, len as u64).is_err(), "past the end");
+
+        // A wrong key opens nothing.
+        let other = crypt4gh::keys::generate_private_key().unwrap();
+        let wrong = vec![C4ghKeys {
+            method: 0,
+            privkey: other[..32].to_vec(),
+            recipient_pubkey: other[32..].to_vec(),
+        }];
+        assert!(SegmentLayout::from_header(head, cipher.len() as u64, &wrong).is_err());
+    }
+    let _ = fs::remove_dir_all(root).await;
+}

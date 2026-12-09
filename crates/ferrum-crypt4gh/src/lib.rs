@@ -6,6 +6,7 @@ pub mod error;
 pub mod keygen;
 pub mod policy;
 pub mod proxy;
+pub mod random_access;
 
 pub use encryption::{
     encrypt_bytes_for_pubkey, generate_keypair, load_recipient_keys, recipient_keys_from_pubkey,
@@ -16,6 +17,7 @@ pub use error::{Crypt4GHError, Result};
 pub use keygen::{generate_node_keypair, node_key_paths};
 pub use policy::{DataAccessPolicy, PolicyEngine, VISA_TYPE_CONTROLLED_ACCESS_GRANTS};
 pub use proxy::{Crypt4GHLayer, Crypt4GHProxyConfig, HEADER_CRYPT4GH_PUBLIC_KEY};
+pub use random_access::SegmentLayout;
 
 use axum::{routing::get, Json, Router};
 use serde::Serialize;
