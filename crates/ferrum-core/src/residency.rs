@@ -221,11 +221,16 @@ impl ResidencyAuditLog {
             }
             FerrumPool::Sqlite(p) => {
                 let mut qb = sqlx::QueryBuilder::<sqlx::Sqlite>::new(SELECT);
+                // Rows hold `canonical_timestamp` text (whole microseconds, `Z`), and
+                // SQLite compares text: bind the bounds in the same shape, rounded
+                // inwards to whole microseconds so the comparison stays exact.
                 if let Some(f) = from {
-                    qb.push(" AND timestamp >= ").push_bind(f.wire_rfc3339());
+                    qb.push(" AND timestamp >= ")
+                        .push_bind(sqlite_bound(f, Rounding::Up));
                 }
                 if let Some(t) = to {
-                    qb.push(" AND timestamp <= ").push_bind(t.wire_rfc3339());
+                    qb.push(" AND timestamp <= ")
+                        .push_bind(sqlite_bound(t, Rounding::Down));
                 }
                 if !is_admin {
                     if let Some(r) = requester {
@@ -442,6 +447,24 @@ struct CanonicalAuditFields<'a> {
     data_left_node: bool,
     bytes_transferred: Option<i64>,
     prev_hash: &'a str,
+}
+
+#[derive(Clone, Copy)]
+enum Rounding {
+    Up,
+    Down,
+}
+
+/// A range bound in the text shape of stored SQLite rows. Rows have whole
+/// microseconds, so `>= from` equals `>= from rounded up` and `<= to` equals
+/// `<= to rounded down`.
+fn sqlite_bound(ts: OffsetDateTime, rounding: Rounding) -> String {
+    let down = timestamp_for_hash(ts);
+    let bound = match rounding {
+        Rounding::Up if down < ts => down + time::Duration::microseconds(1),
+        _ => down,
+    };
+    canonical_timestamp(&bound)
 }
 
 fn canonical_timestamp(ts: &OffsetDateTime) -> String {
