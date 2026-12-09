@@ -242,7 +242,7 @@ export function ImportToDrsDialog({
       const fd = new FormData();
       fd.append('file', file, file.name || 'upload.bin');
       fd.append('client_request_id', clientId);
-      if (encryptUpload) fd.append('encrypt', 'true');
+      fd.append('encrypt', encryptUpload ? 'true' : 'false');
       if (workspaceToLink) fd.append('workspace_id', workspaceToLink);
       return apiPostFormData<IngestJobResponse>('/api/v1/ingest/upload', fd);
     },

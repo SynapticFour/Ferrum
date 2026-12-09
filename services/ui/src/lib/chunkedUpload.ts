@@ -51,7 +51,8 @@ export async function uploadFileInChunks(
     if (offset === 0) {
       fd.append('client_request_id', opts.clientRequestId);
     }
-    if (opts.encrypt) fd.append('encrypt', 'true');
+    if (opts.encrypt === true) fd.append('encrypt', 'true');
+    else if (opts.encrypt === false) fd.append('encrypt', 'false');
     if (opts.workspaceId && end >= total) {
       fd.append('workspace_id', opts.workspaceId);
     }
