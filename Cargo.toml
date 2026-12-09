@@ -29,6 +29,8 @@ members = [
 ]
 
 [workspace.dependencies]
+# chrono replacement (#142, ADR-040); see docs/TIME-MIGRATION.md.
+time = { version = "0.3.55", features = ["formatting", "parsing", "serde", "macros"] }
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "json", "stream"] }
 tokio = { version = "1", default-features = false, features = [
     "macros",

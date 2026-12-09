@@ -19,6 +19,7 @@ clearinghouse = ["dep:ga4gh-clearinghouse"]
 [dependencies]
 axum = "0.7"
 chrono = { version = "0.4", features = ["serde"] }
+time = { workspace = true }
 tokio.workspace = true
 sqlx = { version = "0.9", features = ["runtime-tokio", "postgres", "sqlite", "migrate", "chrono"] }
 serde = { version = "1", features = ["derive"] }
