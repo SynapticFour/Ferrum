@@ -1,6 +1,6 @@
 # Replacing chrono (issue #142)
 
-`chrono` is flagged unmaintained (RUSTSEC-2026-0543, informational, no vulnerability). `deny.toml` carries an exception until **2027-03-31**. This page records the formats Ferrum must keep, the choice between `time` and `jiff`, and the order of the switch. The decision is ADR-040 in [DECISIONS.md](../DECISIONS.md).
+`chrono` is flagged unmaintained (RUSTSEC-2026-0543, informational, no vulnerability). `deny.toml` carries an exception until **2027-03-31**. This page records the formats Ferrum must keep, the choice between `time` and `jiff`, and the order of the switch. The decision is ADR-040 in [DECISIONS.md](../DECISIONS.md) (Accepted 2026-12-09).
 
 ## What must not change
 
@@ -37,7 +37,7 @@ Both were tried against the four formats with sqlx 0.9.1 (the version in `Cargo.
 
 Neither crate reproduces chrono's output on its own, so `timefmt` keeps a small formatter in either case. The difference is the database layer: with `time`, the 9 `FromRow` structs and the `query_as` tuples keep a plain field type; with `jiff`, every one of them gets a wrapper type and a conversion.
 
-**Recommendation: `time`.** It is the smaller change at the database layer, sqlx supports it directly, and it is already compiled into `full` builds. `jiff` has the nicer API, and it would be the right choice if sqlx gains a built-in `jiff` feature before the switch starts.
+**Decision: `time`** (ADR-040, accepted). It is the smaller change at the database layer, sqlx supports it directly, and it is already compiled into `full` builds. `jiff` has the nicer API, and it would be the right choice if sqlx gains a built-in `jiff` feature before the switch starts.
 
 ## Order of the switch
 
