@@ -7,6 +7,16 @@ function accessUrl(obj: DrsObject): string {
   return am?.access_url?.url ?? '';
 }
 
+/** Lower-case host of an http(s) URL, or '' when the string is not one. */
+function urlHost(url: string): string {
+  try {
+    const u = new URL(url);
+    return u.protocol === 'http:' || u.protocol === 'https:' ? u.hostname.toLowerCase() : '';
+  } catch {
+    return '';
+  }
+}
+
 /** Whether Ferrum stores bytes (MinIO/local) vs external URL reference only. */
 export function drsStorageKind(obj: DrsObject): DrsStorageKind {
   const backend = obj.storage_backend?.toLowerCase();
@@ -23,11 +33,12 @@ export function drsStorageKind(obj: DrsObject): DrsStorageKind {
     return 'url';
   }
   if (name.includes('readme') || name.includes('external alignment')) return 'url';
+  const host = urlHost(url);
   if (
-    url.startsWith('http') &&
-    (url.includes('1000genomes') ||
-      url.includes('raw.githubusercontent.com') ||
-      url.includes('ftp.'))
+    host &&
+    (/(^|\.)1000genomes\./.test(host) ||
+      host === 'raw.githubusercontent.com' ||
+      host.startsWith('ftp.'))
   ) {
     return 'url';
   }
