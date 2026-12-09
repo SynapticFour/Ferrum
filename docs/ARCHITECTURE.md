@@ -70,7 +70,7 @@ graph TD
   PASS --> KC
 ```
 
-**ferrum-core** is the foundation: config, database, auth, shared errors/types, and **provenance** (optional lineage store and recursive lineage view). **ferrum-embed** selects embedded **SQLite** + **LocalStorage** vs production **PostgreSQL** + **S3** based on `[africa]` config, `FERRUM_OFFLINE=1`, or absent `database.url`. See [AFRICA-DEPLOYMENT.md](AFRICA-DEPLOYMENT.md). **Object storage** (`LocalStorage`, `S3Storage`, optional OpenDAL) lives in **`ferrum-storage`**; DRS and the gateway depend on it for ingest and streaming. See [STORAGE-BACKENDS.md](STORAGE-BACKENDS.md) and [PERFORMANCE.md](../PERFORMANCE.md).
+**ferrum-core** is the foundation: config, database, auth, shared errors/types, and **provenance** (optional lineage store and recursive lineage view). **ferrum-embed** selects embedded **SQLite** + **LocalStorage** vs production **PostgreSQL** + **S3** based on `[africa]` config, `FERRUM_OFFLINE=1`, or absent `database.url`. See [AFRICA-DEPLOYMENT.md](AFRICA-DEPLOYMENT.md). **Object storage** (`LocalStorage`, `S3Storage` behind the default `s3` feature, optional OpenDAL) lives in **`ferrum-storage`**; DRS and the gateway depend on it for ingest and streaming. The gateway's `full` and `edge` features enable `s3`; a build without either is local-files only. Gateway start-up (config, storage, database, service wiring) lives in `ferrum_gateway::server`, so the binary and **`ferrum-mobile`** (C ABI for iOS and Android app shells, experimental, ADR-039) run the same start-up; see [FIELD-MOBILE.md](FIELD-MOBILE.md). See [STORAGE-BACKENDS.md](STORAGE-BACKENDS.md) and [PERFORMANCE.md](../PERFORMANCE.md).
 
 ### Backend selection (Edge mode)
 

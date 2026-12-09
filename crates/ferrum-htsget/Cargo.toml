@@ -16,7 +16,7 @@ serde_json = "1.0"
 utoipa = { version = "4", features = ["axum_extras"] }
 utoipa-swagger-ui = { version = "6", features = ["axum"] }
 percent-encoding = "2"
-ferrum-storage = { path = "../ferrum-storage" }
+ferrum-storage = { path = "../ferrum-storage", default-features = false }
 ferrum-crypt4gh = { path = "../ferrum-crypt4gh" }
 # Region search over BAI/CSI/TBI/CRAI and Crypt4GH tickets with edit lists (umccr/htsget-rs, MIT).
 # "experimental" enables Crypt4GH. htsget-http is not used (it pulls jsonwebtoken 10).

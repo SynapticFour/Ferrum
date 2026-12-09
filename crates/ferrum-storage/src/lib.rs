@@ -6,6 +6,7 @@ mod local;
 #[cfg(feature = "opendal")]
 mod opendal_store;
 mod parts;
+#[cfg(feature = "s3")]
 mod s3;
 mod transfer_queue;
 
@@ -14,6 +15,7 @@ pub use local::{local_object_path, LocalStorage};
 #[cfg(feature = "opendal")]
 pub use opendal_store::OpenDalStorage;
 pub use parts::{split_file_part_ranges, split_into_part_ranges};
+#[cfg(feature = "s3")]
 pub use s3::S3Storage;
 pub use transfer_queue::{QueuedTransfer, TransferDirection, TransferQueue};
 

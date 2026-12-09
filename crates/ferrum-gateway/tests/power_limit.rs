@@ -23,6 +23,7 @@ fn power_state_with_mode(mode: FerrumPowerMode) -> Arc<tokio::sync::Mutex<PowerS
             enabled: true,
             low_power_threshold: 50,
             emergency_threshold: 10,
+            ..Default::default()
         },
     }))
 }

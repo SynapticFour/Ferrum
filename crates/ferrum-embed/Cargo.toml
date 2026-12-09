@@ -9,7 +9,7 @@ license = "Apache-2.0"
 [dependencies]
 async-trait = "0.1"
 ferrum-core = { path = "../ferrum-core" }
-ferrum-storage = { path = "../ferrum-storage" }
+ferrum-storage = { path = "../ferrum-storage", default-features = false }
 sqlx = { version = "0.9", features = ["runtime-tokio", "postgres", "sqlite", "migrate", "chrono", "json"] }
 tokio.workspace = true
 tracing = "0.1"

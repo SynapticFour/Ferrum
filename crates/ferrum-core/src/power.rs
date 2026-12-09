@@ -33,6 +33,10 @@ pub trait PowerMonitor: Send + Sync {
     fn source(&self) -> PowerSource;
     fn level(&self) -> PowerLevel;
     fn battery_percent(&self) -> Option<u8>;
+    /// Battery temperature in °C, when the source reports one.
+    fn temperature_celsius(&self) -> Option<f32> {
+        None
+    }
 }
 
 pub struct LinuxPowerMonitor;
@@ -185,6 +189,124 @@ impl PowerMonitor for StubPowerMonitor {
     }
 }
 
+/// Reads battery state from a JSON file that another process keeps current.
+///
+/// Android does not let app processes read `/sys/class/power_supply`. On a
+/// phone, the companion app (or `termux-battery-status` in a loop) writes the
+/// file and Ferrum reads it. Two shapes are accepted:
+///
+/// * `termux-battery-status` output: `percentage`, `plugged`
+///   (`UNPLUGGED`, `PLUGGED_AC`, `PLUGGED_USB`, `PLUGGED_WIRELESS`),
+///   `status`, `temperature`.
+/// * A generic shape: `percent`, `source` (`ac` or `battery`),
+///   `temperature_celsius`.
+///
+/// A missing, unreadable or stale file (older than `max_age`) yields no
+/// reading. `resolve_power_mode` then treats the battery as unknown, which is
+/// the same as a machine without a battery.
+pub struct FilePowerMonitor {
+    path: std::path::PathBuf,
+    max_age: std::time::Duration,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct FilePowerReading {
+    pub source: PowerSource,
+    pub percent: Option<u8>,
+    pub temperature_celsius: Option<f32>,
+}
+
+impl FilePowerMonitor {
+    pub fn new(path: impl Into<std::path::PathBuf>, max_age: std::time::Duration) -> Self {
+        Self {
+            path: path.into(),
+            max_age,
+        }
+    }
+
+    pub fn read(&self) -> Option<FilePowerReading> {
+        let meta = std::fs::metadata(&self.path).ok()?;
+        if let Ok(modified) = meta.modified() {
+            if let Ok(age) = std::time::SystemTime::now().duration_since(modified) {
+                if age > self.max_age {
+                    return None;
+                }
+            }
+        }
+        let text = std::fs::read_to_string(&self.path).ok()?;
+        parse_power_status_json(&text)
+    }
+}
+
+/// Parse a battery status JSON document (see [`FilePowerMonitor`]).
+pub fn parse_power_status_json(text: &str) -> Option<FilePowerReading> {
+    let v: serde_json::Value = serde_json::from_str(text).ok()?;
+    let obj = v.as_object()?;
+    let percent = obj
+        .get("percentage")
+        .or_else(|| obj.get("percent"))
+        .and_then(|p| p.as_f64())
+        .map(|p| p.clamp(0.0, 100.0).round() as u8);
+    let plugged = obj
+        .get("plugged")
+        .and_then(|p| p.as_str())
+        .map(|s| s.to_ascii_uppercase());
+    let status = obj
+        .get("status")
+        .and_then(|p| p.as_str())
+        .map(|s| s.to_ascii_uppercase());
+    let generic = obj
+        .get("source")
+        .and_then(|p| p.as_str())
+        .map(|s| s.to_ascii_lowercase());
+    let source = match (plugged.as_deref(), generic.as_deref(), status.as_deref()) {
+        (Some("UNPLUGGED"), _, _) => PowerSource::Battery,
+        (Some(p), _, _) if p.starts_with("PLUGGED") => PowerSource::Ac,
+        (_, Some("battery"), _) => PowerSource::Battery,
+        (_, Some("ac"), _) => PowerSource::Ac,
+        (_, _, Some("DISCHARGING")) => PowerSource::Battery,
+        (_, _, Some("CHARGING")) | (_, _, Some("FULL")) => PowerSource::Ac,
+        _ => PowerSource::Unknown,
+    };
+    let temperature_celsius = obj
+        .get("temperature")
+        .or_else(|| obj.get("temperature_celsius"))
+        .and_then(|t| t.as_f64())
+        .map(|t| t as f32);
+    if percent.is_none() && source == PowerSource::Unknown && temperature_celsius.is_none() {
+        return None;
+    }
+    Some(FilePowerReading {
+        source,
+        percent,
+        temperature_celsius,
+    })
+}
+
+#[async_trait]
+impl PowerMonitor for FilePowerMonitor {
+    fn source(&self) -> PowerSource {
+        self.read()
+            .map(|r| r.source)
+            .unwrap_or(PowerSource::Unknown)
+    }
+
+    fn level(&self) -> PowerLevel {
+        self.read()
+            .and_then(|r| r.percent)
+            .map(classify_level)
+            .unwrap_or(PowerLevel::Full)
+    }
+
+    fn battery_percent(&self) -> Option<u8> {
+        self.read().and_then(|r| r.percent)
+    }
+
+    fn temperature_celsius(&self) -> Option<f32> {
+        self.read().and_then(|r| r.temperature_celsius)
+    }
+}
+
 fn classify_level(pct: u8) -> PowerLevel {
     if pct < 10 {
         PowerLevel::Critical
@@ -198,7 +320,9 @@ fn classify_level(pct: u8) -> PowerLevel {
 pub fn default_power_monitor() -> Arc<dyn PowerMonitor> {
     if cfg!(target_os = "macos") {
         Arc::new(MacOsPowerMonitor)
-    } else if cfg!(target_os = "linux") {
+    } else if cfg!(any(target_os = "linux", target_os = "android")) {
+        // On Android the sysfs read usually fails (SELinux); the monitor then
+        // reports Unknown, as before. Use `[power] status_file` on phones.
         Arc::new(LinuxPowerMonitor::new())
     } else {
         Arc::new(StubPowerMonitor {
@@ -206,6 +330,18 @@ pub fn default_power_monitor() -> Arc<dyn PowerMonitor> {
             level: PowerLevel::Full,
             battery_percent: None,
         })
+    }
+}
+
+/// Pick the monitor for this config: the status file when `[power] status_file`
+/// is set, otherwise the platform default.
+pub fn power_monitor_for(config: &PowerConfig) -> Arc<dyn PowerMonitor> {
+    match config.status_file.as_ref() {
+        Some(path) => Arc::new(FilePowerMonitor::new(
+            path.clone(),
+            std::time::Duration::from_secs(config.status_max_age_secs),
+        )),
+        None => default_power_monitor(),
     }
 }
 
@@ -221,16 +357,26 @@ pub fn resolve_power_mode(config: &PowerConfig, monitor: &dyn PowerMonitor) -> F
         return FerrumPowerMode::HighPerformance;
     }
     let pct = monitor.battery_percent().unwrap_or(100);
-    if monitor.source() == PowerSource::Ac {
-        return FerrumPowerMode::HighPerformance;
-    }
-    if pct <= config.emergency_threshold {
+    let battery_mode = if monitor.source() == PowerSource::Ac {
+        FerrumPowerMode::HighPerformance
+    } else if pct <= config.emergency_threshold {
         FerrumPowerMode::Emergency
     } else if pct <= config.low_power_threshold {
         FerrumPowerMode::LowPower
     } else {
         FerrumPowerMode::HighPerformance
+    };
+    if battery_mode == FerrumPowerMode::HighPerformance {
+        if let (Some(limit), Some(temp)) = (
+            config.thermal_low_power_celsius,
+            monitor.temperature_celsius(),
+        ) {
+            if temp >= limit {
+                return FerrumPowerMode::LowPower;
+            }
+        }
     }
+    battery_mode
 }
 
 pub fn max_concurrent_requests(mode: FerrumPowerMode) -> usize {

@@ -14,6 +14,7 @@ fn test_solar_mode_low_power() {
         enabled: true,
         low_power_threshold: 50,
         emergency_threshold: 10,
+        ..Default::default()
     };
     let monitor = StubPowerMonitor {
         source: PowerSource::Battery,
@@ -42,6 +43,7 @@ fn test_emergency_mode_from_battery() {
         enabled: true,
         low_power_threshold: 50,
         emergency_threshold: 10,
+        ..Default::default()
     };
     let monitor = StubPowerMonitor {
         source: PowerSource::Battery,

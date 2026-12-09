@@ -18,6 +18,8 @@ Every workflow has a concurrency group with `cancel-in-progress`. Minutes below 
 | `ui-parity.yml` | `workflow_dispatch` | up to 45 | UI acceptance. Pick the profile and tier in the dispatch form. |
 | `helixtest-pilot-auth.yml` | `workflow_dispatch` | 30–60 | Auth-on HelixTest. Not certification. |
 | `helixtest-ferrum-infra.yml` | `workflow_dispatch` | 30–60 | Ferrum plus ga4gh-infra HelixTest. Not certification. |
+| `android-edge.yml` | `workflow_dispatch` | 30–45 | Experimental Android target (ADR-039): edge, slim and `libferrum_mobile.so` builds for arm64 and x86_64, then the HTTP smoke on Android 10 and 14 emulators. When crates, `Cargo.lock` or `scripts/android/` change. |
+| `ios-edge.yml` | `workflow_dispatch` | 45–60 (macOS runner) | Experimental iOS target (ADR-039): device and simulator builds, `FerrumMobile.xcframework`, smoke and the `ferrum-mobile` lifecycle test in the iOS Simulator. When crates, `Cargo.lock` or `scripts/ios/` change. |
 | `ghcr.yml` | tag `v*`; `workflow_dispatch` | 20–40 | A tag publishes `full`, `edge`, `edge-infra`, and the UI image. Dispatch to rebuild a subset; default variants include `edge-infra`. |
 | `release.yml` | tag `v*`; `workflow_dispatch` | 20–40 | The tag publishes the release. Dispatch is the dry-run. |
 | `secret-scan.yml` | pull request; push to `main` or `master` | 1–2 | Leave it. It stays on those events. |

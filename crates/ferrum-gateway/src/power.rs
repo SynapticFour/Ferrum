@@ -3,7 +3,7 @@
 
 use axum::response::IntoResponse;
 use ferrum_core::{
-    default_power_monitor, last_transaction_id, max_concurrent_requests, resolve_power_mode,
+    last_transaction_id, max_concurrent_requests, power_monitor_for, resolve_power_mode,
     write_emergency_checkpoint, FerrumPool, FerrumPowerMode, PowerConfig, PowerMonitor,
 };
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -20,9 +20,18 @@ pub struct PowerState {
 
 impl PowerState {
     pub fn new(config: PowerConfig) -> Self {
-        let monitor = default_power_monitor();
+        let monitor = power_monitor_for(&config);
         let mode = resolve_power_mode(&config, monitor.as_ref());
         let permits = max_concurrent_requests(mode);
+        tracing::info!(
+            ?mode,
+            source = ?monitor.source(),
+            battery_percent = ?monitor.battery_percent(),
+            temperature_celsius = ?monitor.temperature_celsius(),
+            status_file = ?config.status_file,
+            enabled = config.enabled,
+            "power mode resolved"
+        );
         Self {
             mode,
             semaphore: Arc::new(Semaphore::new(permits)),
@@ -32,7 +41,11 @@ impl PowerState {
     }
 
     pub fn refresh(&mut self) {
-        self.mode = resolve_power_mode(&self.config, self.monitor.as_ref());
+        let next = resolve_power_mode(&self.config, self.monitor.as_ref());
+        if next != self.mode {
+            tracing::info!(from = ?self.mode, to = ?next, "power mode changed");
+        }
+        self.mode = next;
         let permits = max_concurrent_requests(self.mode);
         self.semaphore = Arc::new(Semaphore::new(permits));
     }
@@ -63,7 +76,15 @@ pub fn spawn_power_watcher(
                     } else {
                         let _ = write_emergency_checkpoint(None).await;
                     }
+                    // Drain and stop the gateway (new requests already get 503).
+                    crate::request_shutdown();
                     sleep(Duration::from_secs(30)).await;
+                    if crate::is_embedded() {
+                        // The host app keeps running; the gateway has stopped.
+                        return;
+                    }
+                    // Standalone binary: end the process as before, even if a
+                    // long download is still draining.
                     std::process::exit(0);
                 }
             }

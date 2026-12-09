@@ -1,0 +1,81 @@
+# iOS Edge: build the edge gateway and the embeddable ferrum-mobile library for
+# iOS, package an XCFramework, and smoke-test in the iOS Simulator.
+# Design: docs/FIELD-MOBILE.md, ADR-039. Not a device run; no App Store build.
+
+name: iOS Edge
+
+# Product CI is manual (docs/CI.md). Run before a tag, or after changes to
+# crates, Cargo.lock or the mobile scripts.
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  ios:
+    if: github.actor != 'dependabot[bot]'
+    name: Build + Simulator E2E
+    runs-on: macos-latest
+    timeout-minutes: 90
+    env:
+      IPHONEOS_DEPLOYMENT_TARGET: "15.0"
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/load-versions
+      - name: Rust toolchain (rust-toolchain.toml) + iOS targets
+        run: |
+          rustup show active-toolchain
+          rustup target add aarch64-apple-ios aarch64-apple-ios-sim
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: ferrum-ios
+      - name: Build edge gateway for the simulator (release-edge)
+        run: cargo build --locked --profile release-edge -p ferrum-gateway --no-default-features --features edge --target aarch64-apple-ios-sim
+      - name: Build edge gateway for devices (release-edge, link check)
+        run: cargo build --locked --profile release-edge -p ferrum-gateway --no-default-features --features edge --target aarch64-apple-ios
+      - name: Build ferrum-mobile static library (device + simulator)
+        run: |
+          cargo build --locked --profile release-edge -p ferrum-mobile --target aarch64-apple-ios
+          cargo build --locked --profile release-edge -p ferrum-mobile --target aarch64-apple-ios-sim
+      - name: Build the embed lifecycle test for the simulator
+        id: embedtest
+        run: |
+          BIN=$(cargo test --locked -p ferrum-mobile --test embed_lifecycle --target aarch64-apple-ios-sim --no-run --message-format=json \
+            | python3 -c 'import json,sys
+          for l in sys.stdin:
+              m=json.loads(l)
+              if m.get("reason")=="compiler-artifact" and m.get("executable") and m["target"]["name"]=="embed_lifecycle":
+                  print(m["executable"])' | tail -1)
+          echo "bin=$BIN" >> "$GITHUB_OUTPUT"
+      - name: Sizes
+        run: |
+          for f in target/aarch64-apple-ios/release-edge/ferrum-gateway \
+                   target/aarch64-apple-ios-sim/release-edge/ferrum-gateway \
+                   target/aarch64-apple-ios/release-edge/libferrum_mobile.a; do
+            s=$(stat -f%z "$f"); echo "$f: $s bytes"; echo "- \`$f\`: $s bytes" >> "$GITHUB_STEP_SUMMARY"
+          done
+          G=$(stat -f%z target/aarch64-apple-ios/release-edge/ferrum-gateway)
+          if [ "$G" -ge 52428800 ]; then echo "::error::iOS gateway exceeds 50 MB ($G)"; exit 1; fi
+      - name: XCFramework
+        run: |
+          mkdir -p dist
+          xcodebuild -create-xcframework \
+            -library target/aarch64-apple-ios/release-edge/libferrum_mobile.a -headers crates/ferrum-mobile/include \
+            -library target/aarch64-apple-ios-sim/release-edge/libferrum_mobile.a -headers crates/ferrum-mobile/include \
+            -output dist/FerrumMobile.xcframework
+          (cd dist && zip -qr FerrumMobile.xcframework.zip FerrumMobile.xcframework && shasum -a 256 FerrumMobile.xcframework.zip > SHA256SUMS)
+      - uses: actions/upload-artifact@v7
+        with:
+          name: FerrumMobile-xcframework
+          path: |
+            dist/FerrumMobile.xcframework.zip
+            dist/SHA256SUMS
+          retention-days: 30
+      - name: Simulator E2E (gateway process + embedded lifecycle test)
+        timeout-minutes: 20
+        run: bash scripts/ios/simulator-e2e.sh target/aarch64-apple-ios-sim/release-edge/ferrum-gateway "${{ steps.embedtest.outputs.bin }}"

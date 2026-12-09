@@ -14,6 +14,7 @@ pub mod outbreak;
 pub mod power;
 #[cfg(feature = "full")]
 mod publish;
+pub mod server;
 pub mod shutdown;
 use axum::extract::DefaultBodyLimit;
 use axum::http::header;
@@ -622,6 +623,45 @@ fn is_drs_stream_path(path: &str) -> bool {
         || (path.starts_with("/objects/") && path.ends_with("/stream"))
 }
 
+static EXTERNAL_SHUTDOWN_FLAG: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
+
+fn external_shutdown_notify() -> &'static tokio::sync::Notify {
+    static NOTIFY: std::sync::OnceLock<tokio::sync::Notify> = std::sync::OnceLock::new();
+    NOTIFY.get_or_init(tokio::sync::Notify::new)
+}
+
+static EMBEDDED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Mark this process as an embedding host (`ferrum-mobile`). The gateway then
+/// never ends the process itself: emergency power mode stops the gateway only.
+pub fn set_embedded(embedded: bool) {
+    EMBEDDED.store(embedded, std::sync::atomic::Ordering::SeqCst);
+}
+
+/// True after [`set_embedded`]`(true)`.
+pub fn is_embedded() -> bool {
+    EMBEDDED.load(std::sync::atomic::Ordering::SeqCst)
+}
+
+/// Ask a running gateway to drain and stop, as SIGTERM does. For embedding
+/// hosts (`ferrum-mobile`) that cannot send a signal to their own process.
+/// Safe to call from any thread, before or after the server started.
+pub fn request_shutdown() {
+    EXTERNAL_SHUTDOWN_FLAG.store(true, std::sync::atomic::Ordering::SeqCst);
+    external_shutdown_notify().notify_waiters();
+}
+
+async fn external_shutdown_requested() {
+    loop {
+        let notified = external_shutdown_notify().notified();
+        if EXTERNAL_SHUTDOWN_FLAG.load(std::sync::atomic::Ordering::SeqCst) {
+            return;
+        }
+        notified.await;
+    }
+}
+
 /// Run the gateway server on the given address.
 /// Pass Some(drs_state) when DRS is enabled; Some(wes_params) when WES is enabled; Some(tes_params) when TES is enabled.
 #[allow(clippy::too_many_arguments)]
@@ -639,6 +679,8 @@ pub async fn run(
     workspaces_pool: WorkspacesRouterParams,
     #[cfg(feature = "full")] admin_pool: Option<sqlx::PgPool>,
 ) -> Result<(), std::io::Error> {
+    // A stop request from an earlier embedded run must not stop this one.
+    EXTERNAL_SHUTDOWN_FLAG.store(false, std::sync::atomic::Ordering::SeqCst);
     let shutdown_coordinator = Arc::new(shutdown::ShutdownCoordinator::new());
     let drain_timeout_secs: u64 = std::env::var("FERRUM_DRAIN_TIMEOUT_SECS")
         .ok()
@@ -692,7 +734,10 @@ pub async fn run(
                 eprintln!(
                     "error: default_encrypt_upload is enabled but Crypt4GH keys are not ready: {e}"
                 );
-                std::process::exit(1);
+                // An error, not process::exit: an embedding app must survive this.
+                return Err(std::io::Error::other(format!(
+                    "default_encrypt_upload is enabled but Crypt4GH keys are not ready: {e}"
+                )));
             }
         }
         let pool = ds.repo.pool().clone();
@@ -856,14 +901,21 @@ pub async fn run(
                 tokio::select! {
                     _ = tokio::signal::ctrl_c() => {}
                     _ = term.recv() => {}
+                    _ = external_shutdown_requested() => {}
                 }
             } else {
-                let _ = tokio::signal::ctrl_c().await;
+                tokio::select! {
+                    _ = tokio::signal::ctrl_c() => {}
+                    _ = external_shutdown_requested() => {}
+                }
             }
         }
         #[cfg(not(unix))]
         {
-            let _ = tokio::signal::ctrl_c().await;
+            tokio::select! {
+                _ = tokio::signal::ctrl_c() => {}
+                _ = external_shutdown_requested() => {}
+            }
         }
         #[cfg(feature = "external-auth")]
         if let Some((client, ids)) = registry_shutdown {

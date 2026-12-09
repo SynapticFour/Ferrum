@@ -43,7 +43,7 @@ pub fn suggested_memory_cap_mb() -> Option<u64> {
 }
 
 fn read_ram_total_mb() -> Option<u64> {
-    #[cfg(target_os = "linux")]
+    #[cfg(any(target_os = "linux", target_os = "android"))]
     {
         let meminfo = std::fs::read_to_string("/proc/meminfo").ok()?;
         for line in meminfo.lines() {
@@ -68,14 +68,14 @@ fn read_ram_total_mb() -> Option<u64> {
             Some(bytes / 1024 / 1024)
         }
     }
-    #[cfg(not(any(target_os = "linux", target_os = "macos")))]
+    #[cfg(not(any(target_os = "linux", target_os = "android", target_os = "macos")))]
     {
         None
     }
 }
 
 fn read_cpu_model() -> Option<String> {
-    #[cfg(target_os = "linux")]
+    #[cfg(any(target_os = "linux", target_os = "android"))]
     {
         let cpuinfo = std::fs::read_to_string("/proc/cpuinfo").ok()?;
         for line in cpuinfo.lines() {

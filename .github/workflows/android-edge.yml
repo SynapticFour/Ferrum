@@ -1,0 +1,115 @@
+# Android Edge: cross-compile the edge gateway for Android (NDK on the runner)
+# and run the HTTP smoke on a real Android system image (emulator).
+# Design: docs/FIELD-MOBILE.md, ADR-039. Not a phone field run.
+
+name: Android Edge
+
+# Product CI is manual (docs/CI.md). Run before a tag, or after changes to
+# crates, Cargo.lock or the mobile scripts.
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  ANDROID_API: "24"
+
+jobs:
+  build:
+    if: github.actor != 'dependabot[bot]'
+    name: Build ${{ matrix.target }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: aarch64-linux-android
+            abi: arm64-v8a
+          - target: x86_64-linux-android
+            abi: x86_64
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/load-versions
+      - name: Rust toolchain (rust-toolchain.toml) + Android target
+        run: |
+          rustup show active-toolchain
+          rustup target add ${{ matrix.target }}
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: ferrum-android-${{ matrix.target }}
+      - name: Install cargo-ndk
+        run: cargo install cargo-ndk --locked
+      - name: Build slim gateway (local files only, no S3) and ferrum-mobile library
+        run: |
+          export ANDROID_NDK_HOME="${ANDROID_NDK_LATEST_HOME:-$ANDROID_NDK_ROOT}"
+          echo "NDK: $ANDROID_NDK_HOME"
+          cargo ndk -t ${{ matrix.abi }} -P "$ANDROID_API" build --locked \
+            --profile release-edge -p ferrum-gateway --no-default-features
+          mkdir -p dist
+          cp target/${{ matrix.target }}/release-edge/ferrum-gateway dist/ferrum-gateway-slim
+          cargo ndk -t ${{ matrix.abi }} -P "$ANDROID_API" build --locked \
+            --profile release-edge -p ferrum-mobile
+          cp target/${{ matrix.target }}/release-edge/libferrum_mobile.so dist/
+      - name: Build ferrum-gateway (edge, release-edge, Android API ${{ env.ANDROID_API }})
+        run: |
+          export ANDROID_NDK_HOME="${ANDROID_NDK_LATEST_HOME:-$ANDROID_NDK_ROOT}"
+          cargo ndk -t ${{ matrix.abi }} -P "$ANDROID_API" build --locked \
+            --profile release-edge -p ferrum-gateway --no-default-features --features edge
+      - name: Binary facts and 50 MB budget
+        run: |
+          BIN=target/${{ matrix.target }}/release-edge/ferrum-gateway
+          file "$BIN"
+          cp "$BIN" dist/ferrum-gateway
+          echo "### ${{ matrix.target }}" >> "$GITHUB_STEP_SUMMARY"
+          for f in dist/ferrum-gateway dist/ferrum-gateway-slim dist/libferrum_mobile.so; do
+            SIZE=$(stat -c%s "$f")
+            echo "$f: $SIZE bytes"
+            echo "- \`$(basename "$f")\`: $SIZE bytes" >> "$GITHUB_STEP_SUMMARY"
+          done
+          SIZE=$(stat -c%s dist/ferrum-gateway)
+          if [ "$SIZE" -ge 52428800 ]; then
+            echo "::error::Binary exceeds 50 MB edge budget ($SIZE bytes)"
+            exit 1
+          fi
+          cp scripts/android/termux-edge-smoke.sh scripts/android/edge-e2e-http.sh dist/
+          (cd dist && sha256sum ferrum-gateway ferrum-gateway-slim libferrum_mobile.so > SHA256SUMS)
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ferrum-gateway-${{ matrix.target }}
+          path: dist/
+          retention-days: 30
+
+  emulator-e2e:
+    if: github.actor != 'dependabot[bot]'
+    name: Emulator E2E (Android ${{ matrix.api }}, x86_64)
+    needs: build
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [29, 34]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: ferrum-gateway-x86_64-linux-android
+          path: android-bin
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Run Edge smoke on the emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api }}
+          arch: x86_64
+          target: default
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
+          script: bash scripts/android/emulator-e2e.sh android-bin/ferrum-gateway
