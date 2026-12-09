@@ -55,7 +55,7 @@ Auth-on HelixTest evidence is the scheduled workflow [`.github/workflows/helixte
 
 | Claim | Reality |
 |-------|---------|
-| Crypt4GH at rest | ChaCha20-Poly1305 when encryption is **configured**. `[ingest] default_encrypt_upload` defaults to **false**. |
+| Crypt4GH at rest | ChaCha20-Poly1305. Multipart uploads are encrypted to the node key **by default** (`[ingest] default_encrypt_upload = true`, ADR-041); the gateway does not start without a node key. Objects registered by URL and the batch path import stay as they are. |
 | TLS | Terminated by the **operator** reverse proxy. Ferrum does not “enforce TLS” by itself. |
 | AES-256-GCM | **Not** used for genomic objects. Do not cite COMPLIANCE or marketing for AES-256-GCM. |
 | JWT | RS256/ES256 via JWKS, or HS256 with `jwt_secret`. Empty-secret HS256 fallback is removed. |

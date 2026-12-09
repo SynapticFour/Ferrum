@@ -34,7 +34,7 @@ flowchart LR
 
 **Solution:** At ingest, Ferrum encrypts objects with a **node master key** as the sole recipient. On download, after authorization, Ferrum **re-wraps only the header** for the requester’s public key. The body is never re-encrypted.
 
-**Upload paths:** Multipart ingest (`POST /ga4gh/drs/v1/ingest/file` and **`POST /api/v1/ingest/upload`**) can set `encrypt=true` (or `[ingest].default_encrypt_upload` on the v1 API) so the stored blob is Crypt4GH-encrypted to the node public key before `put_bytes`. Requires `crypt4gh_key_dir` and key files; see [INGEST-LAB-KIT.md](INGEST-LAB-KIT.md).
+**Upload paths:** Multipart ingest (`POST /ga4gh/drs/v1/ingest/file` and **`POST /api/v1/ingest/upload`**) encrypts by default (`[ingest].default_encrypt_upload = true`, ADR-041); a client can send `encrypt=false` so the stored blob is Crypt4GH-encrypted to the node public key before `put_bytes`. Requires `crypt4gh_key_dir` and key files; see [INGEST-LAB-KIT.md](INGEST-LAB-KIT.md).
 
 - **Ingest:** Client (or pipeline) sends plaintext or already-encrypted data; Ferrum encrypts with the node key and stores header + body.
 - **Download:** Client sends auth (e.g. Passport) and `X-Crypt4GH-Public-Key`. Ferrum decrypts the header with the node key, re-encrypts the header for the client’s key, and streams **new header + same body** to the client.
@@ -116,6 +116,19 @@ Until the fix of 2026-12-09, the vendored `crypt4gh` `encrypt` (from the upstrea
 - **Remedy:** decrypt each affected object with the node key and encrypt it again with this version (new session key, fresh nonce per segment). Objects up to 64 KiB, objects uploaded already encrypted by the client, and objects never encrypted by Ferrum are not affected. An affected object is recognisable without a key: the first 12 bytes of its first two body segments are equal.
 
 ---
+
+## Encryption at rest is the default
+
+Since ADR-041 (2026-12-09) multipart uploads are stored as Crypt4GH, encrypted to the node key, unless the client sends `encrypt=false` or the operator sets `[ingest].default_encrypt_upload = false` (the gateway then logs a warning at every start).
+
+- **Where the node key lives.** `[encryption].crypt4gh_key_dir` / `FERRUM_ENCRYPTION__CRYPT4GH_KEY_DIR` when set. Otherwise, with local object storage, `<objects root>/.crypt4gh-keys`: on the same disk, volume or PVC as the objects, so the key never disappears while the objects remain. With S3-compatible storage there is no default; set the variable to a persistent path or, on Kubernetes, `config.encryption.keySecret` (see `deploy/helm/values.yaml`).
+- **First start.** When the directory holds neither `{id}.sec` nor `{id}.pub` and no stored object is encrypted to that key, the gateway creates the pair (`.sec` 0600, directory 0700, written under a temporary name, synced, checked, then renamed) and prints a warning to back it up. `[encryption].generate_node_key = false` turns this off. `ferrum-node-keygen` creates a pair the same way for keys kept outside Ferrum (Kubernetes Secret, separate volume).
+- **Fails closed.** The gateway does not start when the key is missing and objects are encrypted to it (a lost or unmounted key directory; a new key would not open them), when only one of the two files exists, or when no key directory is known. It never falls back to plaintext.
+- **Back up the secret key.** Without `{id}.sec` the encrypted objects cannot be read; there is no recovery. Keep a copy apart from the data backups.
+- **What it protects against.** Access to the stored bytes without the key: storage and backup operators, S3 providers, sync hubs, copied disks. It does **not** protect against someone who has the whole machine when the key sits on the same disk; for that the key needs a passphrase or a hardware key store (TPM, Android Keystore, iOS Keychain), which is not built yet.
+- **What stays as it is.** Objects registered by URL (Ferrum stores no bytes), the batch path import of objects already in storage, and uploads the client encrypted itself.
+- **DRS `size` and checksums** describe the plaintext that `/stream` returns, also for encrypted objects.
+- **Cost.** Recorded in [PERFORMANCE-CRYPT4GH.md](PERFORMANCE-CRYPT4GH.md#recorded-edge-gateway-20-mb-plaintext-vs-crypt4gh-2026-12-09).
 
 ## Key management
 

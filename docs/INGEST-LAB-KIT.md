@@ -37,8 +37,9 @@ Lab Kit should read tokens from env (e.g. `FERRUM_TOKEN`), a file, or OIDC-provi
 
 ```toml
 [ingest]
-# When true, multipart upload encrypts with Crypt4GH if the client omits the `encrypt` field.
-default_encrypt_upload = false
+# Multipart uploads are encrypted with Crypt4GH when the client omits the `encrypt`
+# field. Default true (ADR-041); false stores them as plaintext.
+default_encrypt_upload = true
 # Optional cap (bytes). Unset or 0 → default 1 GiB.
 # max_upload_bytes = 1073741824
 ```

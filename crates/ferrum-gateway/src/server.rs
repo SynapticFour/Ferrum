@@ -18,7 +18,9 @@ use std::sync::Arc;
 use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt, EnvFilter};
 
 /// Merge `FERRUM_STORAGE__*` env into storage config so Docker/CI never lose nested fields
-fn merged_storage_config(base: Option<&ferrum_core::StorageConfig>) -> ferrum_core::StorageConfig {
+pub(crate) fn merged_storage_config(
+    base: Option<&ferrum_core::StorageConfig>,
+) -> ferrum_core::StorageConfig {
     let mut s = base.cloned().unwrap_or_default();
     if let Ok(v) = std::env::var("FERRUM_STORAGE__BACKEND") {
         let v = v.trim();
@@ -152,6 +154,22 @@ async fn build_object_storage(
             }
         }
     }
+}
+
+/// Key directory when none is configured (ADR-041): `<local objects root>/.crypt4gh-keys`.
+///
+/// Inside the object root so the key survives exactly when the objects do (a
+/// Helm PVC or a Docker volume holds both). S3-compatible storage has no local
+/// root, so there is no default: the operator must set
+/// `FERRUM_ENCRYPTION__CRYPT4GH_KEY_DIR` to a persistent path.
+pub(crate) fn default_crypt4gh_key_dir(
+    storage_cfg: &ferrum_core::StorageConfig,
+) -> Option<PathBuf> {
+    if storage_backend_is_s3_like(&storage_cfg.backend) {
+        return None;
+    }
+    let base = storage_cfg.base_path.as_deref().unwrap_or("./ferrum-blobs");
+    Some(PathBuf::from(base).join(".crypt4gh-keys"))
 }
 
 /// Drop interrupted writes that are older than one hour.
@@ -429,13 +447,16 @@ pub async fn run_gateway_server() -> Result<(), Box<dyn std::error::Error + Send
             build_object_storage(&merged_storage).await;
         let crypt4gh_key_dir = std::env::var("FERRUM_ENCRYPTION__CRYPT4GH_KEY_DIR")
             .ok()
+            .filter(|d| !d.trim().is_empty())
             .map(std::path::PathBuf::from)
             .or_else(|| {
                 config
                     .as_ref()
                     .and_then(|c| c.encryption.crypt4gh_key_dir.as_ref())
+                    .filter(|d| !d.trim().is_empty())
                     .map(std::path::PathBuf::from)
-            });
+            })
+            .or_else(|| default_crypt4gh_key_dir(&merged_storage));
         let crypt4gh_master_key_id = config
             .as_ref()
             .map(|c| c.encryption.crypt4gh_master_key_id.clone())

@@ -730,15 +730,45 @@ pub async fn run(
 
     if let Some(ref ds) = drs_state {
         if ds.ingest.default_encrypt_upload {
+            // ADR-041: uploads are encrypted by default; without a node key the
+            // gateway does not start rather than store plaintext.
+            let generate = config
+                .as_ref()
+                .map(|c| c.encryption.generate_node_key)
+                .unwrap_or(true);
+            match ferrum_drs::ingest::prepare_node_key(ds, generate).await {
+                Ok(ferrum_drs::ingest::NodeKeyStatus::Present { dir }) => {
+                    tracing::info!(key_dir = %dir.display(), key_id = %ds.crypt4gh_master_key_id, "Crypt4GH node key present; uploads are encrypted by default");
+                }
+                Ok(ferrum_drs::ingest::NodeKeyStatus::Generated { dir, secret_key }) => {
+                    tracing::warn!(
+                        key_dir = %dir.display(),
+                        secret_key = %secret_key.display(),
+                        "generated a new Crypt4GH node key (first start). BACK UP the secret key now: objects encrypted to it cannot be read without it"
+                    );
+                    eprintln!(
+                        "ferrum: generated Crypt4GH node key {}. Back it up now; encrypted objects cannot be read without it.",
+                        secret_key.display()
+                    );
+                }
+                Err(e) => {
+                    eprintln!("error: Crypt4GH node key not ready: {e}");
+                    // An error, not process::exit: an embedding app must survive this.
+                    return Err(std::io::Error::other(format!(
+                        "Crypt4GH node key not ready: {e}"
+                    )));
+                }
+            }
             if let Err(e) = ferrum_drs::ingest::ensure_crypt4gh_ingest_ready(ds).await {
-                eprintln!(
-                    "error: default_encrypt_upload is enabled but Crypt4GH keys are not ready: {e}"
-                );
-                // An error, not process::exit: an embedding app must survive this.
+                eprintln!("error: Crypt4GH keys are not ready: {e}");
                 return Err(std::io::Error::other(format!(
-                    "default_encrypt_upload is enabled but Crypt4GH keys are not ready: {e}"
+                    "Crypt4GH keys are not ready: {e}"
                 )));
             }
+        } else {
+            tracing::warn!(
+                "[ingest].default_encrypt_upload = false: uploads without encrypt=true are stored as plaintext"
+            );
         }
         let pool = ds.repo.pool().clone();
         let storage = ds.storage.clone();

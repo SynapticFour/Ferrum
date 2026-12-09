@@ -1,0 +1,164 @@
+// SPDX-License-Identifier: Apache-2.0
+//! ADR-041: the node key is created on first start and never silently replaced.
+
+use ferrum_core::FerrumPool;
+use ferrum_drs::ingest::{
+    prepare_node_key, process_upload_from_parts, NodeKeyStatus, ParsedMultipartUpload,
+};
+use ferrum_drs::state::AppState;
+use ferrum_storage::{LocalStorage, ObjectStorage};
+use std::path::PathBuf;
+use std::sync::Arc;
+
+async fn state(key_dir: Option<PathBuf>, root: &std::path::Path) -> AppState {
+    std::env::set_var("FERRUM_AUTH__REQUIRE_AUTH", "false");
+    let pool = sqlx::sqlite::SqlitePoolOptions::new()
+        .connect("sqlite::memory:")
+        .await
+        .expect("pool");
+    sqlx::migrate!("../ferrum-embed/migrations")
+        .run(&pool)
+        .await
+        .expect("migrate");
+    let fp = FerrumPool::Sqlite(pool);
+    let storage = Arc::new(LocalStorage::new(root).expect("storage"));
+    AppState {
+        repo: Arc::new(ferrum_drs::repo::DrsRepo::new(fp, "localhost".into())),
+        storage: Some(storage as Arc<dyn ObjectStorage>),
+        s3_presigner: None,
+        provenance_store: None,
+        crypt4gh_key_dir: key_dir,
+        crypt4gh_master_key_id: "node".into(),
+        crypt4gh_decrypt_stream: true,
+        ingest: Default::default(),
+        object_storage_backend: "local".into(),
+        outbreak: None,
+        bandwidth: None,
+        transfer_queue: None,
+        residency_audit: None,
+        denied_audit: None,
+        background_gate: None,
+        ads_introspect: None,
+        solum_consent: None,
+        ingest_require_auth: false,
+        require_passport_for_bytes: false,
+        metadata_store_enabled: false,
+        pipeline: ferrum_core::PipelineConfig::default(),
+    }
+}
+
+#[tokio::test]
+async fn first_start_generates_then_keeps_the_key() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path().join(".crypt4gh-keys");
+    let s = state(Some(dir.clone()), tmp.path()).await;
+    assert!(
+        s.ingest.default_encrypt_upload,
+        "encryption is on by default"
+    );
+
+    let first = prepare_node_key(&s, true).await.unwrap();
+    assert!(matches!(first, NodeKeyStatus::Generated { .. }));
+    let sec = std::fs::read(dir.join("node.sec")).unwrap();
+
+    let second = prepare_node_key(&s, true).await.unwrap();
+    assert!(matches!(second, NodeKeyStatus::Present { .. }));
+    assert_eq!(
+        std::fs::read(dir.join("node.sec")).unwrap(),
+        sec,
+        "key unchanged"
+    );
+}
+
+#[tokio::test]
+async fn default_upload_is_stored_encrypted_with_plaintext_size() {
+    let tmp = tempfile::tempdir().unwrap();
+    let s = Arc::new(state(Some(tmp.path().join(".crypt4gh-keys")), tmp.path()).await);
+    prepare_node_key(&s, true).await.unwrap();
+    let payload = b"ACGTACGTACGT plaintext that must not be on disk".to_vec();
+    let resp = process_upload_from_parts(
+        Arc::clone(&s),
+        None,
+        ParsedMultipartUpload {
+            file_name: Some("sample.fq".into()),
+            data: payload.clone(),
+            ..Default::default()
+        },
+    )
+    .await
+    .unwrap();
+    assert_eq!(
+        resp.size,
+        payload.len() as i64,
+        "DRS size is what /stream returns"
+    );
+
+    let stored = s.storage.as_ref().unwrap();
+    let key = format!("drs/{}", resp.id);
+    let mut reader = stored.get(&key).await.unwrap();
+    let mut bytes = Vec::new();
+    tokio::io::AsyncReadExt::read_to_end(&mut *reader, &mut bytes)
+        .await
+        .unwrap();
+    assert!(bytes.starts_with(b"crypt4gh"), "stored as Crypt4GH");
+    assert!(
+        !bytes
+            .windows(payload.len())
+            .any(|w| w == payload.as_slice()),
+        "plaintext must not be stored"
+    );
+}
+
+#[tokio::test]
+async fn missing_key_with_encrypted_objects_fails_closed() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path().join(".crypt4gh-keys");
+    let s = Arc::new(state(Some(dir.clone()), tmp.path()).await);
+    prepare_node_key(&s, true).await.unwrap();
+    process_upload_from_parts(
+        Arc::clone(&s),
+        None,
+        ParsedMultipartUpload {
+            file_name: Some("a.bin".into()),
+            data: b"secret".to_vec(),
+            ..Default::default()
+        },
+    )
+    .await
+    .unwrap();
+
+    // The key directory is lost (e.g. a volume not mounted).
+    std::fs::remove_dir_all(&dir).unwrap();
+    let err = prepare_node_key(&s, true).await.unwrap_err().to_string();
+    assert!(err.contains("Restore the key"), "{err}");
+    assert!(
+        !dir.join("node.sec").exists(),
+        "no new key may hide the loss"
+    );
+}
+
+#[tokio::test]
+async fn half_a_key_pair_fails_closed() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path().join(".crypt4gh-keys");
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("node.pub"), b"x").unwrap();
+    let s = state(Some(dir.clone()), tmp.path()).await;
+    let err = prepare_node_key(&s, true).await.unwrap_err().to_string();
+    assert!(err.contains("only one of"), "{err}");
+    assert!(!dir.join("node.sec").exists());
+}
+
+#[tokio::test]
+async fn no_key_directory_or_generation_off_fails_closed() {
+    let tmp = tempfile::tempdir().unwrap();
+    let s = state(None, tmp.path()).await;
+    let err = prepare_node_key(&s, true).await.unwrap_err().to_string();
+    assert!(err.contains("CRYPT4GH_KEY_DIR"), "{err}");
+
+    let dir = tmp.path().join(".crypt4gh-keys");
+    let s = state(Some(dir.clone()), tmp.path()).await;
+    let err = prepare_node_key(&s, false).await.unwrap_err().to_string();
+    assert!(err.contains("generate_node_key = false"), "{err}");
+    assert!(!dir.exists());
+}

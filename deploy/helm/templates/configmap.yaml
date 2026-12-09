@@ -16,6 +16,21 @@ data:
   FERRUM_STORAGE__S3_REGION: {{ .Values.config.storage.s3_region | default "us-east-1" | quote }}
   FERRUM_STORAGE__S3_BUCKET: {{ .Values.config.storage.s3_bucket | quote }}
   {{- end }}
+  {{- $enc := .Values.config.encryption | default dict }}
+  {{- $encOn := (hasKey $enc "defaultEncryptUpload" | ternary $enc.defaultEncryptUpload true) }}
+  {{- $s3 := ne (.Values.config.storage.backend | default "local") "local" }}
+  FERRUM_INGEST__DEFAULT_ENCRYPT_UPLOAD: {{ $encOn | quote }}
+  {{- if $enc.keySecret }}
+  FERRUM_ENCRYPTION__CRYPT4GH_KEY_DIR: {{ $enc.keySecretMountPath | default "/etc/ferrum/crypt4gh" | quote }}
+  FERRUM_ENCRYPTION__GENERATE_NODE_KEY: "false"
+  {{- else if $enc.keyDir }}
+  FERRUM_ENCRYPTION__CRYPT4GH_KEY_DIR: {{ $enc.keyDir | quote }}
+  FERRUM_ENCRYPTION__GENERATE_NODE_KEY: {{ (hasKey $enc "generateNodeKey" | ternary $enc.generateNodeKey true) | quote }}
+  {{- else if and $encOn $s3 }}
+  {{- fail "config.encryption: uploads are encrypted by default (ADR-041), and S3 storage has no place for the node key. Set config.encryption.keySecret to a Secret with node.sec/node.pub (see values.yaml), or config.encryption.keyDir to a persistent volume, or config.encryption.defaultEncryptUpload=false." }}
+  {{- else }}
+  FERRUM_ENCRYPTION__GENERATE_NODE_KEY: {{ (hasKey $enc "generateNodeKey" | ternary $enc.generateNodeKey true) | quote }}
+  {{- end }}
   FERRUM_AUTH__REQUIRE_AUTH: {{ .Values.config.auth.require_auth | default true | quote }}
   {{- if .Values.config.auth.jwks_url }}
   FERRUM_AUTH__JWKS_URL: {{ .Values.config.auth.jwks_url | quote }}

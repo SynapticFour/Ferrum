@@ -72,7 +72,12 @@ async fn test_upload_writes_data_uploaded_event() {
         storage: Some(storage as Arc<dyn ObjectStorage>),
         s3_presigner: None,
         provenance_store: None,
-        crypt4gh_key_dir: None,
+        // ADR-041 default: uploads are encrypted to the node key.
+        crypt4gh_key_dir: Some({
+            let dir = tmp.path().join(".crypt4gh-keys");
+            ferrum_crypt4gh::generate_node_keypair(&dir, "node").expect("node key");
+            dir
+        }),
         crypt4gh_master_key_id: "node".into(),
         crypt4gh_decrypt_stream: false,
         ingest: Default::default(),

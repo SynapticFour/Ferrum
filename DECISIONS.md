@@ -12,6 +12,15 @@ Track important architectural and operational decisions here.
 
 ---
 
+### 2026-12-09 - ADR-041: Crypt4GH at rest by default, fail closed without a node key
+
+- **Status:** Accepted, 2026-12-09
+- **Context:** Crypt4GH encryption at rest is a core promise of Ferrum, but `[ingest].default_encrypt_upload` was `false`, so a default install stored uploads as plaintext. Edge nodes (Pi, laptop, phone) can be lost or stolen and sync through hubs; a storage, backup or S3 operator should not be able to read the data. A default that encrypts must not lose data: a key that disappears while the objects remain makes them unreadable.
+- **Decision:** `default_encrypt_upload = true`. The node key directory defaults to `<local objects root>/.crypt4gh-keys`, so key and objects share one disk, volume or PVC; S3-compatible storage has no default and needs an explicit directory or (Helm) a Secret. On first start the gateway creates the key pair (0600, atomic, verified) when neither file exists **and** no stored object is encrypted to that key (`[encryption].generate_node_key`, default true). Otherwise it does not start: missing key with encrypted objects, half a pair, or no key directory. Opting out is explicit and logged. DRS `size` of an encrypted upload is the plaintext size, matching the checksums and what `/stream` returns.
+- **Consequences:** Operators must back up the secret key; the gateway says so when it creates one. The Helm chart refuses to render S3 storage without `config.encryption.keySecret` or `keyDir`. `ferrum-init` writes the key 0600 and hands it to the gateway user (`CRYPT4GH_KEY_OWNER`, default 65532). Encryption costs CPU on ingest and `/stream` (docs/PERFORMANCE-CRYPT4GH.md). Device theft with the key on the same disk is not covered; a passphrase or hardware key store is follow-up work.
+
+---
+
 ### 2026-12-09 - ADR-040: Replace chrono with time, behind `ferrum_core::timefmt`
 
 - **Status:** Accepted, 2026-12-09 (proposed and accepted the same day)

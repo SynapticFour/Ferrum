@@ -62,20 +62,38 @@ spec:
               port: http
             initialDelaySeconds: 5
             periodSeconds: 10
-          {{- if .Values.persistence.enabled }}
+          {{- $keySecret := (.Values.config.encryption | default dict).keySecret }}
+          {{- if or .Values.persistence.enabled $keySecret }}
           volumeMounts:
+            {{- if .Values.persistence.enabled }}
             - name: data
               mountPath: {{ .Values.config.storage.base_path | default "/data/objects" }}
+            {{- end }}
+            {{- if $keySecret }}
+            - name: crypt4gh-keys
+              mountPath: {{ .Values.config.encryption.keySecretMountPath | default "/etc/ferrum/crypt4gh" }}
+              readOnly: true
+            {{- end }}
           {{- end }}
           {{- with .Values.resources }}
           resources:
             {{- toYaml . | nindent 12 }}
           {{- end }}
-      {{- if .Values.persistence.enabled }}
+      {{- $keySecretV := (.Values.config.encryption | default dict).keySecret }}
+      {{- if or .Values.persistence.enabled $keySecretV }}
       volumes:
+        {{- if .Values.persistence.enabled }}
         - name: data
           persistentVolumeClaim:
             claimName: {{ include "ferrum.fullname" . }}
+        {{- end }}
+        {{- if $keySecretV }}
+        - name: crypt4gh-keys
+          secret:
+            secretName: {{ $keySecretV }}
+            # Owner and group read: the pod's fsGroup (65532) owns Secret files.
+            defaultMode: 0440
+        {{- end }}
       {{- end }}
       {{- with .Values.nodeSelector }}
       nodeSelector:

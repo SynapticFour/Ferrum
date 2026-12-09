@@ -41,9 +41,10 @@ fn drs_state_for_edge(pool: FerrumPool, objects_dir: &std::path::Path) -> ferrum
         storage: Some(Arc::new(local) as Arc<dyn ObjectStorage>),
         s3_presigner: None,
         provenance_store: None,
-        crypt4gh_key_dir: None,
+        // ADR-041 default: key next to the objects, uploads encrypted, /stream decrypts.
+        crypt4gh_key_dir: Some(objects_dir.join(".crypt4gh-keys")),
         crypt4gh_master_key_id: "node".to_string(),
-        crypt4gh_decrypt_stream: false,
+        crypt4gh_decrypt_stream: true,
         ingest: IngestConfig::default(),
         object_storage_backend: "local".to_string(),
         outbreak: None,
@@ -71,6 +72,15 @@ async fn spawn_edge_gateway(
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
     let drs_state = drs_state_for_edge(pool.clone(), objects_dir);
+    // What the gateway does at start: create the node key on first start.
+    let status = ferrum_drs::ingest::prepare_node_key(&drs_state, true)
+        .await
+        .expect("node key");
+    assert!(matches!(
+        status,
+        ferrum_drs::ingest::NodeKeyStatus::Generated { .. }
+            | ferrum_drs::ingest::NodeKeyStatus::Present { .. }
+    ));
     let app = ferrum_gateway::app_edge_embed(
         Some(cfg),
         Some(drs_state),

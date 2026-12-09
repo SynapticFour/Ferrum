@@ -11,7 +11,7 @@ This guide supports **reproducible benchmarks** (e.g. a separate **Ferrum GA4GH 
 | Goal | Approach |
 |------|-----------|
 | **Same logical payload** | Use **identical source bytes** for both arms: e.g. upload the same file twice (or clone checksum after ingest), once with encryption off and once with encryption on. |
-| **Plain at-rest** | Ingest with **`is_encrypted: false`** (default) or `encrypt=false` on multipart; `storage_references.is_encrypted = false`. |
+| **Plain at-rest** | Ingest with **`is_encrypted: false`** or `encrypt=false` on multipart (Crypt4GH is the multipart default since ADR-041); `storage_references.is_encrypted = false`. |
 | **Crypt4GH at-rest** | Ingest with **`is_encrypted: true`** / `encrypt=true` (and `[ingest].default_encrypt_upload` for `/api/v1/ingest/upload`); node public key must be configured. |
 | **Demo stack shortcut (Plain only)** | Seeded object **`microbench-plain-v1`**: **4096** bytes (`P` repeated), **SHA-256** `26b7e40be0bcf3e6667020b3acf6e07faa17585b21b2936305dd6c9ad3860b15`, MinIO key `microbench/plain-v1.bin`, **`GET .../objects/microbench-plain-v1/stream`**. Created by **`deploy/scripts/init-demo.sh`**. There is **no** automatic Crypt4GH twin in init — add one via ingest for apples-to-apples Crypt4GH timing. |
 
@@ -108,3 +108,14 @@ See **[WES-WORKFLOW-ENGINES.md](WES-WORKFLOW-ENGINES.md)** for `workflow_type`, 
 ---
 
 *[← Documentation index](README.md)*
+
+## Recorded: edge gateway, 20 MB, plaintext vs Crypt4GH (2026-12-09)
+
+`scripts/android/edge-e2e-http.sh` uploads the same 20 MB random file twice (`encrypt=false`, then the default) and streams each back through `/stream`; times are curl's `time_total`, one run each, localhost, release `edge` build, Ferrum branch `feat/crypt4gh-default-on`.
+
+| Host | Plain ingest | Plain stream | Crypt4GH ingest | Crypt4GH stream |
+|---|---|---|---|---|
+| x86_64 cloud VM (Linux) | 0.041 s | 0.025 s | 0.069 s | 0.068 s |
+
+Encryption added about 30 ms per 20 MB on ingest and about 45 ms on `/stream` on this host. The same script runs in `android-edge.yml` (Android 10 and 14 emulators, x86_64) and `ios-edge.yml` (iOS Simulator, Apple silicon runner) and prints both lines in the job log; a Raspberry Pi 5 and a physical phone are not measured yet.
+

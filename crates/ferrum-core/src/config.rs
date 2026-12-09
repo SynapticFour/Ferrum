@@ -136,14 +136,25 @@ fn default_solum_timeout_secs() -> u64 {
 }
 
 /// Upload/register ingest limits for [`FerrumConfig::ingest`].
-#[derive(Debug, Clone, Deserialize, Default)]
+#[derive(Debug, Clone, Deserialize)]
 pub struct IngestConfig {
-    /// When true, multipart upload defaults to Crypt4GH (Ferrum node public key) if the client omits `encrypt`.
-    #[serde(default)]
+    /// Multipart uploads are Crypt4GH-encrypted to the node public key when the client omits
+    /// `encrypt`. **Default: true** (ADR-041). Set `false` to store uploads as plaintext; the
+    /// gateway logs a warning at start. Env: `FERRUM_INGEST__DEFAULT_ENCRYPT_UPLOAD`.
+    #[serde(default = "default_true")]
     pub default_encrypt_upload: bool,
     /// Max accepted upload body size in bytes (0 = use built-in default 1 GiB).
     #[serde(default)]
     pub max_upload_bytes: Option<u64>,
+}
+
+impl Default for IngestConfig {
+    fn default() -> Self {
+        Self {
+            default_encrypt_upload: true,
+            max_upload_bytes: None,
+        }
+    }
 }
 
 impl IngestConfig {
@@ -234,6 +245,16 @@ mod ingest_config_tests {
     fn effective_max_upload_bytes_default_one_gib() {
         let c = IngestConfig::default();
         assert_eq!(c.effective_max_upload_bytes(), 1 << 30);
+    }
+
+    #[test]
+    fn crypt4gh_is_on_by_default() {
+        assert!(IngestConfig::default().default_encrypt_upload);
+        assert!(crate::EncryptionConfig::default().generate_node_key);
+        let ingest: IngestConfig = serde_json::from_str("{}").unwrap();
+        assert!(ingest.default_encrypt_upload);
+        let enc: crate::EncryptionConfig = serde_json::from_str("{}").unwrap();
+        assert!(enc.generate_node_key);
     }
 
     #[test]
@@ -954,6 +975,11 @@ pub struct EncryptionConfig {
     /// When true, `GET /ga4gh/drs/v1/objects/{id}/stream` decrypts Crypt4GH at-rest objects and streams **plaintext** to the client (no Crypt4GH client library needed).
     #[serde(default = "default_true")]
     pub crypt4gh_decrypt_stream: bool,
+    /// On first start, create the node key pair when the key directory holds neither
+    /// `{id}.sec` nor `{id}.pub` and no stored object is encrypted to that key. Never
+    /// replaces a key. **Default: true** (ADR-041). Env: `FERRUM_ENCRYPTION__GENERATE_NODE_KEY`.
+    #[serde(default = "default_true")]
+    pub generate_node_key: bool,
 }
 
 fn default_crypt4gh_master_key_id() -> String {
@@ -967,6 +993,7 @@ impl Default for EncryptionConfig {
             crypt4gh_key_dir: None,
             crypt4gh_master_key_id: default_crypt4gh_master_key_id(),
             crypt4gh_decrypt_stream: true,
+            generate_node_key: true,
         }
     }
 }
@@ -1143,7 +1170,7 @@ impl FerrumConfig {
             .set_default("services.enable_htsget", true)?
             .set_default("encryption.crypt4gh_decrypt_stream", true)?
             .set_default("encryption.crypt4gh_master_key_id", "node")?
-            .set_default("ingest.default_encrypt_upload", false)?
+            .set_default("ingest.default_encrypt_upload", true)?
             .set_default("metadata_store.enabled", false)?
             .set_default("mii_connect.enabled", false)?
             .set_default(

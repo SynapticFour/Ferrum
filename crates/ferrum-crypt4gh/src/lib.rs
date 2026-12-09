@@ -3,6 +3,7 @@
 
 pub mod encryption;
 pub mod error;
+pub mod keygen;
 pub mod policy;
 pub mod proxy;
 
@@ -12,6 +13,7 @@ pub use encryption::{
     KeyStore, LocalKeyStore,
 };
 pub use error::{Crypt4GHError, Result};
+pub use keygen::{generate_node_keypair, node_key_paths};
 pub use policy::{DataAccessPolicy, PolicyEngine, VISA_TYPE_CONTROLLED_ACCESS_GRANTS};
 pub use proxy::{Crypt4GHLayer, Crypt4GHProxyConfig, HEADER_CRYPT4GH_PUBLIC_KEY};
 

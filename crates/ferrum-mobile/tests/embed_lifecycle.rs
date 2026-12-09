@@ -89,11 +89,12 @@ fn startup_error_stops_gateway_not_process() {
     let dir = tempfile::tempdir().unwrap();
     let port = free_port();
     let cfg = dir.path().join("config.toml");
-    // Encryption on upload without a Crypt4GH key directory: start-up fails.
+    // Encryption on upload (the default), no node key, and key generation off:
+    // start-up fails closed (ADR-041).
     std::fs::write(
         &cfg,
         format!(
-            "bind = \"127.0.0.1:{port}\"\n[auth]\nrequire_auth = false\n[ingest]\ndefault_encrypt_upload = true\n[africa]\noffline_first = true\nsqlite_path = \"{db}\"\nobjects_path = \"{obj}\"\n",
+            "bind = \"127.0.0.1:{port}\"\n[auth]\nrequire_auth = false\n[ingest]\ndefault_encrypt_upload = true\n[encryption]\ngenerate_node_key = false\n[africa]\noffline_first = true\nsqlite_path = \"{db}\"\nobjects_path = \"{obj}\"\n",
             db = dir.path().join("ferrum.db").display(),
             obj = dir.path().join("objects").display(),
         ),

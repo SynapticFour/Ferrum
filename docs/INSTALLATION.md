@@ -321,7 +321,7 @@ The edge profile listens on `127.0.0.1:8080` when neither a config file nor `FER
 | | `enable_crypt4gh` | bool | true | Enable Crypt4GH layer |
 | | `enable_htsget` | bool | true | Enable htsget tickets and streams |
 | `[encryption]` | `enabled` | bool | false | High-level encryption flag |
-| `[ingest]` | `default_encrypt_upload` | bool | false | Default Crypt4GH on multipart upload when client omits `encrypt` ([INGEST-LAB-KIT.md](INGEST-LAB-KIT.md)) |
+| `[ingest]` | `default_encrypt_upload` | bool | **true** | Crypt4GH on multipart upload when the client omits `encrypt` (ADR-041, [CRYPT4GH.md](CRYPT4GH.md#encryption-at-rest-is-the-default)). `false` stores such uploads as plaintext and logs a warning at start |
 | | `max_upload_bytes` | u64 (optional) | — | Max upload size; unset or `0` → 1 GiB |
 | `[logging]` | `level` | string | `info` | Log level |
 | `[outbreak]` | `enabled` | bool | false | Enable Outbreak Mode API and emergency Beacon/DRS policy ([OUTBREAK-MODE.md](OUTBREAK-MODE.md)) |
@@ -358,7 +358,9 @@ Outbreak Mode is **off by default** (`[outbreak] enabled = false`). When enabled
 
 | Variable | Default | Description |
 |----------|---------|-------------|
-| `FERRUM_INGEST__DEFAULT_ENCRYPT_UPLOAD` | `false` | Same as `[ingest].default_encrypt_upload` |
+| `FERRUM_INGEST__DEFAULT_ENCRYPT_UPLOAD` | `true` | Same as `[ingest].default_encrypt_upload` |
+| `FERRUM_ENCRYPTION__CRYPT4GH_KEY_DIR` | local storage: `<objects root>/.crypt4gh-keys`; S3: none (required) | Node key directory (`{id}.sec`, `{id}.pub`) |
+| `FERRUM_ENCRYPTION__GENERATE_NODE_KEY` | `true` | Create the node key on first start when none exists and no object is encrypted to it; never replaces a key |
 | `FERRUM_INGEST__MAX_UPLOAD_BYTES` | — | Same as `[ingest].max_upload_bytes` |
 | `FERRUM_POSIX_IO_THREADS` | `32` | Size of the dedicated Rayon pool for blocking POSIX filesystem work (`ferrum-storage` local backend: put/delete/exists/size) and Crypt4GH on-disk key reads. Increase on HPC nodes with many concurrent local-object or decrypt workloads. |
 | `FERRUM_DRAIN_TIMEOUT_SECS` | `300` | Gateway graceful shutdown: max seconds to wait for in-flight DRS stream responses after SIGTERM/Ctrl+C before the process exits. |
