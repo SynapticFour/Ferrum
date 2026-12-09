@@ -14,6 +14,7 @@ All notable changes to this project will be documented in this file. The format 
 - **`FERRUM_WORKER_THREADS`** caps the gateway's Tokio worker threads (default: one per core).
 - **Mobile CI is manual**, like the rest of product CI: `android-edge.yml` and `ios-edge.yml` run on `workflow_dispatch` ([docs/CI.md](docs/CI.md)).
 - **FIELD-MOBILE.md** describes the field workflow the phone serves (targeted pathogen sequencing; the phone takes sample capture, results and sharing, not MinKNOW or basecalling), two demo scenarios, and the Android and iOS background limits.
+- Demo compose and `docs/COMPOSE-IMAGE-PINS.md` pin the published `v0.3.22-full-infra` and `ferrum-ui:v0.3.22` indexes from image workflow 48105884909.
 
 ## [0.3.22] - 2026-12-08
 
