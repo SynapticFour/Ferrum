@@ -257,7 +257,7 @@ async fn list_security_events(
         Option<String>,
         Option<String>,
         Option<serde_json::Value>,
-        Option<chrono::DateTime<chrono::Utc>>,
+        Option<time::OffsetDateTime>,
     );
     let rows: Result<Vec<EventRow>, _> = if let Some(sev) = severity {
         sqlx::query_as(

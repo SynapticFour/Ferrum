@@ -2,6 +2,7 @@
 //! Ferrum MII Connect: validates FHIR resources against vendored MII profile metadata.
 
 pub mod sync;
+mod wire_time;
 
 pub use sync::{
     build_manifest_from_sync_inputs, download_package_bytes, fhir_package_download_url,
@@ -9,7 +10,6 @@ pub use sync::{
     SyncSpecEntry,
 };
 
-use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
@@ -18,6 +18,7 @@ use std::fmt::{Display, Formatter};
 use std::fs;
 use std::path::Path;
 use thiserror::Error;
+use time::OffsetDateTime;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -171,7 +172,8 @@ impl Default for MiiValidationConfig {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ProfileManifest {
     pub profile_set_version: String,
-    pub generated_at: DateTime<Utc>,
+    #[serde(with = "crate::wire_time")]
+    pub generated_at: OffsetDateTime,
     pub packages: Vec<ProfilePackage>,
 }
 
@@ -238,7 +240,8 @@ pub struct ConformanceSummary {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ConformanceReport {
-    pub generated_at: DateTime<Utc>,
+    #[serde(with = "crate::wire_time")]
+    pub generated_at: OffsetDateTime,
     pub ferrum_component: String,
     pub profile_set_version: String,
     pub manifest_sha256: String,
@@ -513,7 +516,7 @@ pub fn validate_payload(
     }
 
     Ok(ConformanceReport {
-        generated_at: Utc::now(),
+        generated_at: OffsetDateTime::now_utc(),
         ferrum_component: "ferrum-mii-connect".to_string(),
         profile_set_version: manifest.profile_set_version.clone(),
         manifest_sha256: manifest_sha256.to_string(),
@@ -556,7 +559,7 @@ mod tests {
     fn manifest() -> ProfileManifest {
         ProfileManifest {
             profile_set_version: "test-v1".to_string(),
-            generated_at: Utc::now(),
+            generated_at: OffsetDateTime::now_utc(),
             packages: vec![ProfilePackage {
                 package_name: "de.medizininformatikinitiative.kerndatensatz.diagnose".to_string(),
                 package_version: "1.0.0".to_string(),
@@ -647,7 +650,7 @@ mod tests {
     fn read_payload_from_directory_merges_files() {
         let base = std::env::temp_dir().join(format!(
             "ferrum_mii_connect_test_{}",
-            Utc::now().timestamp_nanos_opt().unwrap_or(0)
+            OffsetDateTime::now_utc().unix_timestamp_nanos()
         ));
         fs::create_dir_all(&base).expect("mkdir");
 

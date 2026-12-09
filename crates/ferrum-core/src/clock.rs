@@ -2,10 +2,10 @@
 //! System clock integrity probe for field Edge nodes (NTP skew warning).
 
 use crate::timefmt::WireTime;
-use time::OffsetDateTime;
 use serde::Serialize;
 use std::net::{SocketAddr, UdpSocket};
 use std::time::Duration;
+use time::OffsetDateTime;
 
 pub const DEFAULT_NTP_HOST: &str = "pool.ntp.org";
 pub const DEFAULT_MAX_SKEW_SECS: i64 = 300;

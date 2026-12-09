@@ -10,10 +10,10 @@
 use crate::error::{FerrumError, Result};
 use crate::pool::FerrumPool;
 use crate::timefmt::{parse_rfc3339_time, WireTime};
-use time::OffsetDateTime;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use sqlx::Connection;
+use time::OffsetDateTime;
 
 pub const GENESIS_HASH: &str = "0000000000000000000000000000000000000000000000000000000000000000";
 
@@ -420,7 +420,8 @@ impl From<ResidencyRowSqlite> for ResidencyAuditEntry {
     fn from(r: ResidencyRowSqlite) -> Self {
         Self {
             id: r.id,
-            timestamp: parse_rfc3339_time(&r.timestamp).unwrap_or_else(|_| OffsetDateTime::now_utc()),
+            timestamp: parse_rfc3339_time(&r.timestamp)
+                .unwrap_or_else(|_| OffsetDateTime::now_utc()),
             event_type: r.event_type,
             drs_id: r.drs_id,
             requester: r.requester,

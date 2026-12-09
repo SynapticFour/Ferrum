@@ -1942,7 +1942,6 @@ dependencies = [
 name = "ferrum-cli"
 version = "0.3.22"
 dependencies = [
- "chrono",
  "clap",
  "ferrum-beacon",
  "ferrum-core",
@@ -1962,6 +1961,7 @@ dependencies = [
  "sha2 0.11.1",
  "tar",
  "tempfile",
+ "time",
  "tokio",
  "tracing",
  "tracing-subscriber",
@@ -2164,7 +2164,6 @@ name = "ferrum-gateway"
 version = "0.3.22"
 dependencies = [
  "axum",
- "chrono",
  "clap",
  "ferrum-beacon",
  "ferrum-cohorts",
@@ -2190,6 +2189,7 @@ dependencies = [
  "serde_json",
  "sqlx",
  "tempfile",
+ "time",
  "tokio",
  "tokio-util",
  "tower 0.4.13",
@@ -2244,7 +2244,6 @@ dependencies = [
 name = "ferrum-mii-connect"
 version = "0.3.22"
 dependencies = [
- "chrono",
  "flate2",
  "reqwest",
  "serde",
@@ -2252,6 +2251,7 @@ dependencies = [
  "sha2 0.10.9",
  "tar",
  "thiserror 1.0.69",
+ "time",
 ]
 
 [[package]]

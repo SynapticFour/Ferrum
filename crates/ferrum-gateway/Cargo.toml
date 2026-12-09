@@ -67,10 +67,10 @@ ferrum-passports = { path = "../ferrum-passports", optional = true }
 ferrum-cohorts = { path = "../ferrum-cohorts", optional = true }
 ferrum-workspaces = { path = "../ferrum-workspaces", optional = true }
 axum = "0.7"
-chrono = { version = "0.4", features = ["serde"] }
+time = { workspace = true }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-sqlx = { version = "0.9", features = ["runtime-tokio", "sqlite", "chrono"] }
+sqlx = { version = "0.9", features = ["runtime-tokio", "sqlite", "time"] }
 tokio = { version = "1", features = ["full"] }
 tower = "0.4"
 tower-http = { version = "0.5", features = ["trace", "cors", "fs", "set-header"] }

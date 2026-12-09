@@ -2,9 +2,9 @@
 //! Data provenance and lineage: DRS objects <-> WES runs as a queryable DAG.
 
 use crate::error::Result;
-use time::OffsetDateTime;
 use serde::{Deserialize, Serialize};
 use sqlx::PgPool;
+use time::OffsetDateTime;
 
 /// Node type in the provenance graph.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
