@@ -116,6 +116,9 @@ See **[WES-WORKFLOW-ENGINES.md](WES-WORKFLOW-ENGINES.md)** for `workflow_type`, 
 | Host | Plain ingest | Plain stream | Crypt4GH ingest | Crypt4GH stream |
 |---|---|---|---|---|
 | x86_64 cloud VM (Linux) | 0.041 s | 0.025 s | 0.069 s | 0.068 s |
+| Android 10 emulator (API 29, x86_64, GitHub runner) | 0.152 s | 0.189 s | 0.282 s | 0.574 s |
+| Android 14 emulator (API 34, x86_64, GitHub runner) | 0.128 s | 0.116 s | 0.273 s | 0.210 s |
+| iOS 26.5 Simulator (macOS runner, Apple silicon) | 0.084 s | 0.065 s | 0.202 s | 0.726 s |
 
-Encryption added about 30 ms per 20 MB on ingest and about 45 ms on `/stream` on this host. The same script runs in `android-edge.yml` (Android 10 and 14 emulators, x86_64) and `ios-edge.yml` (iOS Simulator, Apple silicon runner) and prints both lines in the job log; a Raspberry Pi 5 and a physical phone are not measured yet.
+Emulator and simulator rows: `android-edge.yml` run 48283558159 and `ios-edge.yml` run 48283563344 (one run each; emulators share the runner's CPU and vary between runs). On every host a 20 MB Crypt4GH round trip stayed under one second. `/stream` decryption costs the most on the iOS Simulator (0.73 s against 0.07 s plain); whether that holds on a device is open. A Raspberry Pi 5 and a physical phone are not measured yet.
 
