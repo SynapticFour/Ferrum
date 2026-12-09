@@ -17,10 +17,25 @@ use tokio::io::{AsyncReadExt, AsyncSeekExt};
 
 const CHUNK_SIZE: usize = 256 * 1024;
 
+/// Re-wraps the header of a Crypt4GH object for the hub's public key; the body is
+/// copied unchanged (ADR-041, sync decision A). Implemented in `ferrum-crypt4gh`
+/// (`HubRewrapper`); `ferrum-core` does not depend on it.
+pub trait HubRewrap: Send + Sync {
+    /// Key id the hub records for re-wrapped objects (its own node key id).
+    fn hub_key_id(&self) -> &str;
+    /// Write `src` (encrypted to this node's key `key_id`, `None` = master key) to
+    /// `dest` with a header for the hub's key.
+    fn rewrap(&self, src: &Path, key_id: Option<&str>, dest: &Path) -> std::io::Result<()>;
+}
+
+#[derive(Default)]
 pub struct PushOptions {
     pub dry_run: bool,
     pub bearer_token: Option<String>,
     pub requester: Option<String>,
+    /// Needed to push Crypt4GH objects: without it they fail rather than reach the
+    /// hub as bytes only this node can open.
+    pub hub_rewrap: Option<std::sync::Arc<dyn HubRewrap>>,
 }
 
 pub struct PushItemResult {
@@ -104,21 +119,70 @@ async fn push_one_item(
     let upload_url = format!("{target}/api/v1/ingest/upload");
     let client_request_id = format!("ferrum-sync-{}", item.id);
 
+    // ADR-041, decision A: an encrypted object travels as Crypt4GH for the hub's key.
+    // Only the header changes; the hub opens it, checks the plaintext checksum and
+    // stores it as sent. A plaintext object is sent as before (the hub encrypts it).
+    let mut extra: Vec<(&'static str, String)> = Vec::new();
+    if let Some(ref sha) = info.sha256 {
+        extra.push(("expected_sha256", sha.clone()));
+    }
+    let rewrapped = if info.is_encrypted {
+        let rewrap = opts.hub_rewrap.clone().ok_or_else(|| {
+            FerrumError::ValidationError(
+                "object is Crypt4GH-encrypted: the hub's public key is needed to re-wrap it (set [sync] hub_public_key or let `ferrum sync push` fetch it from the hub)".into(),
+            )
+        })?;
+        let tmp =
+            tempfile::NamedTempFile::new().map_err(|e| FerrumError::StorageError(e.into()))?;
+        let src = file_path.clone();
+        let dest = tmp.path().to_path_buf();
+        let key_id = info
+            .crypt4gh_key_id
+            .clone()
+            .filter(|k| !k.trim().is_empty());
+        let rw = std::sync::Arc::clone(&rewrap);
+        tokio::task::spawn_blocking(move || rw.rewrap(&src, key_id.as_deref(), &dest))
+            .await
+            .map_err(|e| FerrumError::Internal(e.into()))?
+            .map_err(|e| FerrumError::EncryptionError(e.into()))?;
+        extra.push(("already_encrypted", "true".into()));
+        extra.push(("crypt4gh_key_id", rewrap.hub_key_id().to_string()));
+        Some(tmp)
+    } else {
+        None
+    };
+    let upload_path = rewrapped
+        .as_ref()
+        .map(|t| t.path().to_path_buf())
+        .unwrap_or_else(|| file_path.clone());
+
     if item.bytes_sent > 0 && item.bytes_sent < item.bytes_total {
-        push_chunked(client, pool, target, &file_path, &info.name, item, opts).await?;
+        push_chunked(
+            client,
+            pool,
+            target,
+            &upload_path,
+            &info.name,
+            item,
+            &extra,
+            opts,
+        )
+        .await?;
     } else {
         push_full_multipart(
             client,
             pool,
             &upload_url,
-            &file_path,
+            &upload_path,
             &info.name,
             &client_request_id,
             item.metadata_ref.as_deref(),
+            &extra,
             opts,
         )
         .await?;
     }
+    drop(rewrapped);
 
     mark_completed(pool, &item.id, info.size).await?;
     audit
@@ -148,6 +212,7 @@ async fn push_full_multipart(
     file_name: &str,
     client_request_id: &str,
     metadata_ref: Option<&str>,
+    extra: &[(&'static str, String)],
     opts: &PushOptions,
 ) -> Result<()> {
     let part = Part::file(file_path)
@@ -159,6 +224,9 @@ async fn push_full_multipart(
         .part("file", part)
         .text("client_request_id", client_request_id.to_string())
         .text("name", file_name.to_string());
+    for (k, v) in extra {
+        form = form.text(*k, v.clone());
+    }
 
     if let Some(mref) = metadata_ref {
         if let Some(doc) = load_metadata_document(pool, mref).await? {
@@ -180,6 +248,7 @@ async fn push_chunked(
     file_path: &Path,
     file_name: &str,
     item: &SyncQueueItem,
+    extra: &[(&'static str, String)],
     opts: &PushOptions,
 ) -> Result<()> {
     let url = format!("{target}/api/v1/ingest/upload/chunk");
@@ -214,6 +283,9 @@ async fn push_chunked(
             .text("total_bytes", total.to_string())
             .text("chunk_offset", offset.to_string())
             .text("name", file_name.to_string());
+        for (k, v) in extra {
+            form = form.text(*k, v.clone());
+        }
         if let Some(ref token) = upload_token {
             form = form.text("upload_token", token.clone());
         }

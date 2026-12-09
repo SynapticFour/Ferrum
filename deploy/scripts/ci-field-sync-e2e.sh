@@ -43,7 +43,8 @@ cleanup() {
 trap cleanup EXIT INT TERM
 
 mkdir -p "$TMP/edge/objects" "$TMP/hub/objects" "$TMP/peer/objects"
-printf 'field sync E2E payload' >"$PAYLOAD"
+# More than three 64 KiB Crypt4GH segments, so re-wrapping and checks cover a real body.
+head -c 200000 /dev/urandom >"$PAYLOAD"
 
 write_config() {
   local name=$1 port=$2 db=$3 objects=$4 peer_url=${5:-}
@@ -125,12 +126,73 @@ export FERRUM_CONFIG="$TMP/edge.toml"
 "$FERRUM_CLI" sync enqueue --all-local --target "$HUB_BASE"
 "$FERRUM_CLI" sync status | grep -q pending
 "$FERRUM_CLI" sync push --target "$HUB_BASE" --dry-run
-"$FERRUM_CLI" sync push --target "$HUB_BASE"
+"$FERRUM_CLI" sync push --target "$HUB_BASE" | tee "$TMP/push.log"
 "$FERRUM_CLI" sync status | grep -q completed
+# The edge fetched the hub's key and printed its fingerprint.
+grep -q "Hub Crypt4GH key 'node' fingerprint sha256:" "$TMP/push.log"
+
+echo "ci-field-sync-e2e: hub holds the object as Crypt4GH for its own key (ADR-041, decision A)"
+python3 - "$TMP" "$HUB_BASE" "$PAYLOAD" <<'PY'
+import json, sqlite3, sys, urllib.request
+tmp, hub, payload = sys.argv[1], sys.argv[2], open(sys.argv[3], "rb").read()
+
+def rows(db):
+    c = sqlite3.connect(f"{tmp}/{db}")
+    return c.execute("SELECT o.id, o.size, r.is_encrypted, r.crypt4gh_key_id, r.storage_key "
+                     "FROM drs_objects o JOIN storage_references r ON r.object_id = o.id").fetchall()
+
+def header_len(b):
+    assert b[:8] == b"crypt4gh", b[:8]
+    n, pos = int.from_bytes(b[12:16], "little"), 16
+    for _ in range(n):
+        pos += int.from_bytes(b[pos:pos + 4], "little")
+    return pos
+
+(edge_id, edge_size, edge_enc, _, edge_key), = rows("edge.db")
+(hub_id, hub_size, hub_enc, hub_key_id, hub_key), = rows("hub.db")
+assert edge_enc == 1 and hub_enc == 1, (edge_enc, hub_enc)
+assert hub_key_id == "node", hub_key_id
+assert edge_size == hub_size == len(payload), (edge_size, hub_size, len(payload))
+streamed = urllib.request.urlopen(f"{hub}/ga4gh/drs/v1/objects/{hub_id}/stream").read()
+assert streamed == payload, "hub /stream must return the original bytes (not edge ciphertext)"
+edge_file = open(f"{tmp}/edge/objects/{edge_key}", "rb").read()
+hub_file = open(f"{tmp}/hub/objects/{hub_key}", "rb").read()
+he, hh = header_len(edge_file), header_len(hub_file)
+assert edge_file[:he] != hub_file[:hh], "header must be re-wrapped for the hub"
+assert edge_file[he:] == hub_file[hh:], "body must travel unchanged"
+print("hub object", hub_id, "encrypted for", hub_key_id, "size", hub_size, "stream OK, body unchanged")
+PY
 
 EXPORT="$TMP/sneakernet.tar.gz"
-"$FERRUM_CLI" sync export --output "$EXPORT"
+# Offline export: the hub key must be pinned. Without it, encrypted objects are refused.
+if "$FERRUM_CLI" sync export --output "$TMP/refused.tar.gz" 2>"$TMP/export.err"; then
+  echo "ci-field-sync-e2e: export of encrypted objects without the hub key must fail" >&2; exit 1
+fi
+grep -q "hub's public key" "$TMP/export.err"
+FERRUM_SYNC__HUB_PUBLIC_KEY="$TMP/hub/objects/.crypt4gh-keys/node.pub" \
+  "$FERRUM_CLI" sync export --output "$EXPORT"
 test -s "$EXPORT"
+python3 - "$TMP" "$EXPORT" <<'PY'
+import json, sqlite3, sys, tarfile
+tmp, export = sys.argv[1], sys.argv[2]
+def header_len(b):
+    assert b[:8] == b"crypt4gh"
+    n, pos = int.from_bytes(b[12:16], "little"), 16
+    for _ in range(n):
+        pos += int.from_bytes(b[pos:pos + 4], "little")
+    return pos
+with tarfile.open(export) as t:
+    manifest = json.load(t.extractfile("manifest.json"))
+    obj, = manifest["objects"]
+    assert manifest["version"] == "2" and obj["encrypted"] and obj["crypt4gh_key_id"] == "node", obj
+    bundled = t.extractfile(obj["path"]).read()
+(edge_key,), = sqlite3.connect(f"{tmp}/edge.db").execute("SELECT storage_key FROM storage_references").fetchall()
+edge_file = open(f"{tmp}/edge/objects/{edge_key}", "rb").read()
+he, hb = header_len(edge_file), header_len(bundled)
+assert edge_file[:he] != bundled[:hb], "bundle header must be for the hub"
+assert edge_file[he:] == bundled[hb:], "bundle body unchanged"
+print("bundle object re-wrapped for hub key", obj["crypt4gh_key_id"])
+PY
 
 echo "ci-field-sync-e2e: beacon federation smoke (edge → peer)"
 # federate=true should not error when peer is unreachable or returns empty
