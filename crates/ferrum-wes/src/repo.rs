@@ -4,6 +4,7 @@
 use crate::error::Result;
 use crate::types::{RunState, RunSummary, TaskLog};
 use chrono::{DateTime, Utc};
+use ferrum_core::timefmt::WireTime;
 use serde_json::Value;
 use sqlx::PgPool;
 
@@ -305,8 +306,8 @@ impl WesRepo {
                     RunSummary {
                         run_id,
                         state: RunState::from_str(&state),
-                        start_time: start_time.map(|t| t.to_rfc3339()),
-                        end_time: end_time.map(|t| t.to_rfc3339()),
+                        start_time: start_time.map(|t| t.wire_rfc3339()),
+                        end_time: end_time.map(|t| t.wire_rfc3339()),
                         tags: tags_map,
                         resumed_from_run_id,
                         workflow_type: Some(workflow_type),
@@ -407,8 +408,8 @@ impl WesRepo {
                     id,
                     name,
                     cmd,
-                    start_time: start_time.map(|t| t.to_rfc3339()),
-                    end_time: end_time.map(|t| t.to_rfc3339()),
+                    start_time: start_time.map(|t| t.wire_rfc3339()),
+                    end_time: end_time.map(|t| t.wire_rfc3339()),
                     stdout,
                     stderr,
                     exit_code,

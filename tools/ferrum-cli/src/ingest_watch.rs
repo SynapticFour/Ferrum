@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Watch a MinKNOW output directory and register new reads with a running Ferrum gateway.
 
+use ferrum_core::timefmt::WireTime;
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -144,7 +145,7 @@ async fn ingest_file(
     });
     if let Some(c) = collector {
         meta["collector"] = serde_json::Value::String(c.to_string());
-        meta["collected_at"] = serde_json::Value::String(chrono::Utc::now().to_rfc3339());
+        meta["collected_at"] = serde_json::Value::String(chrono::Utc::now().wire_rfc3339());
     }
     let bytes = tokio::fs::read(path).await.map_err(|e| e.to_string())?;
     let part = reqwest::multipart::Part::bytes(bytes)

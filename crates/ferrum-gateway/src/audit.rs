@@ -7,6 +7,7 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::get;
 use axum::{Json, Router};
 use chrono::{DateTime, Utc};
+use ferrum_core::timefmt::parse_rfc3339;
 use ferrum_core::{
     residency_delete_blocked, AuthClaims, DeniedAuditSink, DeniedReason, ResidencyAuditLog,
 };
@@ -101,8 +102,8 @@ async fn method_not_allowed() -> Response {
 fn parse_ts(s: Option<&str>) -> Result<Option<DateTime<Utc>>, Response> {
     match s {
         None => Ok(None),
-        Some(v) => DateTime::parse_from_rfc3339(v)
-            .map(|dt| Some(dt.with_timezone(&Utc)))
+        Some(v) => parse_rfc3339(v)
+            .map(Some)
             .map_err(|e| bad_request(e.to_string())),
     }
 }

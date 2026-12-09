@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! System clock integrity probe for field Edge nodes (NTP skew warning).
 
+use crate::timefmt::WireTime;
 use chrono::{DateTime, Utc};
 use serde::Serialize;
 use std::net::{SocketAddr, UdpSocket};
@@ -25,7 +26,7 @@ pub struct ClockStatus {
 /// Probe NTP (best-effort) and compare to system clock.
 pub fn clock_status(ntp_host: &str, max_skew_secs: i64) -> ClockStatus {
     let now = Utc::now();
-    let system_time_utc = now.to_rfc3339();
+    let system_time_utc = now.wire_rfc3339();
 
     match query_ntp_time(ntp_host) {
         Some(ref_time) => {
@@ -34,7 +35,7 @@ pub fn clock_status(ntp_host: &str, max_skew_secs: i64) -> ClockStatus {
             ClockStatus {
                 system_time_utc,
                 ntp_reachable: true,
-                reference_time_utc: Some(ref_time.to_rfc3339()),
+                reference_time_utc: Some(ref_time.wire_rfc3339()),
                 skew_seconds: Some(skew),
                 warn_skew: warn,
                 note: if warn {

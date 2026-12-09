@@ -13,6 +13,7 @@ use axum::http::header::{CACHE_CONTROL, PRAGMA};
 use axum::response::Redirect;
 use axum::{Form, Json};
 use chrono::Utc;
+use ferrum_core::timefmt::{parse_rfc3339, WireTime};
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 use utoipa::ToSchema;
@@ -421,7 +422,7 @@ pub async fn admin_list_visa_grants(
                 "value": r.value,
                 "source": r.source,
                 "conditions": r.conditions,
-                "expires_at": r.expires_at.map(|d| d.to_rfc3339()),
+                "expires_at": r.expires_at.map(|d| d.wire_rfc3339()),
             })
         })
         .collect();
@@ -439,8 +440,7 @@ pub async fn admin_create_visa_grant(
     let expires_at = body
         .expires_at
         .as_deref()
-        .and_then(|s| chrono::DateTime::parse_from_rfc3339(s).ok())
-        .map(|d| d.with_timezone(&chrono::Utc));
+        .and_then(|s| parse_rfc3339(s).ok());
     let id = state
         .repo
         .create_visa_grant(

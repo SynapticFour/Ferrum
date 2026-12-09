@@ -6,6 +6,7 @@ use crate::types::{
     AccessUrl, ContentsObject, CreateObjectRequest, DrsObject, UpdateObjectRequest,
 };
 use base64::Engine;
+use ferrum_core::timefmt::WireTime;
 use ferrum_core::{
     publish_staged_file, sql_alias_lookup, sql_ingest_job_failed, sql_ingest_job_succeeded,
     sql_insert_access_method, sql_insert_drs_object, sql_list_bundle_contents_page,
@@ -295,14 +296,10 @@ impl DrsRepo {
             id: row.id.clone(),
             self_uri: self.self_uri(&row.id),
             size: row.size,
-            created_time: row
-                .created_time
-                .to_rfc3339_opts(chrono::SecondsFormat::Millis, true),
+            created_time: row.created_time.wire_millis_z(),
             checksums,
             name: row.name,
-            updated_time: row
-                .updated_time
-                .map(|t| t.to_rfc3339_opts(chrono::SecondsFormat::Millis, true)),
+            updated_time: row.updated_time.map(|t| t.wire_millis_z()),
             version: row.version,
             mime_type: row.mime_type,
             access_methods: if access_methods.is_empty() {

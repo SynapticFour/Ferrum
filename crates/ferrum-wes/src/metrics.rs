@@ -4,6 +4,7 @@
 
 use crate::error::Result;
 use chrono::{DateTime, Utc};
+use ferrum_core::timefmt::WireTime;
 use serde::{Deserialize, Serialize};
 use sqlx::PgPool;
 use std::collections::HashMap;
@@ -140,7 +141,7 @@ impl MetricsCollector {
     ) -> Result<()> {
         let id = ulid::Ulid::new().to_string();
         let sample_json = serde_json::json!({
-            "ts": sample.timestamp.to_rfc3339(),
+            "ts": sample.timestamp.wire_rfc3339(),
             "cpu_pct": sample.cpu_pct,
             "memory_mb": sample.memory_mb,
             "read_bytes": sample.read_bytes,

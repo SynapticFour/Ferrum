@@ -5,6 +5,7 @@ use crate::error::{FerrumError, Result};
 use crate::pool::FerrumPool;
 use crate::residency::ResidencyAuditLog;
 use crate::sync_queue::{list_queue_items, SyncQueueItem};
+use crate::timefmt::WireTime;
 use flate2::write::GzEncoder;
 use flate2::Compression;
 use serde_json::json;
@@ -48,7 +49,7 @@ pub async fn build_sneakernet_bundle(
 
     let manifest = SneakernetManifest {
         version: "1".into(),
-        exported_at: chrono::Utc::now().to_rfc3339(),
+        exported_at: chrono::Utc::now().wire_rfc3339(),
         queue_items: queue_items.clone(),
         object_ids: object_ids.clone(),
         metadata_refs: metadata_refs.clone(),
