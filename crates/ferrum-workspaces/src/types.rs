@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
+use time::OffsetDateTime;
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
@@ -52,8 +52,10 @@ pub struct Workspace {
     pub slug: String,
     pub is_archived: bool,
     pub settings: serde_json::Value,
-    pub created_at: Option<DateTime<Utc>>,
-    pub updated_at: Option<DateTime<Utc>>,
+    #[serde(default, with = "ferrum_core::timefmt::serde_utc_opt")]
+    pub created_at: Option<OffsetDateTime>,
+    #[serde(default, with = "ferrum_core::timefmt::serde_utc_opt")]
+    pub updated_at: Option<OffsetDateTime>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -62,7 +64,8 @@ pub struct WorkspaceMember {
     pub sub: String,
     pub role: String,
     pub invited_by: String,
-    pub joined_at: Option<DateTime<Utc>>,
+    #[serde(default, with = "ferrum_core::timefmt::serde_utc_opt")]
+    pub joined_at: Option<OffsetDateTime>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -72,8 +75,10 @@ pub struct WorkspaceInvite {
     pub email: String,
     pub role: String,
     pub invited_by: String,
-    pub expires_at: DateTime<Utc>,
-    pub accepted_at: Option<DateTime<Utc>>,
+    #[serde(with = "ferrum_core::timefmt::serde_utc")]
+    pub expires_at: OffsetDateTime,
+    #[serde(default, with = "ferrum_core::timefmt::serde_utc_opt")]
+    pub accepted_at: Option<OffsetDateTime>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -85,14 +90,16 @@ pub struct WorkspaceActivityItem {
     pub resource_type: Option<String>,
     pub resource_id: Option<String>,
     pub details: serde_json::Value,
-    pub occurred_at: Option<DateTime<Utc>>,
+    #[serde(default, with = "ferrum_core::timefmt::serde_utc_opt")]
+    pub occurred_at: Option<OffsetDateTime>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct RecentItem {
     pub id: String,
     pub label: Option<String>,
-    pub at: Option<DateTime<Utc>>,
+    #[serde(default, with = "ferrum_core::timefmt::serde_utc_opt")]
+    pub at: Option<OffsetDateTime>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

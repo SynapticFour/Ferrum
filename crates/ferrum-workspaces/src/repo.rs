@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 use crate::error::{Result, WorkspaceError};
 use crate::types::{Workspace, WorkspaceActivityItem, WorkspaceInvite, WorkspaceMember};
-use chrono::Utc;
+use time::OffsetDateTime;
 
 pub struct WorkspaceRepo {
     pool: sqlx::PgPool,
@@ -39,7 +39,7 @@ impl WorkspaceRepo {
     }
 
     pub async fn get_by_id(&self, id: &str) -> Result<Option<Workspace>> {
-        let row = sqlx::query_as::<_, (String, String, Option<String>, String, String, bool, serde_json::Value, Option<chrono::DateTime<Utc>>, Option<chrono::DateTime<Utc>>)>(
+        let row = sqlx::query_as::<_, (String, String, Option<String>, String, String, bool, serde_json::Value, Option<OffsetDateTime>, Option<OffsetDateTime>)>(
             "SELECT id, name, description, owner_sub, slug, is_archived, settings, created_at, updated_at FROM workspaces WHERE id = $1",
         )
         .bind(id)
@@ -59,7 +59,7 @@ impl WorkspaceRepo {
     }
 
     pub async fn get_by_slug(&self, slug: &str) -> Result<Option<Workspace>> {
-        let row = sqlx::query_as::<_, (String, String, Option<String>, String, String, bool, serde_json::Value, Option<chrono::DateTime<Utc>>, Option<chrono::DateTime<Utc>>)>(
+        let row = sqlx::query_as::<_, (String, String, Option<String>, String, String, bool, serde_json::Value, Option<OffsetDateTime>, Option<OffsetDateTime>)>(
             "SELECT id, name, description, owner_sub, slug, is_archived, settings, created_at, updated_at FROM workspaces WHERE slug = $1 AND NOT is_archived",
         )
         .bind(slug)
@@ -79,7 +79,7 @@ impl WorkspaceRepo {
     }
 
     pub async fn list_by_member(&self, sub: &str) -> Result<Vec<Workspace>> {
-        let rows = sqlx::query_as::<_, (String, String, Option<String>, String, String, bool, serde_json::Value, Option<chrono::DateTime<Utc>>, Option<chrono::DateTime<Utc>>)>(
+        let rows = sqlx::query_as::<_, (String, String, Option<String>, String, String, bool, serde_json::Value, Option<OffsetDateTime>, Option<OffsetDateTime>)>(
             r#"SELECT w.id, w.name, w.description, w.owner_sub, w.slug, w.is_archived, w.settings, w.created_at, w.updated_at
                FROM workspaces w
                JOIN workspace_members m ON w.id = m.workspace_id
@@ -169,7 +169,7 @@ impl WorkspaceRepo {
     }
 
     pub async fn list_members(&self, workspace_id: &str) -> Result<Vec<WorkspaceMember>> {
-        let rows = sqlx::query_as::<_, (String, String, String, String, Option<chrono::DateTime<Utc>>)>(
+        let rows = sqlx::query_as::<_, (String, String, String, String, Option<OffsetDateTime>)>(
             "SELECT workspace_id, sub, role, invited_by, joined_at FROM workspace_members WHERE workspace_id = $1 ORDER BY joined_at",
         )
         .bind(workspace_id)
@@ -232,7 +232,7 @@ impl WorkspaceRepo {
         role: &str,
         token: &str,
         invited_by: &str,
-        expires_at: chrono::DateTime<Utc>,
+        expires_at: OffsetDateTime,
     ) -> Result<WorkspaceInvite> {
         sqlx::query(
             r#"INSERT INTO workspace_invites (id, workspace_id, email, role, token, invited_by, expires_at)
@@ -262,14 +262,14 @@ impl WorkspaceRepo {
         &self,
         token: &str,
     ) -> Result<Option<(String, String, String)>> {
-        let row = sqlx::query_as::<_, (String, String, String, chrono::DateTime<Utc>, Option<chrono::DateTime<Utc>>)>(
+        let row = sqlx::query_as::<_, (String, String, String, OffsetDateTime, Option<OffsetDateTime>)>(
             "SELECT id, workspace_id, role, expires_at, accepted_at FROM workspace_invites WHERE token = $1",
         )
         .bind(token)
         .fetch_optional(&self.pool)
         .await?;
         Ok(row.and_then(|r| {
-            if r.4.is_none() && r.3 > Utc::now() {
+            if r.4.is_none() && r.3 > OffsetDateTime::now_utc() {
                 Some((r.0, r.1, r.2))
             } else {
                 None
@@ -278,7 +278,7 @@ impl WorkspaceRepo {
     }
 
     pub async fn list_invites(&self, workspace_id: &str) -> Result<Vec<WorkspaceInvite>> {
-        let rows = sqlx::query_as::<_, (String, String, String, String, String, chrono::DateTime<Utc>, Option<chrono::DateTime<Utc>>)>(
+        let rows = sqlx::query_as::<_, (String, String, String, String, String, OffsetDateTime, Option<OffsetDateTime>)>(
             "SELECT id, workspace_id, email, role, invited_by, expires_at, accepted_at FROM workspace_invites WHERE workspace_id = $1 ORDER BY expires_at DESC",
         )
         .bind(workspace_id)
@@ -328,7 +328,7 @@ impl WorkspaceRepo {
         limit: i64,
         offset: i64,
     ) -> Result<Vec<WorkspaceActivityItem>> {
-        let rows = sqlx::query_as::<_, (String, String, String, String, Option<String>, Option<String>, serde_json::Value, Option<chrono::DateTime<Utc>>)>(
+        let rows = sqlx::query_as::<_, (String, String, String, String, Option<String>, Option<String>, serde_json::Value, Option<OffsetDateTime>)>(
             "SELECT id, workspace_id, sub, action, resource_type, resource_id, details, occurred_at FROM workspace_activity WHERE workspace_id = $1 ORDER BY occurred_at DESC LIMIT $2 OFFSET $3",
         )
         .bind(workspace_id)

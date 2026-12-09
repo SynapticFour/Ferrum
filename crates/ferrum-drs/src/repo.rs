@@ -13,6 +13,7 @@ use ferrum_core::{
     sql_list_objects, sql_update_drs_object, stage_bytes_beside, stage_file_beside, AccessMethod,
     AccessType, Checksum, DbDialect, FerrumPool,
 };
+use time::OffsetDateTime;
 
 macro_rules! pool_query {
     ($self:expr, |$p:ident| $body:expr) => {
@@ -1302,8 +1303,10 @@ pub struct DrsIngestJobRow {
     pub client_request_id: Option<String>,
     pub job_type: String,
     pub status: String,
-    pub created_at: chrono::DateTime<chrono::Utc>,
-    pub updated_at: chrono::DateTime<chrono::Utc>,
+    #[serde(with = "ferrum_core::timefmt::serde_utc")]
+    pub created_at: OffsetDateTime,
+    #[serde(with = "ferrum_core::timefmt::serde_utc")]
+    pub updated_at: OffsetDateTime,
     pub result_json: Option<serde_json::Value>,
     pub error_json: Option<serde_json::Value>,
 }
@@ -1313,8 +1316,8 @@ struct DrsObjectRow {
     id: String,
     name: Option<String>,
     description: Option<String>,
-    created_time: chrono::DateTime<chrono::Utc>,
-    updated_time: Option<chrono::DateTime<chrono::Utc>>,
+    created_time: OffsetDateTime,
+    updated_time: Option<OffsetDateTime>,
     version: Option<String>,
     mime_type: Option<String>,
     size: i64,

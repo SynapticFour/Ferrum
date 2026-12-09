@@ -3,10 +3,10 @@
 //! Used by local executors to record_task_sample every 30s.
 
 use crate::metrics::TaskSample;
-use chrono::Utc;
 use sysinfo::Pid;
 use sysinfo::ProcessesToUpdate;
 use sysinfo::System;
+use time::OffsetDateTime;
 
 /// Sample current CPU % and memory (MB) for a process. Returns None if process not found or error.
 /// cpu_pct is per-process (0–100 per core; can exceed 100 on multi-core).
@@ -23,7 +23,7 @@ pub fn sample_process(pid: u32) -> Option<TaskSample> {
         memory_mb,
         read_bytes: 0, // sysinfo doesn't expose I/O on all platforms
         write_bytes: 0,
-        timestamp: Utc::now(),
+        timestamp: OffsetDateTime::now_utc(),
     })
 }
 
@@ -41,6 +41,6 @@ pub fn sample_process_as_task(pid: u32, task_id: &str, task_name: &str) -> Optio
         memory_mb,
         read_bytes: 0,
         write_bytes: 0,
-        timestamp: Utc::now(),
+        timestamp: OffsetDateTime::now_utc(),
     })
 }

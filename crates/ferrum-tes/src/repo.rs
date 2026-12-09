@@ -3,9 +3,9 @@
 
 use crate::error::Result;
 use crate::types::TaskState;
-use chrono::{DateTime, Utc};
 use serde_json::Value;
 use sqlx::PgPool;
+use time::OffsetDateTime;
 
 pub struct TesRepo {
     pool: PgPool,
@@ -62,9 +62,9 @@ impl TesRepo {
             Option<Value>,
             Option<Value>,
             Option<Value>,
-            Option<DateTime<Utc>>,
-            Option<DateTime<Utc>>,
-            DateTime<Utc>,
+            Option<OffsetDateTime>,
+            Option<OffsetDateTime>,
+            OffsetDateTime,
             Option<String>,
             Option<String>,
             Option<Value>,
@@ -81,9 +81,9 @@ impl TesRepo {
             Option<Value>,
             Option<Value>,
             Option<Value>,
-            Option<DateTime<Utc>>,
-            Option<DateTime<Utc>>,
-            DateTime<Utc>,
+            Option<OffsetDateTime>,
+            Option<OffsetDateTime>,
+            OffsetDateTime,
             Option<String>,
             Option<String>,
             Option<Value>,

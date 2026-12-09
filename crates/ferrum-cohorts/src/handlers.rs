@@ -10,10 +10,10 @@ use axum::{
     http::HeaderMap,
     Json,
 };
-use chrono::Utc;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use std::sync::Arc;
+use time::OffsetDateTime;
 use ulid::Ulid;
 use utoipa::ToSchema;
 
@@ -402,7 +402,7 @@ fn sample_from_row(
     sample_id: String,
     drs_object_ids: serde_json::Value,
     phenotype: serde_json::Value,
-    added_at: chrono::DateTime<Utc>,
+    added_at: OffsetDateTime,
     added_by: String,
 ) -> CohortSample {
     let drs_ids = drs_object_ids

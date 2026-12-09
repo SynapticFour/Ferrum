@@ -20,9 +20,9 @@ tracing-subscriber = { version = "0.3", features = ["env-filter"], optional = tr
 # jsonwebtoken 10 has no default crypto backend. RS256 (encode/decode, PEM) needs
 # rust_crypto; without it the crate compiles, then panics at runtime.
 jsonwebtoken = { version = "12", features = ["rust_crypto"] }
-chrono = "0.4"
+time = { workspace = true }
 uuid = { version = "1", features = ["v4", "serde"] }
-sqlx = { version = "0.9", features = ["runtime-tokio", "postgres", "uuid", "chrono"] }
+sqlx = { version = "0.9", features = ["runtime-tokio", "postgres", "uuid", "time"] }
 thiserror = "1"
 tower-http = { version = "0.5", features = ["cors"] }
 base64 = "0.22"

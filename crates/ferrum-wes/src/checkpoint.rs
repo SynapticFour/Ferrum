@@ -2,10 +2,10 @@
 //! Workflow resume and checkpointing: task hash, cache lookup, and DRS-backed checkpoint storage.
 
 use crate::error::Result;
-use chrono::Utc;
 use serde_json::Value;
 use sqlx::PgPool;
 use std::time::Duration;
+use time::OffsetDateTime;
 
 /// Compute a deterministic hash for a workflow task.
 /// Hash inputs: task name + sorted input checksums + container image digest + script content.
@@ -216,7 +216,7 @@ impl CheckpointStore {
         max_age_days: u32,
         max_entries: Option<usize>,
     ) -> Result<usize> {
-        let cutoff = Utc::now() - chrono::Duration::days(max_age_days as i64);
+        let cutoff = OffsetDateTime::now_utc() - time::Duration::days(max_age_days as i64);
         let deleted = if let Some(limit) = max_entries {
             let ids: Vec<String> = sqlx::query_scalar(
                 r#"SELECT task_hash FROM wes_cache_entries WHERE last_used_at < $1 ORDER BY last_used_at ASC LIMIT $2"#,

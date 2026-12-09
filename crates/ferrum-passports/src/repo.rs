@@ -5,6 +5,7 @@ use crate::error::Result;
 use crate::types::VisaGrantRow;
 use sqlx::FromRow;
 use sqlx::PgPool;
+use time::OffsetDateTime;
 use uuid::Uuid;
 
 pub struct PassportRepo {
@@ -21,7 +22,7 @@ struct VisaGrantRowQuery {
     value: String,
     source: String,
     conditions: Option<serde_json::Value>,
-    expires_at: Option<chrono::DateTime<chrono::Utc>>,
+    expires_at: Option<OffsetDateTime>,
 }
 
 #[derive(FromRow)]
@@ -82,7 +83,7 @@ impl PassportRepo {
         value: &str,
         source: &str,
         conditions: Option<serde_json::Value>,
-        expires_at: Option<chrono::DateTime<chrono::Utc>>,
+        expires_at: Option<OffsetDateTime>,
     ) -> Result<Uuid> {
         let id = Uuid::new_v4();
         sqlx::query(
@@ -167,7 +168,7 @@ impl PassportRepo {
         iss: &str,
         scope: &str,
         redirect_uri: &str,
-        expires_at: chrono::DateTime<chrono::Utc>,
+        expires_at: OffsetDateTime,
     ) -> Result<()> {
         sqlx::query(
             r#"

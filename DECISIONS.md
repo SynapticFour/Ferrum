@@ -23,7 +23,7 @@ Track important architectural and operational decisions here.
 
 ### 2026-12-09 - ADR-040: Replace chrono with time, behind `ferrum_core::timefmt`
 
-- **Status:** Accepted, 2026-12-09 (proposed and accepted the same day)
+- **Status:** Accepted, 2026-12-09 (proposed and accepted the same day); implemented 2026-12-09 (#142). chrono remains only through htsget-config.
 - **Context:** chrono is unmaintained (RUSTSEC-2026-0543, informational). It is a direct dependency of 12 crates and the sqlx timestamp type. Timestamps leave Ferrum as text in four formats, and the residency audit chain hashes one of them, so the replacement must keep every string byte for byte. `time` and `jiff` both trim trailing zeros in fractions (`.12`) where chrono writes `.120`.
 - **Decision:** All timestamp formatting and RFC 3339 parsing go through `ferrum_core::timefmt` (`WireTime`, `parse_rfc3339`), pinned by golden tests and a residency hash pin. The replacement is `time`: sqlx 0.9 supports it directly, while `jiff` needs `jiff-sqlx` wrapper types in every row struct. The switch runs crate by crate (docs/TIME-MIGRATION.md).
 - **Consequences:** No wire change. `timefmt` keeps a small formatter for chrono-compatible fractions. The `deny.toml` exception for RUSTSEC-2026-0543 is removed in the last step. If sqlx gains a built-in `jiff` feature before step 4, this ADR should be revisited.
