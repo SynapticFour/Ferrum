@@ -40,6 +40,9 @@ pub mod header;
 /// Utility to read Crypt4GH-formatted keys.
 pub mod keys;
 
+/// X25519 key exchange (`crypto_kx` replacement on curve25519-dalek 5).
+pub mod kx;
+
 /// `Crypt4GH` Errors.
 pub mod error;
 
