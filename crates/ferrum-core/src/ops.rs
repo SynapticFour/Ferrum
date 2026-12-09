@@ -74,7 +74,7 @@ pub fn create_field_backup(
     let objects_root = resolve_objects_root(cfg);
     let manifest = BackupManifest {
         version: BACKUP_VERSION,
-        created_at: chrono::Utc::now().wire_rfc3339(),
+        created_at: time::OffsetDateTime::now_utc().wire_rfc3339(),
         includes_objects: include_objects,
         sqlite_entry: DB_ENTRY.into(),
         objects_prefix: OBJECTS_PREFIX.into(),

@@ -58,7 +58,7 @@ pub fn mint_local_token(
         iat: i64,
         scope: String,
     }
-    let now = chrono::Utc::now().timestamp();
+    let now = time::OffsetDateTime::now_utc().unix_timestamp();
     let claims = LocalClaims {
         sub: account.username.clone(),
         iss: "ferrum-edge-local".into(),
@@ -129,7 +129,7 @@ pub async fn list_accounts(pool: &FerrumPool) -> Result<Vec<EdgeOperatorAccount>
     let sql = "SELECT id, username, role, created_time, disabled FROM edge_operator_accounts ORDER BY username";
     match pool {
         FerrumPool::Postgres(p) => {
-            let rows: Vec<(String, String, String, chrono::DateTime<chrono::Utc>, bool)> =
+            let rows: Vec<(String, String, String, time::OffsetDateTime, bool)> =
                 sqlx::query_as(sql).fetch_all(p).await?;
             Ok(rows
                 .into_iter()
@@ -179,7 +179,7 @@ pub async fn verify_account_pin(
                 String,
                 String,
                 String,
-                chrono::DateTime<chrono::Utc>,
+                time::OffsetDateTime,
                 bool,
             )> = sqlx::query_as(sql).bind(username).fetch_optional(p).await?;
             let Some((id, username, role, pin_hash, pin_salt, created_time, disabled)) = row else {
