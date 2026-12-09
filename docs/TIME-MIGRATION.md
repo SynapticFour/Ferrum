@@ -44,7 +44,7 @@ Neither crate reproduces chrono's output on its own, so `timefmt` keeps a small 
 Each step is one PR with green CI. Nothing changes on the wire, so no release note beyond the CHANGELOG is needed.
 
 1. **This change.** `ferrum_core::timefmt` (`WireTime`, `parse_rfc3339`), all formatting and parsing call sites moved to it, golden tests for the four formats, hash pin for the residency chain. Behaviour unchanged.
-2. **`timefmt` on `time`.** Keep `WireTime` and add it for `OffsetDateTime`; implement the group-of-three fraction for `wire_rfc3339` and serde. The golden tests run against both types.
+2. **`timefmt` on `time`** (done). `WireTime` is implemented for `OffsetDateTime` with the group-of-three fraction; `wire_serde` and the field modules `timefmt::serde_utc` / `serde_utc_opt` reproduce chrono's serde text; `parse_rfc3339_time` accepts what `parse_rfc3339` accepts (including lower-case `t`/`z`). The golden tests run against both types, and a test compares chrono and time on 20 000 instants up to 2200 in all four formats. `chrono_to_time` / `time_to_chrono` bridge crates that have and have not moved; they go in step 5. `time` is a workspace dependency (already in `Cargo.lock` through `aws-config`).
 3. **`ferrum-core`**: `clock`, `power`, `ops`, `residency`, `sync_queue`, `sync_export`, `edge_accounts`, `provenance`. Residency first; its hash pin is the gate.
 4. **One crate per PR**: `drs`, `wes`, `tes`, `trs`, `beacon`, `passports`, `cohorts`, `workspaces`, `mii-connect`, `gateway`, `cli`. Each switches its sqlx feature from `chrono` to `time` when its last row type is moved.
 5. **Remove `chrono`** from all manifests, check `cargo tree -i chrono` is empty, delete the RUSTSEC-2026-0543 exception from `deny.toml`, close #142.
