@@ -4,6 +4,8 @@ All notable changes to this project will be documented in this file. The format 
 
 ## [Unreleased]
 
+- Demo compose and `docs/COMPOSE-IMAGE-PINS.md` pin the published `v0.3.23-full-infra` and `ferrum-ui:v0.3.23` indexes from image workflow 48350715136.
+
 ## [0.3.23] - 2026-12-09
 
 Tag `v0.3.23`. Crypt4GH at rest is the default, htsget serves plaintext tickets for encrypted objects, sync re-wraps a header for the hub, and Ferrum crates use `time` instead of chrono. `v0.3.22` is not retagged. This commit still pins the local demo compose to the published v0.3.22 indexes; the v0.3.23 indexes are recorded after the image workflow publishes them.
