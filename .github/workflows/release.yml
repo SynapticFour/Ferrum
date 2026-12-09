@@ -77,7 +77,7 @@ jobs:
 
       - name: Build (musl via cross, edge profile)
         if: contains(matrix.target, 'musl')
-        run: cross build --profile release-edge -p ferrum-gateway --no-default-features --features edge --target ${{ matrix.target }}
+        run: cross build --locked --profile release-edge -p ferrum-gateway --no-default-features --features edge --target ${{ matrix.target }}
 
       - name: Build (macOS native, edge profile)
         if: ${{ !contains(matrix.target, 'musl') }}

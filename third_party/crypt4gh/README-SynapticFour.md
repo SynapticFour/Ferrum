@@ -3,12 +3,19 @@
 Vendored from [EGA-archive/crypt4gh-rust](https://github.com/EGA-archive/crypt4gh-rust) at commit
 `2d41a17` (2024-02-01, "Merge pull request #3 from umccr/fix_rust_crypto_et_al"). Crate version
 string `0.4.1`. Apache-2.0; the license text in `LICENSE` is upstream's, unchanged. Upstream
-statements are listed in [NOTICE](NOTICE). Two Synaptic Four changes:
+statements are listed in [NOTICE](NOTICE). Synaptic Four changes:
 
 - Log lines that printed secret key material are removed (see NOTICE).
 - The unused dependency `ed25519_to_curve25519` (GPL-3.0; only named in a code comment) is removed
   from `Cargo.toml`, so the vendored crate's dependency tree has no copyleft licence. `cargo deny
   check licenses` enforces this.
+- `curve25519-dalek` 5.1 instead of 4.x (RUSTSEC-2026-0620). `crypto_kx` 0.2.1 pins 4.x and has no
+  release on 5, so `src/kx.rs` implements the part of its API this crate uses (X25519, BLAKE2b-512
+  session keys). Known-answer tests from `crypto_kx` 0.2.1 are in that file.
+- OpenSSH ed25519 keys are converted to X25519 as libsodium does (`src/keys.rs`). Upstream copied the
+  ed25519 bytes, so files encrypted to an OpenSSH key could not be decrypted. Tests in `src/keys.rs`
+  carry values from the Python `crypt4gh` 1.8.6; `crates/ferrum-crypt4gh/tests/interop.rs` checks
+  both directions.
 
 ## Why this version
 

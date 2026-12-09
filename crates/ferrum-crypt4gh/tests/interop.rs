@@ -64,3 +64,67 @@ async fn test_can_decrypt_python_encrypted_file() {
         "decrypted bytes must match the python reference plaintext"
     );
 }
+
+fn openssh_test_keys() -> (PathBuf, PathBuf, PathBuf) {
+    let manifest = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    (
+        manifest.join("tests/keys/openssh_test_ed25519"),
+        manifest.join("tests/keys/openssh_test_ed25519.pub"),
+        manifest.join("tests/fixtures"),
+    )
+}
+
+async fn decrypt_with_openssh_key(ciphertext: &[u8], sec: PathBuf, name: &str) -> Vec<u8> {
+    let privkey =
+        crypt4gh::keys::get_private_key(sec, Ok(String::new())).expect("read OpenSSH key");
+    let dec_key = C4ghKeys {
+        method: 0,
+        privkey,
+        recipient_pubkey: Vec::new(),
+    };
+    let root = temp_path(name);
+    fs::create_dir_all(&root).await.expect("mkdir");
+    let enc = root.join("in.c4gh");
+    let out = root.join("out.bin");
+    fs::write(&enc, ciphertext).await.expect("write ciphertext");
+    let r = fs::File::open(&enc).await.expect("open");
+    let w = fs::File::create(&out).await.expect("create");
+    stream_decrypt(&[dec_key], r, w, None)
+        .await
+        .expect("stream_decrypt with OpenSSH ed25519 key");
+    let got = fs::read(&out).await.expect("read output");
+    let _ = fs::remove_dir_all(&root).await;
+    got
+}
+
+/// A file the Python reference encrypted to an OpenSSH ed25519 public key
+/// decrypts with the matching OpenSSH private key (libsodium key conversion).
+#[tokio::test]
+async fn test_can_decrypt_python_file_encrypted_to_openssh_key() {
+    let (sec, _pub, fixtures) = openssh_test_keys();
+    let expected = fs::read(fixtures.join("plaintext.txt")).await.unwrap();
+    let ct = fs::read(fixtures.join("python_encrypted_to_openssh.c4gh"))
+        .await
+        .unwrap();
+    let got = decrypt_with_openssh_key(&ct, sec, "openssh-python").await;
+    assert_eq!(got, expected);
+}
+
+/// Ferrum encrypting to an OpenSSH ed25519 public key must produce a file the
+/// matching OpenSSH private key opens. Before the conversion fix the public
+/// key was the raw ed25519 bytes and nobody could decrypt.
+#[tokio::test]
+async fn test_openssh_recipient_roundtrip() {
+    let (sec, public, _) = openssh_test_keys();
+    let recipient = crypt4gh::keys::get_public_key(public).expect("read OpenSSH .pub");
+    let plaintext = b"ferrum openssh roundtrip".to_vec();
+    let ct = ferrum_crypt4gh::encrypt_bytes_for_pubkey(&recipient, &plaintext).expect("encrypt");
+    if let Ok(dir) = std::env::var("FERRUM_C4GH_EXPORT_DIR") {
+        let _ = std::fs::write(
+            PathBuf::from(dir).join("rust_encrypted_to_openssh.c4gh"),
+            &ct,
+        );
+    }
+    let got = decrypt_with_openssh_key(&ct, sec, "openssh-roundtrip").await;
+    assert_eq!(got, plaintext);
+}
