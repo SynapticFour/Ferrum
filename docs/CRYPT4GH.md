@@ -174,6 +174,8 @@ Ferrum’s Crypt4GH layer is compliant with the **Crypt4GH v1** specification. A
 - [crypt4gh-rust](https://crates.io/crates/crypt4gh) (Rust)
 - [crypt4gh](https://pypi.org/project/crypt4gh/) (Python, EGA-archive)
 
+Key files loaded from a path (`load_recipient_keys`, node keys) may be Crypt4GH key files or OpenSSH ed25519 keys. An OpenSSH key is converted to X25519 as libsodium does (`crypto_sign_ed25519_pk_to_curve25519` / `_sk_to_curve25519`), so a file encrypted to an OpenSSH key opens in the Python tool and the reverse. `crates/ferrum-crypt4gh/tests/interop.rs` checks both directions with a test-only key. The HTTP header for a download rewrap still takes a raw X25519 key, never an OpenSSH key.
+
 ---
 
 *[← Documentation index](README.md)*
