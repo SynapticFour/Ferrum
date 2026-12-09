@@ -3,6 +3,7 @@
 
 use crate::error::{FerrumError, Result};
 use crate::pool::FerrumPool;
+use crate::timefmt::WireTime;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
@@ -137,7 +138,7 @@ pub async fn list_accounts(pool: &FerrumPool) -> Result<Vec<EdgeOperatorAccount>
                         id,
                         username,
                         role,
-                        created_time: created_time.to_rfc3339(),
+                        created_time: created_time.wire_rfc3339(),
                         disabled,
                     },
                 )
@@ -194,7 +195,7 @@ pub async fn verify_account_pin(
                 id,
                 username,
                 role,
-                created_time: created_time.to_rfc3339(),
+                created_time: created_time.wire_rfc3339(),
                 disabled,
             })
         }

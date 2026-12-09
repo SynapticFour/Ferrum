@@ -14,6 +14,7 @@ use axum::{
     Json,
 };
 use bytes::Bytes;
+use ferrum_core::timefmt::WireTime;
 use ferrum_core::{FerrumError, Organization, ServiceInfo, ServiceType};
 use ferrum_crypt4gh::{
     recipient_keys_from_pubkey, stream_decrypt, stream_reencrypt, KeyStore, LocalKeyStore,
@@ -292,7 +293,7 @@ pub async fn get_access(
         if backend.eq_ignore_ascii_case("s3") || backend.eq_ignore_ascii_case("minio") {
             let expires_secs: i64 = 3600;
             url.expires_at =
-                Some((chrono::Utc::now() + chrono::Duration::seconds(expires_secs)).to_rfc3339());
+                Some((chrono::Utc::now() + chrono::Duration::seconds(expires_secs)).wire_rfc3339());
             let expires = std::time::Duration::from_secs(expires_secs as u64);
             match presigner.presign(key.as_str(), range, expires).await {
                 Ok(presigned) => url.url = presigned,

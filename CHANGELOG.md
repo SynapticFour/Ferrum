@@ -4,6 +4,7 @@ All notable changes to this project will be documented in this file. The format 
 
 ## [Unreleased]
 
+- **Timestamp formats are pinned before chrono is replaced (#142, ADR-040, docs/TIME-MIGRATION.md).** New `ferrum_core::timefmt` (`WireTime::wire_rfc3339`, `wire_millis_z`, `wire_micros_z`, `parse_rfc3339`); every formatting and parsing call site uses it. Golden tests pin all four wire formats and serde output, and a test pins the residency audit hash. No output changes.
 - **UI: external DRS URLs are recognised by host, not by substring** (CodeQL `js/incomplete-url-substring-sanitization`). `drsStorage.ts` parses the access URL and compares its host, so `https://evil.example/raw.githubusercontent.com/…` no longer counts as an external 1000 Genomes/GitHub/FTP pointer. The check only labels objects in the UI; it never granted access.
 - **Android edge build (experimental, ADR-039).** CI builds the edge gateway for `aarch64-linux-android` and `x86_64-linux-android` and runs the DRS ingest-stream smoke on Android 10 and 14 emulator images. This is not a run on a physical phone and not a field target; the Pi 5 stays the supported board (ADR-026). [FIELD-MOBILE.md](docs/FIELD-MOBILE.md).
 - **iOS edge build (experimental, ADR-039).** CI builds the edge gateway and the new `ferrum-mobile` library for iOS devices and the simulator, packages `FerrumMobile.xcframework`, and runs the smoke plus an in-process start/stop/restart test in the iOS Simulator. Not a device run.

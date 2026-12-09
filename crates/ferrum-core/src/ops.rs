@@ -5,6 +5,7 @@ use crate::config::FerrumConfig;
 use crate::error::{FerrumError, Result};
 use crate::pool::FerrumPool;
 use crate::sync_export::resolve_objects_root;
+use crate::timefmt::WireTime;
 use flate2::write::GzEncoder;
 use flate2::Compression;
 use serde::{Deserialize, Serialize};
@@ -73,7 +74,7 @@ pub fn create_field_backup(
     let objects_root = resolve_objects_root(cfg);
     let manifest = BackupManifest {
         version: BACKUP_VERSION,
-        created_at: chrono::Utc::now().to_rfc3339(),
+        created_at: chrono::Utc::now().wire_rfc3339(),
         includes_objects: include_objects,
         sqlite_entry: DB_ENTRY.into(),
         objects_prefix: OBJECTS_PREFIX.into(),

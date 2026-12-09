@@ -13,6 +13,7 @@ use axum::{
     Json,
 };
 use chrono::{DateTime, Utc};
+use ferrum_core::timefmt::{parse_rfc3339, WireTime};
 use futures_util::stream::StreamExt;
 use http_body_util::BodyExt;
 use std::convert::Infallible;
@@ -760,8 +761,8 @@ pub async fn get_run_status(
         let snapshot = serde_json::json!({
             "run_id": run_id,
             "state": state_row.as_str(),
-            "start_time": start_time.map(|t| t.to_rfc3339()),
-            "last_updated": Utc::now().to_rfc3339(),
+            "start_time": start_time.map(|t| t.wire_rfc3339()),
+            "last_updated": Utc::now().wire_rfc3339(),
             "engine": engine,
             "engine_pid": engine_pid,
         });
@@ -848,8 +849,8 @@ pub async fn get_run_log(
         .map(|(name, cmd, st, et, stdout, stderr, exit_code)| Log {
             name: Some(name),
             cmd: Some(cmd),
-            start_time: st.map(|t| t.to_rfc3339()),
-            end_time: et.map(|t| t.to_rfc3339()),
+            start_time: st.map(|t| t.wire_rfc3339()),
+            end_time: et.map(|t| t.wire_rfc3339()),
             stdout,
             stderr,
             exit_code,
@@ -857,8 +858,8 @@ pub async fn get_run_log(
         .unwrap_or_else(|| Log {
             name: Some("main".to_string()),
             cmd: None,
-            start_time: start_time.map(|t| t.to_rfc3339()),
-            end_time: end_time.map(|t| t.to_rfc3339()),
+            start_time: start_time.map(|t| t.wire_rfc3339()),
+            end_time: end_time.map(|t| t.wire_rfc3339()),
             stdout: None,
             stderr: None,
             exit_code: None,
@@ -1279,8 +1280,8 @@ pub async fn export_ro_crate(
         crate::ro_crate::reference_genome_from_engine_params(&workflow_engine_params);
     let date_published = end_time
         .or(start_time)
-        .map(|t| t.to_rfc3339())
-        .unwrap_or_else(|| chrono::Utc::now().to_rfc3339());
+        .map(|t| t.wire_rfc3339())
+        .unwrap_or_else(|| chrono::Utc::now().wire_rfc3339());
     let mut input_parts: Vec<serde_json::Value> = Vec::new();
     let mut output_parts: Vec<serde_json::Value> = Vec::new();
     let pool = app.repo.pool();
@@ -1771,16 +1772,8 @@ pub async fn get_cost_summary(
         .metrics
         .as_ref()
         .ok_or_else(|| WesError::Other(anyhow::anyhow!("metrics not configured")))?;
-    let to_date = q
-        .to_date
-        .as_deref()
-        .and_then(|s| chrono::DateTime::parse_from_rfc3339(s).ok())
-        .map(|dt| dt.with_timezone(&chrono::Utc));
-    let from_date = q
-        .from_date
-        .as_deref()
-        .and_then(|s| chrono::DateTime::parse_from_rfc3339(s).ok())
-        .map(|dt| dt.with_timezone(&chrono::Utc));
+    let to_date = q.to_date.as_deref().and_then(|s| parse_rfc3339(s).ok());
+    let from_date = q.from_date.as_deref().and_then(|s| parse_rfc3339(s).ok());
     let runs = app.repo.list_runs_for_cost(from_date, to_date).await?;
     let total_runs = runs.len() as u64;
     let mut total_cost = 0.0;

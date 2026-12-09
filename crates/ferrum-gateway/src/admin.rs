@@ -8,6 +8,7 @@ use axum::{
     routing::{get, post},
     Json, Router,
 };
+use ferrum_core::timefmt::WireTime;
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 
@@ -306,7 +307,7 @@ async fn list_security_events(
                             ip_address,
                             resource_id,
                             details,
-                            occurred_at: occurred_at.map(|t| t.to_rfc3339()),
+                            occurred_at: occurred_at.map(|t| t.wire_rfc3339()),
                         },
                     )
                     .collect(),

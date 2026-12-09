@@ -5,6 +5,7 @@
 use crate::config::SyncConfig;
 use crate::error::{FerrumError, Result};
 use crate::pool::FerrumPool;
+use crate::timefmt::WireTime;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -428,8 +429,8 @@ pub async fn list_queue_items(
                             resume_token,
                             crypt4gh,
                             metadata_ref,
-                            created_at.to_rfc3339(),
-                            last_attempt_at.map(|t| t.to_rfc3339()),
+                            created_at.wire_rfc3339(),
+                            last_attempt_at.map(|t| t.wire_rfc3339()),
                             error_message,
                         )
                     },
@@ -548,8 +549,8 @@ pub async fn list_pending_for_target(
                             resume_token,
                             crypt4gh,
                             metadata_ref,
-                            created_at.to_rfc3339(),
-                            last_attempt_at.map(|t| t.to_rfc3339()),
+                            created_at.wire_rfc3339(),
+                            last_attempt_at.map(|t| t.wire_rfc3339()),
                             error_message,
                         )
                     },

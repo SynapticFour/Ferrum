@@ -9,7 +9,8 @@
 
 use crate::error::{FerrumError, Result};
 use crate::pool::FerrumPool;
-use chrono::{DateTime, SecondsFormat, Utc};
+use crate::timefmt::{parse_rfc3339, WireTime};
+use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use sqlx::Connection;
@@ -218,10 +219,10 @@ impl ResidencyAuditLog {
             FerrumPool::Sqlite(p) => {
                 let mut qb = sqlx::QueryBuilder::<sqlx::Sqlite>::new(SELECT);
                 if let Some(f) = from {
-                    qb.push(" AND timestamp >= ").push_bind(f.to_rfc3339());
+                    qb.push(" AND timestamp >= ").push_bind(f.wire_rfc3339());
                 }
                 if let Some(t) = to {
-                    qb.push(" AND timestamp <= ").push_bind(t.to_rfc3339());
+                    qb.push(" AND timestamp <= ").push_bind(t.wire_rfc3339());
                 }
                 if !is_admin {
                     if let Some(r) = requester {
@@ -416,9 +417,7 @@ impl From<ResidencyRowSqlite> for ResidencyAuditEntry {
     fn from(r: ResidencyRowSqlite) -> Self {
         Self {
             id: r.id,
-            timestamp: DateTime::parse_from_rfc3339(&r.timestamp)
-                .map(|dt| dt.with_timezone(&Utc))
-                .unwrap_or_else(|_| Utc::now()),
+            timestamp: parse_rfc3339(&r.timestamp).unwrap_or_else(|_| Utc::now()),
             event_type: r.event_type,
             drs_id: r.drs_id,
             requester: r.requester,
@@ -443,7 +442,7 @@ struct CanonicalAuditFields<'a> {
 }
 
 fn canonical_timestamp(ts: &DateTime<Utc>) -> String {
-    timestamp_for_hash(*ts).to_rfc3339_opts(SecondsFormat::Micros, true)
+    timestamp_for_hash(*ts).wire_micros_z()
 }
 
 fn timestamp_for_hash(ts: DateTime<Utc>) -> DateTime<Utc> {
@@ -504,4 +503,37 @@ pub async fn last_transaction_id(pool: &FerrumPool) -> Result<Option<i64>> {
 
 pub fn residency_delete_blocked() -> FerrumError {
     FerrumError::ValidationError("residency_audit is append-only; DELETE not allowed".into())
+}
+
+#[cfg(test)]
+mod hash_pin_tests {
+    use super::*;
+    use chrono::TimeZone;
+
+    /// The residency audit chain hashes this exact JSON. Stored chains are checked
+    /// against it forever, so a change here (for example from replacing chrono,
+    /// issue #142) would make every existing chain fail `verify_chain`.
+    #[test]
+    fn canonical_json_and_hash_are_pinned() {
+        let ts = Utc.timestamp_opt(1_765_267_200, 123_456_789).unwrap();
+        let fields = CanonicalAuditFields {
+            timestamp: &ts,
+            event_type: "drs_access",
+            drs_id: Some("obj-1"),
+            requester: Some("alice"),
+            destination: None,
+            data_left_node: false,
+            bytes_transferred: Some(42),
+            prev_hash: GENESIS_HASH,
+        };
+        let json = canonical_json(&fields);
+        assert!(
+            json.contains("\"timestamp\":\"2025-12-09T08:00:00.123456Z\""),
+            "{json}"
+        );
+        assert_eq!(
+            sha256_hex(&json),
+            "7802578dca2d5a1f1ff62626513c993d986c54fc13355ab2e34237b6748d1838"
+        );
+    }
 }
