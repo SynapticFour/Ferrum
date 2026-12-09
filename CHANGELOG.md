@@ -4,6 +4,8 @@ All notable changes to this project will be documented in this file. The format 
 
 ## [Unreleased]
 
+- Demo compose and `docs/COMPOSE-IMAGE-PINS.md` pin the published `v0.3.22-full-infra` and `ferrum-ui:v0.3.22` indexes from image workflow 48105884909.
+
 ## [0.3.22] - 2026-12-08
 
 Tag `v0.3.22`. The crate version reported by `/health` and service-info matches this image tag. `v0.3.21` is not retagged; that image already contains the schema fix and still prints `0.3.20`.
