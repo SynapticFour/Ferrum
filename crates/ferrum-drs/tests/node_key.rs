@@ -162,3 +162,59 @@ async fn no_key_directory_or_generation_off_fails_closed() {
     assert!(err.contains("generate_node_key = false"), "{err}");
     assert!(!dir.exists());
 }
+
+#[tokio::test]
+async fn range_on_an_encrypted_object_returns_plaintext_bytes() {
+    use http::{Request, StatusCode};
+    use tower::ServiceExt;
+    let tmp = tempfile::tempdir().unwrap();
+    let s = Arc::new(state(Some(tmp.path().join(".crypt4gh-keys")), tmp.path()).await);
+    prepare_node_key(&s, true).await.unwrap();
+    // Three segments and a bit, so ranges cross segment boundaries.
+    let payload: Vec<u8> = (0..(3 * 65_536 + 777))
+        .map(|i| (i * 13 % 251) as u8)
+        .collect();
+    let resp = process_upload_from_parts(
+        Arc::clone(&s),
+        None,
+        ParsedMultipartUpload {
+            file_name: Some("reads.bam".into()),
+            data: payload.clone(),
+            ..Default::default()
+        },
+    )
+    .await
+    .unwrap();
+    let app = axum::Router::new()
+        .route(
+            "/objects/:object_id/stream",
+            axum::routing::get(ferrum_drs::handlers::get_object_stream),
+        )
+        .with_state(Arc::clone(&s));
+
+    for (a, b) in [
+        (0usize, 99usize),
+        (65_530, 65_545),
+        (131_000, payload.len() - 1),
+    ] {
+        let req = Request::builder()
+            .uri(format!("/objects/{}/stream", resp.id))
+            .header("range", format!("bytes={a}-{b}"))
+            .body(axum::body::Body::empty())
+            .unwrap();
+        let r = app.clone().oneshot(req).await.unwrap();
+        assert_eq!(r.status(), StatusCode::PARTIAL_CONTENT, "{a}-{b}");
+        assert_eq!(
+            r.headers()["content-range"].to_str().unwrap(),
+            format!("bytes {a}-{b}/{}", payload.len())
+        );
+        assert_eq!(
+            r.headers()["x-ferrum-drs-stream-path"].to_str().unwrap(),
+            "crypt4gh_decrypt_range"
+        );
+        let body = axum::body::to_bytes(r.into_body(), usize::MAX)
+            .await
+            .unwrap();
+        assert_eq!(body.as_ref(), &payload[a..=b], "{a}-{b}");
+    }
+}

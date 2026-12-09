@@ -38,7 +38,10 @@ htsget-rs reads BAI for BAM and TBI for VCF.gz, so a CSI index is not used for t
 
 ## Crypt4GH objects
 
-For an object stored encrypted (`is_encrypted`), a region or header request needs the requester's X25519 public key in the header `X-Crypt4GH-Public-Key` (or `Htsget-Context-Public-Key`, as htsget-rs names it): base64 of the raw 32-byte key or of a Crypt4GH public key file. Without it the request returns **400**.
+Uploads are encrypted by default (ADR-041), so most objects, and their indexes, are Crypt4GH at rest. Two kinds of client are served:
+
+- **Standard clients (samtools, IGV, htslib), no key header:** the ticket is **plaintext**. Ferrum cuts the region from the decrypted file and index through a read-only plaintext view, and the ticket URLs are `/stream` with `Range` headers; `/stream` decrypts only the 64 KiB segments a range touches (`X-Ferrum-DRS-Stream-Path: crypt4gh_decrypt_range`). The bytes travel over TLS. `encryption.crypt4gh_decrypt_stream = false` turns this off; such requests then return **400** and ask for a key.
+- **Crypt4GH clients:** send the requester's X25519 public key in `X-Crypt4GH-Public-Key` (or `Htsget-Context-Public-Key`, as htsget-rs names it): base64 of the raw 32-byte key or of a Crypt4GH public key file. The ticket is then encrypted for that key, as below.
 
 The ticket starts with a Crypt4GH header re-encrypted for that key, with a data edit list, followed by ranges of the stored ciphertext (`/stream?raw=true`). The client decrypts the concatenation with its own private key. The node key never leaves the node; it is read from `encryption.crypt4gh_key_dir` / `{crypt4gh_master_key_id}.sec`, as for DRS. The index object stays plain.
 
@@ -55,7 +58,7 @@ Limits for Crypt4GH region tickets:
 | `FERRUM_PUBLIC_BASE_URL` | Scheme + host (+ optional port) prepended to ticket URLs, e.g. `http://127.0.0.1:8080`. When unset, the ticket URL base is `https://` plus `FERRUM_DRS_HOSTNAME`. That hostname defaults to `localhost`, so the default ticket URL base is `https://localhost`. |
 | `FERRUM_DRS_HOSTNAME` | Must match DRS URI host and the host embedded in DRS access URLs. |
 
-For plain objects, `Range` on `/stream` reads only the requested bytes from storage (local seek, S3 `Range`, OpenDAL range read). On Crypt4GH objects `/stream` decrypts for the caller and rejects `Range`; `/stream?raw=true` returns the stored ciphertext and accepts `Range`, which is what Crypt4GH tickets use.
+For plain objects, `Range` on `/stream` reads only the requested bytes from storage (local seek, S3 `Range`, OpenDAL range read). On Crypt4GH objects `/stream` decrypts for the caller and answers `Range` with plaintext bytes, reading and decrypting only the segments the range touches (a resume token works the same way); `/stream?raw=true` returns the stored ciphertext and accepts `Range`, which is what Crypt4GH tickets use.
 
 Use the same `Authorization: Bearer …` (or demo auth) as for DRS when fetching the stream if the object is dataset-controlled. Ticket requests run the same dataset checks as DRS.
 

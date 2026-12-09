@@ -92,6 +92,7 @@ async fn fixture() -> Fixture {
         storage: Some(storage.clone()),
         crypt4gh_key_dir: Some(key_dir.clone()),
         crypt4gh_master_key_id: "node".into(),
+        crypt4gh_decrypt_stream: true,
     });
     let app = axum::Router::new()
         .route(
@@ -682,7 +683,7 @@ async fn region_errors_are_htsget_errors() {
 }
 
 #[tokio::test]
-async fn crypt4gh_region_ticket_decrypts_with_the_client_key_only() {
+async fn crypt4gh_region_ticket_plaintext_without_key_crypt4gh_with_key() {
     let f = fixture().await;
     let (bam_bytes, bai, expect) = make_bam(20_000, 200, Layout::Htslib);
 
@@ -719,9 +720,31 @@ async fn crypt4gh_region_ticket_decrypts_with_the_client_key_only() {
     .await;
 
     let path = "/ga4gh/htsget/v1/reads/c4gh1?referenceName=chr1&start=2000000&end=2004000";
-    // Without a public key the request is refused (the ticket must be encrypted for someone).
-    let (status, _) = get_ticket(&f.app, path, &[]).await;
-    assert_eq!(status, StatusCode::BAD_REQUEST);
+    // Without a public key (samtools, IGV) the ticket is plaintext (ADR-041): the region
+    // is cut from the decrypted BAM and DRS /stream decrypts only the touched segments.
+    let (status, plain_ticket) = get_ticket(&f.app, path, &[]).await;
+    assert_eq!(status, StatusCode::OK, "{plain_ticket}");
+    assert!(
+        !plain_ticket.to_string().contains("raw=true"),
+        "plaintext ticket must not point at the raw Crypt4GH bytes: {plain_ticket}"
+    );
+    let (plain_region, _) = fetch(&f.app, &plain_ticket).await;
+    assert!(
+        !plain_region.starts_with(b"crypt4gh"),
+        "client receives plaintext"
+    );
+    let got: BTreeSet<String> = bam_names(&plain_region).into_iter().collect();
+    let want = expected(&expect, 0, 2_000_000, 2_004_000);
+    assert!(!want.is_empty());
+    assert!(
+        want.is_subset(&got),
+        "plaintext ticket misses {:?}",
+        want.difference(&got).collect::<Vec<_>>()
+    );
+    assert!(
+        got.len() < expect.len() / 4,
+        "plaintext ticket is a region, not the file"
+    );
 
     let client = crypt4gh::keys::generate_private_key().unwrap();
     let (client_sk, client_pk) = client.split_at(32);
@@ -1156,4 +1179,55 @@ async fn crypt4gh_bcf_regions_are_refused_not_served_broken() {
     // The whole object is still available.
     let (status, _) = get_ticket(&f.app, "/ga4gh/htsget/v1/variants/ebcf?format=BCF", &[]).await;
     assert_eq!(status, StatusCode::OK);
+}
+
+/// ADR-041 default: both the BAM and its index are uploaded encrypted. A standard client
+/// (no Crypt4GH key) still gets a correct plaintext region.
+#[tokio::test]
+async fn encrypted_bam_and_encrypted_index_serve_plaintext_regions() {
+    let f = fixture().await;
+    let (bam_bytes, bai, expect) = make_bam(20_000, 200, Layout::Htslib);
+    let node_pub = crypt4gh::keys::get_public_key(f.key_dir.join("node.pub")).unwrap();
+    let enc = |plain: &[u8]| ferrum_crypt4gh::encrypt_bytes_for_pubkey(&node_pub, plain).unwrap();
+    register(
+        &f,
+        "both1",
+        "both.bam",
+        "application/vnd.ga4gh.bam",
+        &enc(&bam_bytes),
+        true,
+    )
+    .await;
+    register(
+        &f,
+        "both1bai",
+        "both.bam.bai",
+        "application/octet-stream",
+        &enc(&bai),
+        true,
+    )
+    .await;
+
+    for (start, end) in [
+        (2_000_000u64, 2_004_000u64),
+        (100, 50_000),
+        (3_900_000, 3_999_999),
+    ] {
+        let path =
+            format!("/ga4gh/htsget/v1/reads/both1?referenceName=chr1&start={start}&end={end}");
+        let (status, ticket) = get_ticket(&f.app, &path, &[]).await;
+        assert_eq!(status, StatusCode::OK, "{ticket}");
+        let (bytes, _) = fetch(&f.app, &ticket).await;
+        let got: BTreeSet<String> = bam_names(&bytes).into_iter().collect();
+        let want = expected(&expect, 0, start as usize, end as usize);
+        assert!(
+            want.is_subset(&got),
+            "{start}-{end}: missing {:?}",
+            want.difference(&got).collect::<Vec<_>>()
+        );
+    }
+    // Header only.
+    let (status, ticket) =
+        get_ticket(&f.app, "/ga4gh/htsget/v1/reads/both1?class=header", &[]).await;
+    assert_eq!(status, StatusCode::OK, "{ticket}");
 }
