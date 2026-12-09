@@ -6,6 +6,7 @@ All notable changes to this project will be documented in this file. The format 
 
 - **OpenSSH ed25519 keys work with Crypt4GH.** The vendored `crypt4gh` copied the ed25519 bytes instead of converting them to X25519, so a file encrypted to an OpenSSH public key could not be opened by anyone, and files the Python tool encrypted to an OpenSSH key did not open in Ferrum. The conversion now follows libsodium (Edwards to Montgomery for the public key, SHA-512 and clamping for the secret). New interop tests decrypt a Python file encrypted to an OpenSSH key and round-trip Ferrum's own encryption; both failed before.
 - **RUSTSEC-2026-0620 cleared.** `curve25519-dalek` 4.1.3 is gone from the lockfile. The vendored `third_party/crypt4gh` uses 5.1 directly, and its key exchange no longer comes from `crypto_kx` 0.2.1 (which pins 4.x) but from `crypt4gh::kx`, which computes the same bytes (known-answer tests from `crypto_kx` 0.2.1; the Python-encrypted interop fixture still decrypts). The advisory affected 4.x only on nightly builds on AVX-512 CPUs; Ferrum builds on stable.
+- Demo compose and `docs/COMPOSE-IMAGE-PINS.md` pin the published `v0.3.22-full-infra` and `ferrum-ui:v0.3.22` indexes from image workflow 48105884909.
 
 ## [0.3.22] - 2026-12-08
 
