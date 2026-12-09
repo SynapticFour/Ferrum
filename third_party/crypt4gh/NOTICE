@@ -28,7 +28,11 @@ keys, KDF-derived keys, decrypted private-key blobs) are removed from `src/heade
 (3) `curve25519-dalek` 5.1 instead of 4.x, and `crypto_kx` 0.2.1 replaced by `src/kx.rs` (same session
 keys, known-answer tests from `crypto_kx` 0.2.1);
 (4) OpenSSH ed25519 keys are converted to X25519 as libsodium does instead of copying the bytes
-(`src/keys.rs`). Those modifications are Apache-2.0. Earlier Synaptic Four modifications (replacing `rust-crypto`) are no
+(`src/keys.rs`);
+(5) a fresh random nonce for every data segment in `encrypt` instead of one nonce reused for all
+segments (`src/lib.rs`);
+(6) passphrase-protected Crypt4GH private keys are decrypted with tag check instead of passed through
+`encrypt` (`src/keys.rs`). Those modifications are Apache-2.0. Earlier Synaptic Four modifications (replacing `rust-crypto`) are no
 longer present; upstream made the equivalent change.
 
 SPDX-License-Identifier: Apache-2.0

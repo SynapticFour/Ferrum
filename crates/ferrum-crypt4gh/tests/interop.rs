@@ -128,3 +128,36 @@ async fn test_openssh_recipient_roundtrip() {
     let got = decrypt_with_openssh_key(&ct, sec, "openssh-roundtrip").await;
     assert_eq!(got, plaintext);
 }
+
+/// Passphrase-protected Crypt4GH private key written by the Python reference
+/// (crypt4gh 1.8.6, passphrase "field-test-passphrase"; test-only key).
+fn keys_dir() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/keys")
+}
+
+fn hex(b: &[u8]) -> String {
+    b.iter().map(|x| format!("{x:02x}")).collect()
+}
+
+const PY_PASSPHRASE_SK: &str = "a595a4b309328f412147e0d6d68ae660c6c81c308c482e1db660435c57606f77";
+
+#[test]
+fn python_passphrase_key_loads_with_the_right_passphrase() {
+    let sec = keys_dir().join("python_passphrase.sec");
+    let sk = crypt4gh::keys::get_private_key(sec, Ok("field-test-passphrase".into()))
+        .expect("load passphrase-protected key");
+    assert_eq!(hex(&sk[..32]), PY_PASSPHRASE_SK);
+}
+
+#[test]
+fn python_passphrase_key_rejects_a_wrong_passphrase() {
+    let sec = keys_dir().join("python_passphrase.sec");
+    for wrong in ["wrong", ""] {
+        let res = crypt4gh::keys::get_private_key(sec.clone(), Ok(wrong.into()));
+        assert!(
+            res.is_err(),
+            "passphrase {wrong:?} must be rejected, got key {:?}",
+            res.ok().map(|k| hex(&k[..32.min(k.len())]))
+        );
+    }
+}

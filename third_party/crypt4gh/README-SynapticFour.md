@@ -16,6 +16,17 @@ statements are listed in [NOTICE](NOTICE). Synaptic Four changes:
   ed25519 bytes, so files encrypted to an OpenSSH key could not be decrypted. Tests in `src/keys.rs`
   carry values from the Python `crypt4gh` 1.8.6; `crates/ferrum-crypt4gh/tests/interop.rs` checks
   both directions.
+- **Every data segment gets its own random nonce** (`src/lib.rs`, `encrypt`). Upstream drew one
+  nonce before the segment loop and reused it for every 64 KiB segment under the same session key,
+  which breaks ChaCha20-Poly1305 (the XOR of two plaintext segments leaks, and segments can be
+  forged). The Crypt4GH specification requires a random nonce per segment. Files written before this
+  change still decrypt; their bodies should be re-encrypted (docs/CRYPT4GH.md in Ferrum).
+  `crates/ferrum-crypt4gh/tests/segment_nonces.rs` checks distinct nonces; the Python `crypt4gh`
+  1.8.6 decrypts the new output.
+- **Passphrase-protected Crypt4GH private keys are decrypted, not encrypted** (`src/keys.rs`).
+  Upstream called `encrypt`, which yields the right key for the right passphrase but never checks the
+  Poly1305 tag, so a wrong passphrase returned a wrong key without an error. Tests in
+  `crates/ferrum-crypt4gh/tests/interop.rs` use a key written by the Python reference.
 
 ## Why this version
 

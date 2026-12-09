@@ -104,6 +104,16 @@ For **reproducible** comparisons over the **GA4GH DRS API** (micro-benchmarks, d
 3. **Per-requester encryption** — Re-wrap downloads get a header encrypted for that requester’s public key.
 4. **Authorization before decryption** — Access control (e.g. Passport/Visa, dataset grants) is enforced before streaming or re-wrap.
 5. **Node key isolation** — The node private key is not returned to clients; it is used only server-side for decrypt/re-wrap.
+6. **A fresh nonce for every data segment** — required by the Crypt4GH specification and checked by `crates/ferrum-crypt4gh/tests/segment_nonces.rs`.
+
+### Objects encrypted before 2026-12-09: segment nonce reuse
+
+Until the fix of 2026-12-09, the vendored `crypt4gh` `encrypt` (from the upstream crate) used **one** random nonce for every 64 KiB segment of a file. Every Crypt4GH object Ferrum encrypted at ingest (`encrypt=true`, `default_encrypt_upload`, `encrypt_bytes_for_pubkey`) and larger than one segment has repeated nonces under its session key.
+
+- **Who can exploit it:** anyone who holds the ciphertext body but not a private key — a storage or backup operator, an S3 provider, a sync hub, someone who copies the files. Requesters who receive a re-wrapped header hold the session key anyway and gain nothing.
+- **What they get:** the XOR of any two plaintext segments of the same object (with known file structure such as BAM, CRAM or FASTQ headers, much of the plaintext can follow), and the ability to forge segments that still pass the tag check.
+- **Header re-wrapping does not repair it:** it changes the header, not the body.
+- **Remedy:** decrypt each affected object with the node key and encrypt it again with this version (new session key, fresh nonce per segment). Objects up to 64 KiB, objects uploaded already encrypted by the client, and objects never encrypted by Ferrum are not affected. An affected object is recognisable without a key: the first 12 bytes of its first two body segments are equal.
 
 ---
 

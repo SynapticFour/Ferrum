@@ -219,8 +219,10 @@ fn parse_c4gh_private_key(
 
 	log::debug!("Encrypted data: {:?}", &encrypted_data);
 
-	// TODO: Clarify why we are **encrypting** the private key in this function?
-	let privkey_plain = ChaCha20Poly1305::new(key).encrypt(nonce, encrypted_data)
+	// SynapticFour: decrypt and check the Poly1305 tag. Upstream called
+	// `encrypt` here, which returns the right 32 bytes for the right passphrase
+	// but never checks the tag, so a wrong passphrase gave a wrong key silently.
+	let privkey_plain = ChaCha20Poly1305::new(key).decrypt(nonce, encrypted_data)
 		.map_err(|_| Crypt4GHError::InvalidKeyFormat)?;
 
 	log::debug!(" nonce argument: {:?}", &nonce);
@@ -633,8 +635,7 @@ fn encode_private_key(skpk: &[u8], passphrase: &str, comment: Option<String>) ->
 
 		rnd.try_fill_bytes(&mut salt).map_err(|_| Crypt4GHError::NoRandomNonce)?;
 
-		let mut nonce_bytes = [0u8; 12];
-		rnd.fill(&mut nonce_bytes);
+		let nonce_bytes: [u8; 12] = rnd.gen();
 		let nonce_array = GenericArray::from_slice(&nonce_bytes);
 
 		let derived_key = derive_key(kdfname, passphrase, Some(salt.clone().to_vec()), Some(rounds), 32)?;
