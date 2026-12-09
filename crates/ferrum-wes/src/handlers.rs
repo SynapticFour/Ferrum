@@ -12,13 +12,13 @@ use axum::{
     },
     Json,
 };
-use chrono::{DateTime, Utc};
 use ferrum_core::timefmt::{parse_rfc3339, WireTime};
 use futures_util::stream::StreamExt;
 use http_body_util::BodyExt;
 use std::convert::Infallible;
 use std::io::Write;
 use std::sync::Arc;
+use time::OffsetDateTime;
 use tokio_stream::wrappers::BroadcastStream;
 use utoipa::{IntoParams, ToSchema};
 
@@ -762,7 +762,7 @@ pub async fn get_run_status(
             "run_id": run_id,
             "state": state_row.as_str(),
             "start_time": start_time.map(|t| t.wire_rfc3339()),
-            "last_updated": Utc::now().wire_rfc3339(),
+            "last_updated": OffsetDateTime::now_utc().wire_rfc3339(),
             "engine": engine,
             "engine_pid": engine_pid,
         });
@@ -838,8 +838,8 @@ pub async fn get_run_log(
     type RunLogRow = Option<(
         String,
         Vec<String>,
-        Option<DateTime<Utc>>,
-        Option<DateTime<Utc>>,
+        Option<OffsetDateTime>,
+        Option<OffsetDateTime>,
         Option<String>,
         Option<String>,
         Option<i32>,
@@ -1281,7 +1281,7 @@ pub async fn export_ro_crate(
     let date_published = end_time
         .or(start_time)
         .map(|t| t.wire_rfc3339())
-        .unwrap_or_else(|| chrono::Utc::now().wire_rfc3339());
+        .unwrap_or_else(|| OffsetDateTime::now_utc().wire_rfc3339());
     let mut input_parts: Vec<serde_json::Value> = Vec::new();
     let mut output_parts: Vec<serde_json::Value> = Vec::new();
     let pool = app.repo.pool();

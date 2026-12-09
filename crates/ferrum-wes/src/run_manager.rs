@@ -12,11 +12,11 @@ use crate::metrics::MetricsCollector;
 use crate::multiqc::MultiQCRunner;
 use crate::repo::WesRepo;
 use crate::types::RunState;
-use chrono::Utc;
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
+use time::OffsetDateTime;
 use tokio::sync::RwLock;
 
 pub struct RunManager {
@@ -360,7 +360,7 @@ impl RunManager {
                     let _ = self.merge_helixtest_outputs_if_needed(run_id).await;
                 }
                 if let Some(ref metrics) = self.metrics {
-                    let now = Utc::now();
+                    let now = OffsetDateTime::now_utc();
                     let _ = metrics.finalize_task(run_id, run_id, now, exit_code).await;
                     let _ = metrics.compute_run_summary(run_id).await;
                 }
@@ -413,7 +413,7 @@ impl RunManager {
 
                     let stdout_url = Some(format!("/runs/{}/logs/stdout", run_id));
                     let stderr_url = Some(format!("/runs/{}/logs/stderr", run_id));
-                    let end = end_time.unwrap_or_else(Utc::now);
+                    let end = end_time.unwrap_or_else(OffsetDateTime::now_utc);
                     let _ = self
                         .repo
                         .upsert_run_log(

@@ -30,6 +30,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 use std::task::{Context, Poll};
 use std::time::{Duration, Instant};
+use time::OffsetDateTime;
 use tokio::io::{AsyncReadExt, AsyncWrite};
 use tokio::sync::mpsc;
 use tokio_stream::wrappers::ReceiverStream;
@@ -292,8 +293,9 @@ pub async fn get_access(
     {
         if backend.eq_ignore_ascii_case("s3") || backend.eq_ignore_ascii_case("minio") {
             let expires_secs: i64 = 3600;
-            url.expires_at =
-                Some((chrono::Utc::now() + chrono::Duration::seconds(expires_secs)).wire_rfc3339());
+            url.expires_at = Some(
+                (OffsetDateTime::now_utc() + time::Duration::seconds(expires_secs)).wire_rfc3339(),
+            );
             let expires = std::time::Duration::from_secs(expires_secs as u64);
             match presigner.presign(key.as_str(), range, expires).await {
                 Ok(presigned) => url.url = presigned,

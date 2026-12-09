@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Request/response types for Cohort API.
 
-use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
+use time::OffsetDateTime;
 use utoipa::ToSchema;
 
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
@@ -16,8 +16,10 @@ pub struct CohortSummary {
     pub is_frozen: bool,
     pub sample_count: i32,
     pub tags: Vec<String>,
-    pub created_at: DateTime<Utc>,
-    pub updated_at: DateTime<Utc>,
+    #[serde(with = "ferrum_core::timefmt::serde_utc")]
+    pub created_at: OffsetDateTime,
+    #[serde(with = "ferrum_core::timefmt::serde_utc")]
+    pub updated_at: OffsetDateTime,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
@@ -32,8 +34,10 @@ pub struct CohortDetail {
     pub sample_count: i32,
     pub tags: Vec<String>,
     pub filter_criteria: serde_json::Value,
-    pub created_at: DateTime<Utc>,
-    pub updated_at: DateTime<Utc>,
+    #[serde(with = "ferrum_core::timefmt::serde_utc")]
+    pub created_at: OffsetDateTime,
+    #[serde(with = "ferrum_core::timefmt::serde_utc")]
+    pub updated_at: OffsetDateTime,
 }
 
 #[derive(Debug, Clone, Deserialize, ToSchema)]
@@ -62,7 +66,8 @@ pub struct CohortSample {
     pub sample_id: String,
     pub drs_object_ids: Vec<String>,
     pub phenotype: serde_json::Value,
-    pub added_at: DateTime<Utc>,
+    #[serde(with = "ferrum_core::timefmt::serde_utc")]
+    pub added_at: OffsetDateTime,
     pub added_by: String,
 }
 
@@ -132,7 +137,8 @@ pub struct CohortVersionInfo {
     pub id: String,
     pub cohort_id: String,
     pub version: i32,
-    pub created_at: DateTime<Utc>,
+    #[serde(with = "ferrum_core::timefmt::serde_utc")]
+    pub created_at: OffsetDateTime,
     pub created_by: String,
     pub note: Option<String>,
 }

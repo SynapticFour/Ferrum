@@ -2,9 +2,9 @@
 //! Timestamp text formats used on the wire, in the database and in audit hashes.
 //!
 //! Every place that turns a timestamp into text, or text into a timestamp, goes
-//! through this module. Issue #142 replaces `chrono` with `time` (ADR-040); that
-//! switch must keep these strings byte for byte, and the tests below check both
-//! types against the same golden strings. See `docs/TIME-MIGRATION.md`.
+//! through this module. Issue #142 replaced `chrono` with `time` (ADR-040) without
+//! changing these strings; the golden strings in the tests were taken from chrono
+//! and pin them. See `docs/TIME-MIGRATION.md`.
 //!
 //! | Method              | Example                              | Used for |
 //! |---------------------|--------------------------------------|----------|
@@ -19,10 +19,10 @@
 //! `OffsetDateTime` itself; use [`serde_utc`] / [`serde_utc_opt`] on struct
 //! fields of that type.
 //!
-//! [`chrono_to_time`] and [`time_to_chrono`] exist only while crates move one at
-//! a time; they go away with chrono (step 5).
+//! In SQLite, timestamps are stored as text. Bind `ts.wire_rfc3339()`, not the
+//! `OffsetDateTime` itself: sqlx would write `time`'s own RFC 3339 (`Z`, trimmed
+//! fraction), which sorts differently from the rows already stored.
 
-use chrono::{DateTime, SecondsFormat, Utc};
 use time::{OffsetDateTime, UtcOffset};
 
 /// Formats a UTC timestamp the way Ferrum writes it on the wire.
@@ -33,20 +33,6 @@ pub trait WireTime {
     fn wire_millis_z(&self) -> String;
     /// RFC 3339, `Z`, always six fraction digits (residency audit hash input).
     fn wire_micros_z(&self) -> String;
-}
-
-impl WireTime for DateTime<Utc> {
-    fn wire_rfc3339(&self) -> String {
-        self.to_rfc3339()
-    }
-
-    fn wire_millis_z(&self) -> String {
-        self.to_rfc3339_opts(SecondsFormat::Millis, true)
-    }
-
-    fn wire_micros_z(&self) -> String {
-        self.to_rfc3339_opts(SecondsFormat::Micros, true)
-    }
 }
 
 /// Fraction digits written after the seconds.
@@ -106,19 +92,14 @@ pub fn wire_serde(ts: &OffsetDateTime) -> String {
     format_utc(ts, Fraction::Auto, true)
 }
 
-/// Parses any RFC 3339 timestamp (`Z` or a numeric offset) into UTC.
-pub fn parse_rfc3339(s: &str) -> Result<DateTime<Utc>, chrono::ParseError> {
-    DateTime::parse_from_rfc3339(s).map(|dt| dt.with_timezone(&Utc))
-}
-
-/// Error from [`parse_rfc3339_time`].
+/// Error from [`parse_rfc3339`].
 #[derive(Debug, thiserror::Error)]
 #[error("invalid RFC 3339 timestamp: {0}")]
 pub struct TimeParseError(#[from] time::error::Parse);
 
 /// Parses any RFC 3339 timestamp (`Z`, `z` or a numeric offset) into UTC.
-/// Accepts the same inputs as [`parse_rfc3339`].
-pub fn parse_rfc3339_time(s: &str) -> Result<OffsetDateTime, TimeParseError> {
+/// Accepts what chrono's `DateTime::parse_from_rfc3339` accepted.
+pub fn parse_rfc3339(s: &str) -> Result<OffsetDateTime, TimeParseError> {
     // chrono accepts a lower-case `t` / `z`; time's RFC 3339 parser does not.
     let normalized;
     let input = if s.contains(['t', 'z']) {
@@ -129,23 +110,6 @@ pub fn parse_rfc3339_time(s: &str) -> Result<OffsetDateTime, TimeParseError> {
     };
     let parsed = OffsetDateTime::parse(input, &time::format_description::well_known::Rfc3339)?;
     Ok(parsed.to_offset(UtcOffset::UTC))
-}
-
-/// chrono → time, for crates that already use `time` while a neighbour still uses chrono.
-pub fn chrono_to_time(ts: DateTime<Utc>) -> OffsetDateTime {
-    let nanos =
-        i128::from(ts.timestamp()) * 1_000_000_000 + i128::from(ts.timestamp_subsec_nanos());
-    OffsetDateTime::from_unix_timestamp_nanos(nanos)
-        .expect("chrono DateTime<Utc> is within time's range")
-}
-
-/// time → chrono, the reverse of [`chrono_to_time`].
-pub fn time_to_chrono(ts: OffsetDateTime) -> DateTime<Utc> {
-    let nanos = ts.unix_timestamp_nanos();
-    let secs = nanos.div_euclid(1_000_000_000) as i64;
-    let sub = nanos.rem_euclid(1_000_000_000) as u32;
-    DateTime::<Utc>::from_timestamp(secs, sub)
-        .expect("time OffsetDateTime is within chrono's range")
 }
 
 /// `#[serde(with = "ferrum_core::timefmt::serde_utc")]` for `OffsetDateTime` fields.
@@ -160,7 +124,7 @@ pub mod serde_utc {
 
     pub fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<OffsetDateTime, D::Error> {
         let text = String::deserialize(d)?;
-        super::parse_rfc3339_time(&text).map_err(serde::de::Error::custom)
+        super::parse_rfc3339(&text).map_err(serde::de::Error::custom)
     }
 }
 
@@ -180,7 +144,7 @@ pub mod serde_utc_opt {
         d: D,
     ) -> Result<Option<OffsetDateTime>, D::Error> {
         Option::<String>::deserialize(d)?
-            .map(|text| super::parse_rfc3339_time(&text).map_err(serde::de::Error::custom))
+            .map(|text| super::parse_rfc3339(&text).map_err(serde::de::Error::custom))
             .transpose()
     }
 }
@@ -188,20 +152,14 @@ pub mod serde_utc_opt {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use chrono::TimeZone;
 
-    /// 2025-12-09T08:00:00Z plus the given nanoseconds, as chrono.
-    fn at(nanos: u32) -> DateTime<Utc> {
-        Utc.timestamp_opt(1_765_267_200, nanos).unwrap()
-    }
-
-    /// The same instant as `time`.
+    /// 2025-12-09T08:00:00Z plus the given nanoseconds.
     fn at_t(nanos: u32) -> OffsetDateTime {
         OffsetDateTime::from_unix_timestamp_nanos(1_765_267_200 * 1_000_000_000 + i128::from(nanos))
             .unwrap()
     }
 
-    // (nanos, wire_rfc3339, wire_millis_z, wire_micros_z, serde)
+    // (nanos, wire_rfc3339, wire_millis_z, wire_micros_z, serde), as chrono 0.4.45 wrote them.
     const GOLDEN: &[(u32, &str, &str, &str, &str)] = &[
         (
             0,
@@ -258,7 +216,6 @@ mod tests {
     #[test]
     fn wire_rfc3339_is_pinned() {
         for (n, want, _, _, _) in GOLDEN {
-            assert_eq!(at(*n).wire_rfc3339(), *want, "chrono nanos={n}");
             assert_eq!(at_t(*n).wire_rfc3339(), *want, "time nanos={n}");
         }
     }
@@ -266,7 +223,6 @@ mod tests {
     #[test]
     fn wire_millis_z_is_pinned_and_truncates() {
         for (n, _, want, _, _) in GOLDEN {
-            assert_eq!(at(*n).wire_millis_z(), *want, "chrono nanos={n}");
             assert_eq!(at_t(*n).wire_millis_z(), *want, "time nanos={n}");
         }
     }
@@ -274,7 +230,6 @@ mod tests {
     #[test]
     fn wire_micros_z_is_pinned_and_truncates() {
         for (n, _, _, want, _) in GOLDEN {
-            assert_eq!(at(*n).wire_micros_z(), *want, "chrono nanos={n}");
             assert_eq!(at_t(*n).wire_micros_z(), *want, "time nanos={n}");
         }
     }
@@ -282,11 +237,6 @@ mod tests {
     #[test]
     fn serde_of_timestamp_type_is_pinned() {
         for (n, _, _, _, want) in GOLDEN {
-            assert_eq!(
-                serde_json::to_string(&at(*n)).unwrap(),
-                *want,
-                "chrono nanos={n}"
-            );
             let holder = Holder {
                 t: at_t(*n),
                 o: Some(at_t(*n)),
@@ -311,8 +261,6 @@ mod tests {
     #[test]
     fn serde_round_trips() {
         for (n, _, _, _, json) in GOLDEN {
-            let back: DateTime<Utc> = serde_json::from_str(json).unwrap();
-            assert_eq!(back, at(*n));
             let holder: Holder = serde_json::from_str(&format!("{{\"t\":{json}}}")).unwrap();
             assert_eq!(
                 holder,
@@ -333,58 +281,40 @@ mod tests {
 
     #[test]
     fn parse_accepts_z_and_offsets() {
-        let want = at(123_000_000);
         for s in [
             "2025-12-09T08:00:00.123Z",
             "2025-12-09T08:00:00.123+00:00",
             "2025-12-09T09:00:00.123+01:00",
             "2025-12-09T08:00:00.123z",
         ] {
-            assert_eq!(parse_rfc3339(s).unwrap(), want, "chrono {s}");
-            assert_eq!(
-                parse_rfc3339_time(s).unwrap(),
-                at_t(123_000_000),
-                "time {s}"
-            );
+            assert_eq!(parse_rfc3339(s).unwrap(), at_t(123_000_000), "{s}");
         }
         for bad in ["2025-12-09 08:00:00", "2025-12-09", "", "yesterday"] {
-            assert!(parse_rfc3339(bad).is_err(), "chrono: {bad} must not parse");
-            assert!(
-                parse_rfc3339_time(bad).is_err(),
-                "time: {bad} must not parse"
-            );
+            assert!(parse_rfc3339(bad).is_err(), "{bad} must not parse");
         }
     }
 
     #[test]
     fn every_wire_format_parses_back() {
         for (n, rfc, millis, micros, _) in GOLDEN {
-            assert_eq!(parse_rfc3339(rfc).unwrap(), at(*n));
-            assert_eq!(parse_rfc3339_time(rfc).unwrap(), at_t(*n));
+            assert_eq!(parse_rfc3339(rfc).unwrap(), at_t(*n));
             assert_eq!(
-                parse_rfc3339(millis).unwrap().timestamp_millis(),
-                at(*n).timestamp_millis()
+                parse_rfc3339(millis).unwrap().unix_timestamp_nanos() / 1_000_000,
+                at_t(*n).unix_timestamp_nanos() / 1_000_000
             );
             assert_eq!(
-                parse_rfc3339_time(micros).unwrap().unix_timestamp_nanos() / 1_000,
+                parse_rfc3339(micros).unwrap().unix_timestamp_nanos() / 1_000,
                 at_t(*n).unix_timestamp_nanos() / 1_000
             );
         }
     }
 
+    /// Every format parses back to the instant (truncated where the format
+    /// truncates) for 20 000 instants between 1970 and about 2200, with every
+    /// fraction shape (none, millis, micros, nanos). Until #142 this test also
+    /// compared each string with chrono's output.
     #[test]
-    fn conversion_is_lossless_both_ways() {
-        for (n, _, _, _, _) in GOLDEN {
-            assert_eq!(chrono_to_time(at(*n)), at_t(*n));
-            assert_eq!(time_to_chrono(at_t(*n)), at(*n));
-        }
-        let before_epoch = Utc.timestamp_opt(-1, 500_000_000).unwrap();
-        assert_eq!(time_to_chrono(chrono_to_time(before_epoch)), before_epoch);
-    }
-    /// chrono and time write the same text for 20 000 instants between 1970 and
-    /// about 2200, with every fraction shape (none, millis, micros, nanos).
-    #[test]
-    fn chrono_and_time_agree_on_many_instants() {
+    fn many_instants_round_trip() {
         let mut x: u64 = 0x9E37_79B9_7F4A_7C15;
         for i in 0..20_000u32 {
             x ^= x << 13;
@@ -398,14 +328,31 @@ mod tests {
                 2 => raw / 1_000 * 1_000,
                 _ => raw,
             };
-            let c = Utc.timestamp_opt(secs, nanos).unwrap();
-            let t = chrono_to_time(c);
-            assert_eq!(c.wire_rfc3339(), t.wire_rfc3339(), "{secs}.{nanos}");
-            assert_eq!(c.wire_millis_z(), t.wire_millis_z(), "{secs}.{nanos}");
-            assert_eq!(c.wire_micros_z(), t.wire_micros_z(), "{secs}.{nanos}");
-            let serde_c = serde_json::to_string(&c).unwrap();
-            assert_eq!(serde_c, format!("\"{}\"", wire_serde(&t)), "{secs}.{nanos}");
-            assert_eq!(parse_rfc3339_time(&c.wire_rfc3339()).unwrap(), t);
+            let t = OffsetDateTime::from_unix_timestamp_nanos(
+                i128::from(secs) * 1_000_000_000 + i128::from(nanos),
+            )
+            .unwrap();
+            let ns = t.unix_timestamp_nanos();
+            assert_eq!(parse_rfc3339(&t.wire_rfc3339()).unwrap(), t);
+            assert_eq!(parse_rfc3339(&wire_serde(&t)).unwrap(), t);
+            assert_eq!(
+                parse_rfc3339(&t.wire_millis_z())
+                    .unwrap()
+                    .unix_timestamp_nanos(),
+                ns - ns % 1_000_000
+            );
+            assert_eq!(
+                parse_rfc3339(&t.wire_micros_z())
+                    .unwrap()
+                    .unix_timestamp_nanos(),
+                ns - ns % 1_000
+            );
+            let frac = t.wire_rfc3339();
+            let frac = frac
+                .split_once('.')
+                .map(|(_, f)| f.trim_end_matches("+00:00").len())
+                .unwrap_or(0);
+            assert!(matches!(frac, 0 | 3 | 6 | 9), "{}", t.wire_rfc3339());
         }
     }
 }

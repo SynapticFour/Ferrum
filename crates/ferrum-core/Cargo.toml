@@ -18,10 +18,9 @@ clearinghouse = ["dep:ga4gh-clearinghouse"]
 
 [dependencies]
 axum = "0.7"
-chrono = { version = "0.4", features = ["serde"] }
 time = { workspace = true }
 tokio.workspace = true
-sqlx = { version = "0.9", features = ["runtime-tokio", "postgres", "sqlite", "migrate", "chrono"] }
+sqlx = { version = "0.9", features = ["runtime-tokio", "postgres", "sqlite", "migrate", "time"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 thiserror = "1"
@@ -31,7 +30,7 @@ tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 tower = "0.4"
 tower-http = { version = "0.5", features = ["trace"] }
 config = "0.14"
-utoipa = { version = "4", optional = true, features = ["chrono"] }
+utoipa = { version = "4", optional = true, features = ["time"] }
 # jsonwebtoken 10 has no default crypto backend. HS256 (Edge) and RS256/ES256
 # (Passport JWKS) need rust_crypto; without it the crate compiles, then panics.
 jsonwebtoken = { version = "12", features = ["rust_crypto"] }

@@ -2,10 +2,10 @@
 //! System clock integrity probe for field Edge nodes (NTP skew warning).
 
 use crate::timefmt::WireTime;
-use chrono::{DateTime, Utc};
 use serde::Serialize;
 use std::net::{SocketAddr, UdpSocket};
 use std::time::Duration;
+use time::OffsetDateTime;
 
 pub const DEFAULT_NTP_HOST: &str = "pool.ntp.org";
 pub const DEFAULT_MAX_SKEW_SECS: i64 = 300;
@@ -25,12 +25,12 @@ pub struct ClockStatus {
 
 /// Probe NTP (best-effort) and compare to system clock.
 pub fn clock_status(ntp_host: &str, max_skew_secs: i64) -> ClockStatus {
-    let now = Utc::now();
+    let now = OffsetDateTime::now_utc();
     let system_time_utc = now.wire_rfc3339();
 
     match query_ntp_time(ntp_host) {
         Some(ref_time) => {
-            let skew = (now - ref_time).num_seconds().abs();
+            let skew = (now - ref_time).whole_seconds().abs();
             let warn = skew > max_skew_secs;
             ClockStatus {
                 system_time_utc,
@@ -61,7 +61,7 @@ pub fn clock_status(ntp_host: &str, max_skew_secs: i64) -> ClockStatus {
     }
 }
 
-fn query_ntp_time(host: &str) -> Option<DateTime<Utc>> {
+fn query_ntp_time(host: &str) -> Option<OffsetDateTime> {
     let addr: SocketAddr = format!("{host}:123").parse().ok()?;
     let socket = UdpSocket::bind("0.0.0.0:0").ok()?;
     socket.set_read_timeout(Some(Duration::from_secs(2))).ok()?;
@@ -84,10 +84,10 @@ fn query_ntp_time(host: &str) -> Option<DateTime<Utc>> {
 }
 
 /// Convert NTP era seconds (1900-based) to UTC.
-fn ntp_seconds_to_datetime(ntp_secs: u32) -> Option<DateTime<Utc>> {
+fn ntp_seconds_to_datetime(ntp_secs: u32) -> Option<OffsetDateTime> {
     const NTP_UNIX_OFFSET: i64 = 2_208_988_800;
     let unix = i64::from(ntp_secs).checked_sub(NTP_UNIX_OFFSET)?;
-    DateTime::from_timestamp(unix, 0)
+    OffsetDateTime::from_unix_timestamp(unix).ok()
 }
 
 #[cfg(test)]

@@ -3,10 +3,10 @@
 
 use crate::error::Result;
 use crate::types::{RunState, RunSummary, TaskLog};
-use chrono::{DateTime, Utc};
 use ferrum_core::timefmt::WireTime;
 use serde_json::Value;
 use sqlx::PgPool;
+use time::OffsetDateTime;
 
 pub struct WesRepo {
     pool: PgPool,
@@ -72,8 +72,8 @@ impl WesRepo {
             Value,
             Value,
             String,
-            Option<DateTime<Utc>>,
-            Option<DateTime<Utc>>,
+            Option<OffsetDateTime>,
+            Option<OffsetDateTime>,
             Value,
             Option<String>,
             Option<String>,
@@ -83,7 +83,7 @@ impl WesRepo {
     > {
         let row = sqlx::query_as::<_, (
             String, String, String, String, Value, Value, Value, String,
-            Option<DateTime<Utc>>, Option<DateTime<Utc>>, Value, Option<String>, Option<String>,
+            Option<OffsetDateTime>, Option<OffsetDateTime>, Value, Option<String>, Option<String>,
             Option<String>, bool,
         )>(
             r#"SELECT run_id, workflow_url, workflow_type, workflow_type_version,
@@ -259,8 +259,8 @@ impl WesRepo {
         type RunListRow = (
             String,
             String,
-            Option<DateTime<Utc>>,
-            Option<DateTime<Utc>>,
+            Option<OffsetDateTime>,
+            Option<OffsetDateTime>,
             Option<Value>,
             Option<String>,
             String,
@@ -330,8 +330,8 @@ impl WesRepo {
         run_id: &str,
         name: &str,
         cmd: &[String],
-        start_time: Option<DateTime<Utc>>,
-        end_time: Option<DateTime<Utc>>,
+        start_time: Option<OffsetDateTime>,
+        end_time: Option<OffsetDateTime>,
         stdout_url: Option<&str>,
         stderr_url: Option<&str>,
         exit_code: Option<i32>,
@@ -362,14 +362,14 @@ impl WesRepo {
         Option<(
             String,
             Vec<String>,
-            Option<DateTime<Utc>>,
-            Option<DateTime<Utc>>,
+            Option<OffsetDateTime>,
+            Option<OffsetDateTime>,
             Option<String>,
             Option<String>,
             Option<i32>,
         )>,
     > {
-        let row = sqlx::query_as::<_, (String, Vec<String>, Option<DateTime<Utc>>, Option<DateTime<Utc>>, Option<String>, Option<String>, Option<i32>)>(
+        let row = sqlx::query_as::<_, (String, Vec<String>, Option<OffsetDateTime>, Option<OffsetDateTime>, Option<String>, Option<String>, Option<i32>)>(
             "SELECT name, cmd, start_time, end_time, stdout_url, stderr_url, exit_code FROM wes_run_log WHERE run_id = $1",
         )
         .bind(run_id)
@@ -388,8 +388,8 @@ impl WesRepo {
             String,
             String,
             Option<Vec<String>>,
-            Option<DateTime<Utc>>,
-            Option<DateTime<Utc>>,
+            Option<OffsetDateTime>,
+            Option<OffsetDateTime>,
             Option<String>,
             Option<String>,
             Option<i32>,
@@ -429,10 +429,10 @@ impl WesRepo {
     /// List runs in terminal state for cost summary. Date range on end_time.
     pub async fn list_runs_for_cost(
         &self,
-        from_date: Option<DateTime<Utc>>,
-        to_date: Option<DateTime<Utc>>,
-    ) -> Result<Vec<(String, String, Option<DateTime<Utc>>, Value)>> {
-        let rows: Vec<(String, String, Option<DateTime<Utc>>, Value)> = sqlx::query_as(
+        from_date: Option<OffsetDateTime>,
+        to_date: Option<OffsetDateTime>,
+    ) -> Result<Vec<(String, String, Option<OffsetDateTime>, Value)>> {
+        let rows: Vec<(String, String, Option<OffsetDateTime>, Value)> = sqlx::query_as(
             r#"SELECT run_id, workflow_type, end_time, tags FROM wes_runs
                WHERE state IN ('COMPLETE', 'EXECUTOR_ERROR', 'SYSTEM_ERROR', 'CANCELED')
                  AND ($1::timestamptz IS NULL OR end_time >= $1)

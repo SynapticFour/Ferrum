@@ -10,17 +10,18 @@
 use crate::error::{FerrumError, Result};
 use crate::pool::FerrumPool;
 use crate::timefmt::{parse_rfc3339, WireTime};
-use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use sqlx::Connection;
+use time::OffsetDateTime;
 
 pub const GENESIS_HASH: &str = "0000000000000000000000000000000000000000000000000000000000000000";
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ResidencyAuditEntry {
     pub id: i64,
-    pub timestamp: DateTime<Utc>,
+    #[serde(with = "crate::timefmt::serde_utc")]
+    pub timestamp: OffsetDateTime,
     pub event_type: String,
     pub drs_id: Option<String>,
     pub requester: Option<String>,
@@ -41,8 +42,10 @@ pub struct ResidencyAuditQueryResult {
 pub struct ResidencyVerifyResult {
     pub chain_valid: bool,
     pub entry_count: i64,
-    pub first_timestamp: Option<DateTime<Utc>>,
-    pub last_timestamp: Option<DateTime<Utc>>,
+    #[serde(with = "crate::timefmt::serde_utc_opt")]
+    pub first_timestamp: Option<OffsetDateTime>,
+    #[serde(with = "crate::timefmt::serde_utc_opt")]
+    pub last_timestamp: Option<OffsetDateTime>,
     pub last_hash: Option<String>,
 }
 
@@ -147,8 +150,8 @@ impl ResidencyAuditLog {
 
     pub async fn query_range(
         &self,
-        from: Option<DateTime<Utc>>,
-        to: Option<DateTime<Utc>>,
+        from: Option<OffsetDateTime>,
+        to: Option<OffsetDateTime>,
     ) -> Result<ResidencyAuditQueryResult> {
         self.query_range_for_requester(from, to, None, true).await
     }
@@ -156,8 +159,8 @@ impl ResidencyAuditLog {
     /// Query audit entries; non-admin callers only see rows matching `requester`.
     pub async fn query_range_for_requester(
         &self,
-        from: Option<DateTime<Utc>>,
-        to: Option<DateTime<Utc>>,
+        from: Option<OffsetDateTime>,
+        to: Option<OffsetDateTime>,
         requester: Option<&str>,
         is_admin: bool,
     ) -> Result<ResidencyAuditQueryResult> {
@@ -187,8 +190,8 @@ impl ResidencyAuditLog {
 
     async fn fetch_filtered(
         &self,
-        from: Option<DateTime<Utc>>,
-        to: Option<DateTime<Utc>>,
+        from: Option<OffsetDateTime>,
+        to: Option<OffsetDateTime>,
         requester: Option<&str>,
         is_admin: bool,
     ) -> Result<Vec<ResidencyAuditEntry>> {
@@ -248,7 +251,7 @@ const INSERT_SQL: &str = "INSERT INTO residency_audit
     RETURNING id";
 
 struct PreparedAudit {
-    timestamp: DateTime<Utc>,
+    timestamp: OffsetDateTime,
     prev_hash: String,
     entry_hash: String,
 }
@@ -262,7 +265,7 @@ fn prepare_audit(
     data_left_node: bool,
     bytes_transferred: Option<i64>,
 ) -> PreparedAudit {
-    let timestamp = timestamp_for_hash(Utc::now());
+    let timestamp = timestamp_for_hash(OffsetDateTime::now_utc());
     let canonical = canonical_json(&CanonicalAuditFields {
         timestamp: &timestamp,
         event_type,
@@ -371,7 +374,7 @@ async fn append_postgres(
 #[derive(sqlx::FromRow)]
 struct ResidencyRow {
     id: i64,
-    timestamp: DateTime<Utc>,
+    timestamp: OffsetDateTime,
     event_type: String,
     drs_id: Option<String>,
     requester: Option<String>,
@@ -417,7 +420,7 @@ impl From<ResidencyRowSqlite> for ResidencyAuditEntry {
     fn from(r: ResidencyRowSqlite) -> Self {
         Self {
             id: r.id,
-            timestamp: parse_rfc3339(&r.timestamp).unwrap_or_else(|_| Utc::now()),
+            timestamp: parse_rfc3339(&r.timestamp).unwrap_or_else(|_| OffsetDateTime::now_utc()),
             event_type: r.event_type,
             drs_id: r.drs_id,
             requester: r.requester,
@@ -431,7 +434,7 @@ impl From<ResidencyRowSqlite> for ResidencyAuditEntry {
 }
 
 struct CanonicalAuditFields<'a> {
-    timestamp: &'a DateTime<Utc>,
+    timestamp: &'a OffsetDateTime,
     event_type: &'a str,
     drs_id: Option<&'a str>,
     requester: Option<&'a str>,
@@ -441,12 +444,16 @@ struct CanonicalAuditFields<'a> {
     prev_hash: &'a str,
 }
 
-fn canonical_timestamp(ts: &DateTime<Utc>) -> String {
+fn canonical_timestamp(ts: &OffsetDateTime) -> String {
     timestamp_for_hash(*ts).wire_micros_z()
 }
 
-fn timestamp_for_hash(ts: DateTime<Utc>) -> DateTime<Utc> {
-    DateTime::<Utc>::from_timestamp_micros(ts.timestamp_micros()).unwrap_or(ts)
+fn timestamp_for_hash(ts: OffsetDateTime) -> OffsetDateTime {
+    // Truncate to whole microseconds (Postgres timestamptz precision), in UTC.
+    let nanos = ts.unix_timestamp_nanos();
+    OffsetDateTime::from_unix_timestamp_nanos(nanos - nanos.rem_euclid(1_000))
+        .unwrap_or(ts)
+        .to_offset(time::UtcOffset::UTC)
 }
 
 fn canonical_json(fields: &CanonicalAuditFields<'_>) -> String {
@@ -508,14 +515,13 @@ pub fn residency_delete_blocked() -> FerrumError {
 #[cfg(test)]
 mod hash_pin_tests {
     use super::*;
-    use chrono::TimeZone;
 
     /// The residency audit chain hashes this exact JSON. Stored chains are checked
     /// against it forever, so a change here (for example from replacing chrono,
     /// issue #142) would make every existing chain fail `verify_chain`.
     #[test]
     fn canonical_json_and_hash_are_pinned() {
-        let ts = Utc.timestamp_opt(1_765_267_200, 123_456_789).unwrap();
+        let ts = OffsetDateTime::from_unix_timestamp_nanos(1_765_267_200_123_456_789).unwrap();
         let fields = CanonicalAuditFields {
             timestamp: &ts,
             event_type: "drs_access",

@@ -2,9 +2,9 @@
 //! Database repository for cohorts and samples.
 
 use crate::error::Result;
-use chrono::{DateTime, Utc};
 use serde_json::Value;
 use sqlx::PgPool;
+use time::OffsetDateTime;
 
 pub struct CohortRepo {
     pool: PgPool,
@@ -61,8 +61,8 @@ impl CohortRepo {
             i32,
             Value,
             Value,
-            DateTime<Utc>,
-            DateTime<Utc>,
+            OffsetDateTime,
+            OffsetDateTime,
         )>,
     > {
         let row = sqlx::query_as(
@@ -132,8 +132,8 @@ impl CohortRepo {
             bool,
             i32,
             Value,
-            DateTime<Utc>,
-            DateTime<Utc>,
+            OffsetDateTime,
+            OffsetDateTime,
         )>,
     > {
         type Row = (
@@ -146,8 +146,8 @@ impl CohortRepo {
             bool,
             i32,
             Value,
-            DateTime<Utc>,
-            DateTime<Utc>,
+            OffsetDateTime,
+            OffsetDateTime,
         );
         let rows: Vec<Row> = match caller_sub {
             Some(sub) => {
@@ -285,7 +285,7 @@ impl CohortRepo {
         &self,
         cohort_id: &str,
         sample_id: &str,
-    ) -> Result<Option<(String, String, String, Value, Value, DateTime<Utc>, String)>> {
+    ) -> Result<Option<(String, String, String, Value, Value, OffsetDateTime, String)>> {
         let row = sqlx::query_as(
             r#"SELECT id, cohort_id, sample_id, drs_object_ids, phenotype, added_at, added_by FROM cohort_samples WHERE cohort_id = $1 AND sample_id = $2"#,
         )
@@ -301,7 +301,7 @@ impl CohortRepo {
         cohort_id: &str,
         limit: i64,
         offset: i64,
-    ) -> Result<Vec<(String, String, String, Value, Value, DateTime<Utc>, String)>> {
+    ) -> Result<Vec<(String, String, String, Value, Value, OffsetDateTime, String)>> {
         let rows = sqlx::query_as(
             r#"SELECT id, cohort_id, sample_id, drs_object_ids, phenotype, added_at, added_by
                FROM cohort_samples WHERE cohort_id = $1 ORDER BY added_at DESC LIMIT $2 OFFSET $3"#,
@@ -421,7 +421,7 @@ impl CohortRepo {
     pub async fn list_versions(
         &self,
         cohort_id: &str,
-    ) -> Result<Vec<(String, i32, DateTime<Utc>, String, Option<String>)>> {
+    ) -> Result<Vec<(String, i32, OffsetDateTime, String, Option<String>)>> {
         let rows = sqlx::query_as(
             "SELECT id, version, created_at, created_by, note FROM cohort_versions WHERE cohort_id = $1 ORDER BY version DESC",
         )

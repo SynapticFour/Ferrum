@@ -1,6 +1,6 @@
 # Replacing chrono (issue #142)
 
-`chrono` is flagged unmaintained (RUSTSEC-2026-0543, informational, no vulnerability). `deny.toml` carries an exception until **2027-03-31**. This page records the formats Ferrum must keep, the choice between `time` and `jiff`, and the order of the switch. The decision is ADR-040 in [DECISIONS.md](../DECISIONS.md) (Accepted 2026-12-09).
+`chrono` is flagged unmaintained (RUSTSEC-2026-0543, informational, no vulnerability). **Done:** Ferrum's own code uses `time` since #142. chrono is still compiled in through `htsget-config` 0.23 (a non-optional dependency used for `service_info`), so `deny.toml` keeps the exception, now scoped to that crate, until **2027-03-31** or until htsget-rs drops chrono. This page records the formats Ferrum must keep, the choice between `time` and `jiff`, and the order of the switch. The decision is ADR-040 in [DECISIONS.md](../DECISIONS.md) (Accepted 2026-12-09).
 
 ## What must not change
 
@@ -45,9 +45,15 @@ Each step is one PR with green CI. Nothing changes on the wire, so no release no
 
 1. **This change.** `ferrum_core::timefmt` (`WireTime`, `parse_rfc3339`), all formatting and parsing call sites moved to it, golden tests for the four formats, hash pin for the residency chain. Behaviour unchanged.
 2. **`timefmt` on `time`** (done). `WireTime` is implemented for `OffsetDateTime` with the group-of-three fraction; `wire_serde` and the field modules `timefmt::serde_utc` / `serde_utc_opt` reproduce chrono's serde text; `parse_rfc3339_time` accepts what `parse_rfc3339` accepts (including lower-case `t`/`z`). The golden tests run against both types, and a test compares chrono and time on 20 000 instants up to 2200 in all four formats. `chrono_to_time` / `time_to_chrono` bridge crates that have and have not moved; they go in step 5. `time` is a workspace dependency (already in `Cargo.lock` through `aws-config`).
-3. **`ferrum-core`**: `clock`, `power`, `ops`, `residency`, `sync_queue`, `sync_export`, `edge_accounts`, `provenance`. Residency first; its hash pin is the gate.
-4. **One crate per PR**: `drs`, `wes`, `tes`, `trs`, `beacon`, `passports`, `cohorts`, `workspaces`, `mii-connect`, `gateway`, `cli`. Each switches its sqlx feature from `chrono` to `time` when its last row type is moved.
-5. **Remove `chrono`** from all manifests, check `cargo tree -i chrono` is empty, delete the RUSTSEC-2026-0543 exception from `deny.toml`, close #142.
+3. **`ferrum-core`** (done): `clock`, `power`, `ops`, `residency`, `sync_queue`, `sync_export`, `edge_accounts`, `provenance`. The residency hash pin passed unchanged.
+4. **The other crates** (done): `drs`, `wes`, `tes`, `passports`, `cohorts`, `workspaces`, `mii-connect`, `gateway`, `cli`; `beacon` and `trs` only had an unused dependency. Planned as one PR per crate; done as one PR with one commit per step, because core's public types (residency, provenance) changed for every caller at once and there were no deployments to stage against.
+5. **Remove `chrono`** (done) from all manifests and sqlx features; `chrono_to_time` / `time_to_chrono` and the chrono implementation of `WireTime` are gone, and `parse_rfc3339` now returns `OffsetDateTime`. `cargo tree -i chrono` shows only `htsget-config`.
+
+### Rules that stay
+
+- Struct fields of type `OffsetDateTime` that are serialized carry `#[serde(with = "ferrum_core::timefmt::serde_utc")]` (or `serde_utc_opt` with `default`). `ferrum-mii-connect` has no ferrum-core dependency and keeps a copy in `wire_time.rs`, pinned by its own test.
+- In SQLite queries, bind `ts.wire_rfc3339()` text, never the `OffsetDateTime`: sqlx's `time` encoder writes `Z` and a trimmed fraction, chrono's wrote `+00:00` and groups of three, and SQLite compares the stored text.
+- Postgres binds and decodes `OffsetDateTime` directly (`timestamptz`).
 
 Before step 4 touches a service, its JSON should be compared against the HelixTest and conformance runs (`conformance.yml`, MII and Africa conformance) of the previous step, since those are the closest thing to a client view.
 

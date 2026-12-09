@@ -12,10 +12,10 @@ use axum::extract::{Extension, Query, State};
 use axum::http::header::{CACHE_CONTROL, PRAGMA};
 use axum::response::Redirect;
 use axum::{Form, Json};
-use chrono::Utc;
 use ferrum_core::timefmt::{parse_rfc3339, WireTime};
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
+use time::OffsetDateTime;
 use utoipa::ToSchema;
 
 pub struct AppState {
@@ -234,8 +234,8 @@ pub async fn token(
             .consume_auth_code(code)
             .await?
             .ok_or_else(|| PassportError::Unauthorized("invalid or expired code".into()))?;
-        let exp = (Utc::now() + chrono::Duration::seconds(3600)).timestamp();
-        let iat = Utc::now().timestamp();
+        let exp = (OffsetDateTime::now_utc() + time::Duration::seconds(3600)).unix_timestamp();
+        let iat = OffsetDateTime::now_utc().unix_timestamp();
         let claims = AccessTokenClaims {
             iss: state
                 .config
@@ -277,9 +277,9 @@ async fn build_passport_jwt(state: &AppState, sub: &str, iss: &str) -> Result<St
         .issuer_base_url
         .trim_end_matches('/')
         .to_string();
-    let now = Utc::now();
-    let iat = now.timestamp();
-    let exp = (now + chrono::Duration::seconds(3600)).timestamp();
+    let now = OffsetDateTime::now_utc();
+    let iat = now.unix_timestamp();
+    let exp = (now + time::Duration::seconds(3600)).unix_timestamp();
     let passport_claims = PassportClaims {
         iss: issuer,
         sub: sub.to_string(),
@@ -347,12 +347,15 @@ async fn build_visa_jwts(state: &AppState, sub: &str, _iss: &str) -> Result<Vec<
         .issuer_base_url
         .trim_end_matches('/')
         .to_string();
-    let now = Utc::now();
-    let iat = now.timestamp();
-    let exp = (now + chrono::Duration::seconds(3600)).timestamp();
+    let now = OffsetDateTime::now_utc();
+    let iat = now.unix_timestamp();
+    let exp = (now + time::Duration::seconds(3600)).unix_timestamp();
     let mut visas: Vec<String> = Vec::new();
     for g in &grants {
-        let asserted = g.expires_at.map(|e| e.timestamp()).unwrap_or_else(|| iat);
+        let asserted = g
+            .expires_at
+            .map(|e| e.unix_timestamp())
+            .unwrap_or_else(|| iat);
         let visa_obj = VisaObject {
             r#type: g.visa_type.clone(),
             asserted,
@@ -364,7 +367,7 @@ async fn build_visa_jwts(state: &AppState, sub: &str, _iss: &str) -> Result<Vec<
             iss: issuer.clone(),
             sub: sub.to_string(),
             iat,
-            exp: g.expires_at.map(|e| e.timestamp()).unwrap_or(exp),
+            exp: g.expires_at.map(|e| e.unix_timestamp()).unwrap_or(exp),
             ga4gh_visa_v1: visa_obj,
         };
         let visa_jwt = state

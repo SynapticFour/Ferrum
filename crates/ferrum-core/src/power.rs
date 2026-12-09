@@ -452,7 +452,7 @@ pub async fn write_emergency_checkpoint(last_tx_id: Option<i64>) -> std::io::Res
         std::io::Error::new(std::io::ErrorKind::NotFound, "no home dir for checkpoint")
     })?;
     let payload = serde_json::json!({
-        "timestamp": chrono::Utc::now().wire_rfc3339(),
+        "timestamp": time::OffsetDateTime::now_utc().wire_rfc3339(),
         "last_transaction_id": last_tx_id,
         "message": "FERRUM_EMERGENCY_SHUTDOWN: checkpoint written",
     });

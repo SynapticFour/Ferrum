@@ -114,7 +114,7 @@ pub async fn build_sneakernet_bundle(
 
     let manifest = SneakernetManifest {
         version: "2".into(),
-        exported_at: chrono::Utc::now().wire_rfc3339(),
+        exported_at: time::OffsetDateTime::now_utc().wire_rfc3339(),
         queue_items: queue_items.clone(),
         object_ids: object_ids.clone(),
         metadata_refs: metadata_refs.clone(),

@@ -1909,7 +1909,6 @@ version = "0.3.22"
 dependencies = [
  "anyhow",
  "axum",
- "chrono",
  "ferrum-core",
  "ferrum-federation",
  "ferrum-reference",
@@ -1942,7 +1941,6 @@ dependencies = [
 name = "ferrum-cli"
 version = "0.3.22"
 dependencies = [
- "chrono",
  "clap",
  "ferrum-beacon",
  "ferrum-core",
@@ -1962,6 +1960,7 @@ dependencies = [
  "sha2 0.11.1",
  "tar",
  "tempfile",
+ "time",
  "tokio",
  "tracing",
  "tracing-subscriber",
@@ -1973,12 +1972,12 @@ version = "0.3.22"
 dependencies = [
  "anyhow",
  "axum",
- "chrono",
  "ferrum-core",
  "serde",
  "serde_json",
  "sqlx",
  "thiserror 1.0.69",
+ "time",
  "tokio",
  "tower 0.4.13",
  "tracing",
@@ -1995,7 +1994,6 @@ dependencies = [
  "async-trait",
  "axum",
  "base64 0.22.1",
- "chrono",
  "config",
  "flate2",
  "ga4gh-clearinghouse",
@@ -2089,7 +2087,6 @@ dependencies = [
  "axum",
  "base64 0.22.1",
  "bytes",
- "chrono",
  "crypt4gh",
  "ferrum-beacon",
  "ferrum-core",
@@ -2108,6 +2105,7 @@ dependencies = [
  "sqlx",
  "tempfile",
  "thiserror 1.0.69",
+ "time",
  "tokio",
  "tokio-stream",
  "tokio-util",
@@ -2169,7 +2167,6 @@ name = "ferrum-gateway"
 version = "0.3.22"
 dependencies = [
  "axum",
- "chrono",
  "clap",
  "ferrum-beacon",
  "ferrum-cohorts",
@@ -2195,6 +2192,7 @@ dependencies = [
  "serde_json",
  "sqlx",
  "tempfile",
+ "time",
  "tokio",
  "tokio-util",
  "tower 0.4.13",
@@ -2249,7 +2247,6 @@ dependencies = [
 name = "ferrum-mii-connect"
 version = "0.3.22"
 dependencies = [
- "chrono",
  "flate2",
  "reqwest",
  "serde",
@@ -2257,6 +2254,7 @@ dependencies = [
  "sha2 0.10.9",
  "tar",
  "thiserror 1.0.69",
+ "time",
 ]
 
 [[package]]
@@ -2313,7 +2311,6 @@ version = "0.3.22"
 dependencies = [
  "axum",
  "base64 0.22.1",
- "chrono",
  "ferrum-core",
  "getrandom 0.4.3",
  "jsonwebtoken",
@@ -2325,6 +2322,7 @@ dependencies = [
  "serde_json",
  "sqlx",
  "thiserror 1.0.69",
+ "time",
  "tokio",
  "tower 0.4.13",
  "tower-http 0.5.2",
@@ -2398,7 +2396,6 @@ dependencies = [
  "async-trait",
  "axum",
  "bollard",
- "chrono",
  "ferrum-core",
  "futures-util",
  "handlebars",
@@ -2407,6 +2404,7 @@ dependencies = [
  "serde_json",
  "sqlx",
  "thiserror 1.0.69",
+ "time",
  "tokio",
  "tower 0.4.13",
  "tracing",
@@ -2421,7 +2419,6 @@ name = "ferrum-trs"
 version = "0.3.22"
 dependencies = [
  "axum",
- "chrono",
  "ferrum-core",
  "reqwest",
  "serde",
@@ -2444,7 +2441,6 @@ dependencies = [
  "anyhow",
  "async-trait",
  "axum",
- "chrono",
  "ferrum-core",
  "ferrum-discovery",
  "ferrum-reference",
@@ -2461,6 +2457,7 @@ dependencies = [
  "sqlx",
  "sysinfo",
  "thiserror 1.0.69",
+ "time",
  "tokio",
  "tokio-stream",
  "tower 0.4.13",
@@ -2479,7 +2476,6 @@ dependencies = [
  "anyhow",
  "async-trait",
  "axum",
- "chrono",
  "ferrum-core",
  "lettre",
  "rand 0.8.8",
@@ -2487,6 +2483,7 @@ dependencies = [
  "serde_json",
  "sqlx",
  "thiserror 1.0.69",
+ "time",
  "tokio",
  "tower 0.4.13",
  "tracing",
@@ -6189,7 +6186,6 @@ dependencies = [
  "base64 0.22.1",
  "bytes",
  "cfg-if",
- "chrono",
  "crc",
  "crossbeam-queue",
  "either",
@@ -6209,6 +6205,7 @@ dependencies = [
  "sha2 0.11.1",
  "smallvec",
  "thiserror 2.0.21",
+ "time",
  "tokio",
  "tokio-stream",
  "tracing",
@@ -6264,7 +6261,6 @@ dependencies = [
  "bitflags",
  "byteorder",
  "bytes",
- "chrono",
  "crc",
  "digest 0.11.3",
  "dotenvy",
@@ -6279,6 +6275,7 @@ dependencies = [
  "sha2 0.11.1",
  "sqlx-core",
  "thiserror 2.0.21",
+ "time",
  "tracing",
  "uuid",
 ]
@@ -6293,7 +6290,6 @@ dependencies = [
  "base64 0.22.1",
  "bitflags",
  "byteorder",
- "chrono",
  "crc",
  "dotenvy",
  "etcetera",
@@ -6315,6 +6311,7 @@ dependencies = [
  "sqlx-core",
  "stringprep",
  "thiserror 2.0.21",
+ "time",
  "tracing",
  "uuid",
  "whoami",
@@ -6327,7 +6324,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "88b6b78a34ddcb1db4046d462db8f79cee811019d7297b99fca8fac5de26672e"
 dependencies = [
  "atoi",
- "chrono",
  "flume",
  "form_urlencoded",
  "futures-channel",
@@ -6341,6 +6337,7 @@ dependencies = [
  "serde",
  "sqlx-core",
  "thiserror 2.0.21",
+ "time",
  "tracing",
  "url",
  "uuid",

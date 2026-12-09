@@ -428,8 +428,8 @@ pub async fn list_queue_items(
                 Option<String>,
                 bool,
                 Option<String>,
-                chrono::DateTime<chrono::Utc>,
-                Option<chrono::DateTime<chrono::Utc>>,
+                time::OffsetDateTime,
+                Option<time::OffsetDateTime>,
                 Option<String>,
             )> = if let Some(st) = state_filter {
                 sqlx::query_as(sql).bind(st).fetch_all(p).await?
@@ -552,8 +552,8 @@ pub async fn list_pending_for_target(
                 Option<String>,
                 bool,
                 Option<String>,
-                chrono::DateTime<chrono::Utc>,
-                Option<chrono::DateTime<chrono::Utc>>,
+                time::OffsetDateTime,
+                Option<time::OffsetDateTime>,
                 Option<String>,
             )> = sqlx::query_as(sql).bind(&target_url).fetch_all(p).await?;
             Ok(rows

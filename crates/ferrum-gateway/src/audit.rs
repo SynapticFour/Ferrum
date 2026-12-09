@@ -6,13 +6,13 @@ use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::routing::get;
 use axum::{Json, Router};
-use chrono::{DateTime, Utc};
 use ferrum_core::timefmt::parse_rfc3339;
 use ferrum_core::{
     residency_delete_blocked, AuthClaims, DeniedAuditSink, DeniedReason, ResidencyAuditLog,
 };
 use serde::Deserialize;
 use std::sync::Arc;
+use time::OffsetDateTime;
 
 #[derive(Deserialize)]
 pub struct ResidencyQuery {
@@ -99,7 +99,7 @@ async fn method_not_allowed() -> Response {
 }
 
 #[allow(clippy::result_large_err)]
-fn parse_ts(s: Option<&str>) -> Result<Option<DateTime<Utc>>, Response> {
+fn parse_ts(s: Option<&str>) -> Result<Option<OffsetDateTime>, Response> {
     match s {
         None => Ok(None),
         Some(v) => parse_rfc3339(v)

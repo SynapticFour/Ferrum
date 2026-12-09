@@ -2,9 +2,9 @@
 //! Data provenance and lineage: DRS objects <-> WES runs as a queryable DAG.
 
 use crate::error::Result;
-use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use sqlx::PgPool;
+use time::OffsetDateTime;
 
 /// Node type in the provenance graph.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -74,8 +74,12 @@ pub struct ProvenanceEdge {
     pub to_type: NodeType,
     pub to_id: String,
     pub edge_type: EdgeType,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub created_at: Option<DateTime<Utc>>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        with = "crate::timefmt::serde_utc_opt"
+    )]
+    pub created_at: Option<OffsetDateTime>,
     #[serde(default)]
     pub metadata: serde_json::Value,
 }
@@ -89,14 +93,16 @@ pub enum ProvenanceNode {
         name: Option<String>,
         size: i64,
         mime_type: Option<String>,
-        created_at: Option<DateTime<Utc>>,
+        #[serde(default, with = "crate::timefmt::serde_utc_opt")]
+        created_at: Option<OffsetDateTime>,
     },
     WesRun {
         id: String,
         workflow_type: Option<String>,
         workflow_url: Option<String>,
         state: Option<String>,
-        created_at: Option<DateTime<Utc>>,
+        #[serde(default, with = "crate::timefmt::serde_utc_opt")]
+        created_at: Option<OffsetDateTime>,
     },
 }
 
@@ -335,14 +341,14 @@ impl ProvenanceStore {
             Option<String>,
             i64,
             Option<String>,
-            Option<DateTime<Utc>>,
+            Option<OffsetDateTime>,
         );
         type WesRunRow = (
             String,
             Option<String>,
             Option<String>,
             Option<String>,
-            Option<DateTime<Utc>>,
+            Option<OffsetDateTime>,
         );
 
         let mut node_ids = HashSet::new();

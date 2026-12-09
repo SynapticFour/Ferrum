@@ -2,7 +2,6 @@
 //! Deterministic manifest generation from FHIR NPM package tarballs (`.tgz`).
 
 use crate::{MiiModule, ProfileManifest, ProfilePackage, ResourceRule};
-use chrono::Utc;
 use flate2::read::GzDecoder;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -11,6 +10,7 @@ use std::collections::BTreeMap;
 use std::io::Read;
 use std::path::Path;
 use thiserror::Error;
+use time::OffsetDateTime;
 
 /// Sync specification: pinned packages + target profile set version.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -202,7 +202,7 @@ pub fn build_manifest_from_sync_inputs(
     }
     Ok(ProfileManifest {
         profile_set_version: spec.profile_set_version.clone(),
-        generated_at: Utc::now(),
+        generated_at: OffsetDateTime::now_utc(),
         packages,
     })
 }

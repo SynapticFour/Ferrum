@@ -2,6 +2,7 @@
 //! GA4GH Passport and Visa claim structures (passport_v1).
 
 use serde::{Deserialize, Serialize};
+use time::OffsetDateTime;
 
 /// Visa object inside a Visa JWT (ga4gh_visa_v1 claim).
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -25,5 +26,5 @@ pub struct VisaGrantRow {
     pub value: String,
     pub source: String,
     pub conditions: Option<serde_json::Value>,
-    pub expires_at: Option<chrono::DateTime<chrono::Utc>>,
+    pub expires_at: Option<OffsetDateTime>,
 }

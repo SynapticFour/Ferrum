@@ -11,6 +11,7 @@ use axum::{
     Json,
 };
 use std::sync::Arc;
+use time::OffsetDateTime;
 
 fn pilot_auto_workspace_enabled() -> bool {
     matches!(
@@ -319,7 +320,7 @@ pub async fn create_invite(
         .map(|_| format!("{:02x}", rand::random::<u8>()))
         .collect();
     let invite_id = ulid::Ulid::new().to_string();
-    let expires_at = chrono::Utc::now() + chrono::Duration::days(7);
+    let expires_at = OffsetDateTime::now_utc() + time::Duration::days(7);
     let repo = WorkspaceRepo::new(state.pool.clone());
     let invite = repo
         .create_invite(

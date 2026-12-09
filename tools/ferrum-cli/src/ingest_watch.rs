@@ -138,14 +138,22 @@ async fn ingest_file(
     let mut meta = serde_json::json!({
         "format": format,
         "source_path": path.display().to_string(),
-        "run_id": format!("watch-{}", chrono::Utc::now().format("%Y%m%dT%H%M%S")),
+        "run_id": format!(
+            "watch-{}",
+            time::OffsetDateTime::now_utc()
+                .format(time::macros::format_description!(
+                    "[year][month][day]T[hour][minute][second]"
+                ))
+                .unwrap_or_default()
+        ),
         "sample_id": sample_id,
         "organism": "unknown",
         "dorado_basecalled": format == "fastq",
     });
     if let Some(c) = collector {
         meta["collector"] = serde_json::Value::String(c.to_string());
-        meta["collected_at"] = serde_json::Value::String(chrono::Utc::now().wire_rfc3339());
+        meta["collected_at"] =
+            serde_json::Value::String(time::OffsetDateTime::now_utc().wire_rfc3339());
     }
     let bytes = tokio::fs::read(path).await.map_err(|e| e.to_string())?;
     let part = reqwest::multipart::Part::bytes(bytes)

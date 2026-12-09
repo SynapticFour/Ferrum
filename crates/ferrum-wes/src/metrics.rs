@@ -3,11 +3,11 @@
 //! Purely based on wall-clock × configured resource price; no cloud billing API.
 
 use crate::error::Result;
-use chrono::{DateTime, Utc};
 use ferrum_core::timefmt::WireTime;
 use serde::{Deserialize, Serialize};
 use sqlx::PgPool;
 use std::collections::HashMap;
+use time::OffsetDateTime;
 
 /// Pricing configuration snapshot for display and reproducibility.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -79,7 +79,7 @@ pub struct TaskSample {
     pub memory_mb: i64,
     pub read_bytes: i64,
     pub write_bytes: i64,
-    pub timestamp: DateTime<Utc>,
+    pub timestamp: OffsetDateTime,
 }
 
 /// Per-task cost breakdown in run summary.
@@ -183,7 +183,7 @@ impl MetricsCollector {
         &self,
         run_id: &str,
         task_id: &str,
-        finished_at: DateTime<Utc>,
+        finished_at: OffsetDateTime,
         exit_code: Option<i32>,
     ) -> Result<()> {
         sqlx::query(
@@ -205,8 +205,8 @@ impl MetricsCollector {
         run_id: &str,
         task_id: &str,
         task_name: &str,
-        started_at: Option<DateTime<Utc>>,
-        finished_at: Option<DateTime<Utc>>,
+        started_at: Option<OffsetDateTime>,
+        finished_at: Option<OffsetDateTime>,
         wall_seconds: Option<i32>,
         cpu_requested: Option<f64>,
         cpu_peak_pct: Option<f64>,
