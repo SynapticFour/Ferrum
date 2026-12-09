@@ -6,6 +6,7 @@ All notable changes to this project will be documented in this file. The format 
 
 - **Release musl binaries build with `--locked`** (`cross build` in `release.yml`), like the macOS builds and every Dockerfile. `scripts/build-edge-native.sh` does the same. A release can no longer resolve dependency versions that differ from the checked `Cargo.lock`.
 - **`ferrum-discovery` tests start without a cached registry listing.** wiremock reuses pooled servers, so a URL could repeat across tests while the listing cache is process-wide; `resolve_artifact_reuses_cached_listing` then failed depending on test order.
+- **RUSTSEC-2026-0620 cleared.** `curve25519-dalek` 4.1.3 is gone from the lockfile. The vendored `third_party/crypt4gh` uses 5.1 directly, and its key exchange no longer comes from `crypto_kx` 0.2.1 (which pins 4.x) but from `crypt4gh::kx`, which computes the same bytes (known-answer tests from `crypto_kx` 0.2.1; the Python-encrypted interop fixture still decrypts). The advisory affected 4.x only on nightly builds on AVX-512 CPUs; Ferrum builds on stable.
 - Demo compose and `docs/COMPOSE-IMAGE-PINS.md` pin the published `v0.3.22-full-infra` and `ferrum-ui:v0.3.22` indexes from image workflow 48105884909.
 
 ## [0.3.22] - 2026-12-08

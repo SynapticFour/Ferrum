@@ -10,7 +10,7 @@ use chacha20poly1305::{self, aead, ChaCha20Poly1305, KeyInit, AeadCore};
 //use itertools::Itertools;
 use serde::{Deserialize, Serialize};
 
-use crypto_kx::{SecretKey, PublicKey, Keypair};
+use crate::kx::{SecretKey, PublicKey, Keypair};
 use crate::Keys;
 
 use super::SEGMENT_SIZE;
