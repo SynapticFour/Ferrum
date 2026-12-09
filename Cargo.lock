@@ -1946,6 +1946,7 @@ dependencies = [
  "clap",
  "ferrum-beacon",
  "ferrum-core",
+ "ferrum-crypt4gh",
  "ferrum-discovery",
  "ferrum-drs",
  "ferrum-embed",

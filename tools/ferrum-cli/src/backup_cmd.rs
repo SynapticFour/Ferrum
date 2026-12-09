@@ -55,9 +55,19 @@ pub fn backup_restore(archive: &Path, force: bool, config: Option<&PathBuf>) -> 
 pub async fn backup_verify(config: Option<&PathBuf>) -> Result<IntegrityReport, String> {
     let (cfg, pool) = edge_pool(config).await?;
     let objects_root = resolve_objects_root(&cfg);
-    let report = verify_local_checksums(&pool, &objects_root)
-        .await
-        .map_err(|e| e.to_string())?;
+    // ADR-041: encrypted objects are hashed after decryption with the node key.
+    let opener = ferrum_core::crypt4gh_key_dir(&cfg).map(|dir| {
+        ferrum_crypt4gh::NodeKeyOpener::new(dir, cfg.encryption.crypt4gh_master_key_id.clone())
+    });
+    let report = verify_local_checksums(
+        &pool,
+        &objects_root,
+        opener
+            .as_ref()
+            .map(|o| o as &dyn ferrum_core::PlaintextOpener),
+    )
+    .await
+    .map_err(|e| e.to_string())?;
     println!(
         "Integrity: checked={} ok={} mismatches={} missing={} no_checksum={}",
         report.checked,

@@ -119,22 +119,10 @@ pub struct SanitizedServices {
 }
 
 fn crypt4gh_ingest_ready(c: &ferrum_core::FerrumConfig) -> bool {
-    let dir = std::env::var("FERRUM_ENCRYPTION__CRYPT4GH_KEY_DIR")
-        .ok()
-        .filter(|s| !s.trim().is_empty())
-        .or_else(|| {
-            c.encryption
-                .crypt4gh_key_dir
-                .as_ref()
-                .filter(|s| !s.trim().is_empty())
-                .cloned()
-        });
-    let dir = dir.map(std::path::PathBuf::from).or_else(|| {
-        crate::server::default_crypt4gh_key_dir(&crate::server::merged_storage_config(Some(
-            &c.storage,
-        )))
-    });
-    let Some(dir) = dir else {
+    let Some(dir) = ferrum_core::crypt4gh_key_dir_for(
+        &c.encryption,
+        &crate::server::merged_storage_config(Some(&c.storage)),
+    ) else {
         return false;
     };
     let key_id = std::env::var("FERRUM_ENCRYPTION__CRYPT4GH_MASTER_KEY_ID")

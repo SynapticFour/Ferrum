@@ -163,14 +163,27 @@ pub fn restore_field_backup(cfg: &FerrumConfig, archive: &Path, force: bool) -> 
     Ok(())
 }
 
+/// Opens the plaintext of a stored Crypt4GH object, for checks that compare it with
+/// the DRS checksums (ADR-041: uploads are encrypted by default). Implemented in
+/// `ferrum-crypt4gh` (`NodeKeyOpener`); `ferrum-core` does not depend on it.
+pub trait PlaintextOpener: Send + Sync {
+    /// `key_id` is the key recorded on the object; `None` means the node master key.
+    fn open(&self, path: &Path, key_id: Option<&str>) -> std::io::Result<Box<dyn Read + Send>>;
+}
+
 /// Verify local object bytes against stored SHA-256 checksums in DRS.
+///
+/// Encrypted objects are hashed after decryption through `opener` (which also checks
+/// every segment's tag). Without an opener they are reported as errors: their
+/// plaintext cannot be verified.
 pub async fn verify_local_checksums(
     pool: &FerrumPool,
     objects_root: &Path,
+    opener: Option<&dyn PlaintextOpener>,
 ) -> Result<IntegrityReport> {
     let rows = load_local_checksum_rows(pool).await?;
     let mut report = IntegrityReport::default();
-    for (object_id, storage_key, expected) in rows {
+    for (object_id, storage_key, expected, encrypted, key_id) in rows {
         report.checked += 1;
         let path = objects_root.join(&storage_key);
         if !path.is_file() {
@@ -184,7 +197,22 @@ pub async fn verify_local_checksums(
             report.no_checksum += 1;
             continue;
         };
-        match sha256_file(&path) {
+        let digest = if encrypted {
+            match opener {
+                Some(opener) => opener
+                    .open(&path, key_id.as_deref().filter(|k| !k.trim().is_empty()))
+                    .and_then(sha256_reader),
+                None => {
+                    report.errors.push(format!(
+                        "{object_id}: Crypt4GH-encrypted; no node key to verify the plaintext"
+                    ));
+                    continue;
+                }
+            }
+        } else {
+            sha256_file(&path)
+        };
+        match digest {
             Ok(actual) => {
                 if actual.eq_ignore_ascii_case(&expected_sha) {
                     report.ok += 1;
@@ -203,10 +231,10 @@ pub async fn verify_local_checksums(
     Ok(report)
 }
 
-async fn load_local_checksum_rows(
-    pool: &FerrumPool,
-) -> Result<Vec<(String, String, Option<String>)>> {
-    let sql = "SELECT o.id, r.storage_key, c.checksum
+type ChecksumRow = (String, String, Option<String>, bool, Option<String>);
+
+async fn load_local_checksum_rows(pool: &FerrumPool) -> Result<Vec<ChecksumRow>> {
+    let sql = "SELECT o.id, r.storage_key, c.checksum, r.is_encrypted, r.crypt4gh_key_id
                FROM drs_objects o
                JOIN storage_references r ON r.object_id = o.id
                LEFT JOIN drs_checksums c ON c.object_id = o.id AND c.type = 'sha-256'
@@ -214,20 +242,21 @@ async fn load_local_checksum_rows(
                ORDER BY o.created_time ASC";
     match pool {
         FerrumPool::Postgres(p) => {
-            let rows: Vec<(String, String, Option<String>)> =
-                sqlx::query_as(sql).fetch_all(p).await?;
+            let rows: Vec<ChecksumRow> = sqlx::query_as(sql).fetch_all(p).await?;
             Ok(rows)
         }
         FerrumPool::Sqlite(p) => {
-            let rows: Vec<(String, String, Option<String>)> =
-                sqlx::query_as(sql).fetch_all(p).await?;
+            let rows: Vec<ChecksumRow> = sqlx::query_as(sql).fetch_all(p).await?;
             Ok(rows)
         }
     }
 }
 
 fn sha256_file(path: &Path) -> std::io::Result<String> {
-    let mut file = File::open(path)?;
+    sha256_reader(Box::new(File::open(path)?))
+}
+
+fn sha256_reader(mut file: Box<dyn Read + Send>) -> std::io::Result<String> {
     let mut hasher = Sha256::new();
     let mut buf = [0u8; 64 * 1024];
     loop {
@@ -414,7 +443,7 @@ objects_path = "{objects}"
         assert_eq!(fs::read(objects.join(key)).unwrap(), data);
         assert!(db.is_file());
 
-        let report = verify_local_checksums(&pool, &objects).await.unwrap();
+        let report = verify_local_checksums(&pool, &objects, None).await.unwrap();
         assert!(report.is_clean());
         assert_eq!(report.ok, 1);
     }
@@ -438,7 +467,7 @@ objects_path = "{objects}"
         fs::create_dir_all(objects.join("drs")).unwrap();
         fs::write(objects.join(key), b"data").unwrap();
         seed_object(&pool, "bad1", key, "deadbeef").await;
-        let report = verify_local_checksums(&pool, &objects).await.unwrap();
+        let report = verify_local_checksums(&pool, &objects, None).await.unwrap();
         assert_eq!(report.checksum_mismatches, 1);
         assert!(!report.is_clean());
     }

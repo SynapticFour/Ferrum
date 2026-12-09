@@ -405,3 +405,86 @@ pub fn reencrypt_bytes(
     reencrypt(keys, recipient_keys, &mut reader, &mut writer, trim)?;
     Ok(Bytes::from(writer))
 }
+
+/// Reads the plaintext of a Crypt4GH file without writing it anywhere.
+///
+/// Decryption runs on its own thread and feeds an OS pipe. At end of data the
+/// reader reports whether decryption succeeded: a failed tag check or a wrong key
+/// is an `io::Error` on the final `read`, so a caller that reads to the end
+/// cannot mistake a truncated stream for the whole file.
+pub struct DecryptingReader {
+    pipe: std::io::PipeReader,
+    worker: Option<std::thread::JoinHandle<std::result::Result<(), String>>>,
+}
+
+impl DecryptingReader {
+    /// Open `path` and decrypt it with `keys` (the node secret key).
+    pub fn open(path: &Path, keys: Vec<C4ghKeys>) -> Result<Self> {
+        let mut file = std::fs::File::open(path).map_err(Crypt4GHError::Io)?;
+        let (pipe, mut writer) = std::io::pipe().map_err(Crypt4GHError::Io)?;
+        let worker = std::thread::Builder::new()
+            .name("crypt4gh-decrypt".into())
+            .spawn(move || {
+                decrypt(&keys, &mut file, &mut writer, 0, None, &None).map_err(|e| e.to_string())
+            })
+            .map_err(Crypt4GHError::Io)?;
+        Ok(Self {
+            pipe,
+            worker: Some(worker),
+        })
+    }
+}
+
+impl std::io::Read for DecryptingReader {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        let n = std::io::Read::read(&mut self.pipe, buf)?;
+        if n == 0 && !buf.is_empty() {
+            if let Some(worker) = self.worker.take() {
+                return match worker.join() {
+                    Ok(Ok(())) => Ok(0),
+                    Ok(Err(e)) => Err(std::io::Error::other(format!("crypt4gh decrypt: {e}"))),
+                    Err(_) => Err(std::io::Error::other("crypt4gh decrypt thread panicked")),
+                };
+            }
+        }
+        Ok(n)
+    }
+}
+
+/// [`ferrum_core::PlaintextOpener`] backed by the node key directory: opens a stored
+/// Crypt4GH object as plaintext (tags checked) for integrity checks.
+pub struct NodeKeyOpener {
+    key_dir: std::path::PathBuf,
+    master_key_id: String,
+}
+
+impl NodeKeyOpener {
+    pub fn new(key_dir: impl Into<std::path::PathBuf>, master_key_id: impl Into<String>) -> Self {
+        Self {
+            key_dir: key_dir.into(),
+            master_key_id: master_key_id.into(),
+        }
+    }
+}
+
+impl ferrum_core::PlaintextOpener for NodeKeyOpener {
+    fn open(
+        &self,
+        path: &Path,
+        key_id: Option<&str>,
+    ) -> std::io::Result<Box<dyn std::io::Read + Send>> {
+        let key_id = key_id.unwrap_or(&self.master_key_id);
+        let key_id = require_key_id(key_id).map_err(|e| std::io::Error::other(e.to_string()))?;
+        let sec = self.key_dir.join(format!("{key_id}.sec"));
+        let privkey = get_private_key(sec, Ok(String::new()))
+            .map_err(|e| std::io::Error::other(format!("Crypt4GH key '{key_id}': {e}")))?;
+        let keys = C4ghKeys {
+            method: 0,
+            privkey,
+            recipient_pubkey: vec![],
+        };
+        let reader = DecryptingReader::open(path, vec![keys])
+            .map_err(|e| std::io::Error::other(e.to_string()))?;
+        Ok(Box::new(reader))
+    }
+}

@@ -10,7 +10,7 @@ pub mod proxy;
 pub use encryption::{
     encrypt_bytes_for_pubkey, generate_keypair, load_recipient_keys, recipient_keys_from_pubkey,
     reencrypt_bytes, require_key_id, stream_decrypt, stream_encrypt, stream_reencrypt, C4ghKeys,
-    KeyStore, LocalKeyStore,
+    DecryptingReader, KeyStore, LocalKeyStore, NodeKeyOpener,
 };
 pub use error::{Crypt4GHError, Result};
 pub use keygen::{generate_node_keypair, node_key_paths};

@@ -92,7 +92,16 @@ async fn spawn_vcf_beacon_index(state: Arc<AppState>, object_id: String, dataset
     let repo = state.repo.clone();
     let _ = repo.set_vcf_index_status(&object_id, "running").await;
 
-    let status = match index_vcf_object(&repo, &storage, &object_id, &dataset_id).await {
+    let status = match index_vcf_object(
+        &repo,
+        &storage,
+        &object_id,
+        &dataset_id,
+        state.crypt4gh_key_dir.as_deref(),
+        &state.crypt4gh_master_key_id,
+    )
+    .await
+    {
         Ok(n) if n > 0 => format!("completed:{n}"),
         Ok(_) => "completed:0".into(),
         Err(e) => format!("failed:{e}"),
@@ -100,13 +109,49 @@ async fn spawn_vcf_beacon_index(state: Arc<AppState>, object_id: String, dataset
     let _ = repo.set_vcf_index_status(&object_id, &status).await;
 }
 
+/// Index a stored VCF file into Beacon. A Crypt4GH object (ADR-041 default) is
+/// decrypted through a pipe with its node key; no plaintext is written to disk.
+pub async fn index_stored_vcf(
+    repo: &DrsRepo,
+    object_id: &str,
+    dataset_id: &str,
+    path: std::path::PathBuf,
+    encrypted: bool,
+    key_dir: Option<&std::path::Path>,
+    master_key_id: &str,
+) -> Result<usize, String> {
+    let pool = repo.pool().clone();
+    if !encrypted {
+        return ferrum_beacon::vcf_index::index_vcf_path(&pool, dataset_id, &path)
+            .await
+            .map_err(|e| e.to_string());
+    }
+    let key_dir = key_dir.ok_or("encrypted VCF but no Crypt4GH key directory")?;
+    let key_id = repo
+        .crypt4gh_key_id_or_default(object_id, master_key_id)
+        .await
+        .map_err(|e| e.to_string())?;
+    use ferrum_crypt4gh::KeyStore;
+    let keys = ferrum_crypt4gh::LocalKeyStore::new(key_dir)
+        .get_private_key(&key_id)
+        .await
+        .map_err(|e| e.to_string())?
+        .ok_or_else(|| format!("Crypt4GH private key '{key_id}' not found"))?;
+    let reader = ferrum_crypt4gh::DecryptingReader::open(&path, keys).map_err(|e| e.to_string())?;
+    ferrum_beacon::vcf_index::index_vcf_reader(&pool, dataset_id, reader)
+        .await
+        .map_err(|e| e.to_string())
+}
+
 async fn index_vcf_object(
     repo: &DrsRepo,
     _storage: &Arc<dyn ferrum_storage::ObjectStorage>,
     object_id: &str,
     dataset_id: &str,
+    key_dir: Option<&std::path::Path>,
+    master_key_id: &str,
 ) -> Result<usize, String> {
-    let Some((backend, storage_key, _enc)) = repo
+    let Some((backend, storage_key, encrypted)) = repo
         .get_storage_ref(object_id)
         .await
         .map_err(|e| e.to_string())?
@@ -126,9 +171,16 @@ async fn index_vcf_object(
         .ensure_dataset(dataset_id, object_id, None, "GRCh38")
         .await
         .map_err(|e| e.to_string())?;
-    ferrum_beacon::vcf_index::index_vcf_path(&pool, dataset_id, &path)
-        .await
-        .map_err(|e| e.to_string())
+    index_stored_vcf(
+        repo,
+        object_id,
+        dataset_id,
+        path,
+        encrypted,
+        key_dir,
+        master_key_id,
+    )
+    .await
 }
 
 #[cfg(test)]

@@ -151,6 +151,22 @@ pub async fn index_vcf_path(pool: &FerrumPool, dataset_id: &str, path: &Path) ->
     insert_snvs_batched(pool, dataset_id, &rows).await
 }
 
+/// Stream-parse VCF text from `reader` (plain or gzip) on a blocking thread and insert
+/// SNV rows. An error from the reader (for example a failed Crypt4GH tag check reported
+/// by a decrypting reader at end of data) fails the whole index.
+pub async fn index_vcf_reader<R: Read + Send + 'static>(
+    pool: &FerrumPool,
+    dataset_id: &str,
+    reader: R,
+) -> Result<usize> {
+    let rows = tokio::task::spawn_blocking(move || {
+        parse_vcf_snvs_from_reader(std::io::BufReader::new(reader))
+    })
+    .await
+    .map_err(|e| ferrum_core::FerrumError::Internal(anyhow::anyhow!(e)))??;
+    insert_snvs_batched(pool, dataset_id, &rows).await
+}
+
 /// Parse VCF bytes and insert SNV rows into `beacon_variants` (best-effort).
 pub async fn index_vcf_bytes(pool: &FerrumPool, dataset_id: &str, bytes: &[u8]) -> Result<usize> {
     if bytes.len() > MAX_VCF_BYTES {

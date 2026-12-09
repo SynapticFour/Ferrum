@@ -1385,5 +1385,56 @@ fn default_ferrum_home() -> Option<PathBuf> {
         .map(|h| PathBuf::from(h).join(".ferrum"))
 }
 
+/// Node key directory (ADR-041): `FERRUM_ENCRYPTION__CRYPT4GH_KEY_DIR`, then
+/// `[encryption].crypt4gh_key_dir`, then `<local objects root>/.crypt4gh-keys` when
+/// the object storage is local. S3-compatible storage has no default.
+///
+/// `storage` must be the effective storage config (environment applied); the
+/// gateway passes its merged config, [`crypt4gh_key_dir`] applies the two
+/// variables that matter here.
+pub fn crypt4gh_key_dir_for(enc: &EncryptionConfig, storage: &StorageConfig) -> Option<PathBuf> {
+    if let Some(dir) = std::env::var("FERRUM_ENCRYPTION__CRYPT4GH_KEY_DIR")
+        .ok()
+        .filter(|d| !d.trim().is_empty())
+    {
+        return Some(PathBuf::from(dir));
+    }
+    if let Some(dir) = enc
+        .crypt4gh_key_dir
+        .as_ref()
+        .filter(|d| !d.trim().is_empty())
+    {
+        return Some(PathBuf::from(dir));
+    }
+    let backend = storage.backend.trim().to_ascii_lowercase();
+    if matches!(backend.as_str(), "s3" | "minio" | "s3-compatible") {
+        return None;
+    }
+    let base = storage.base_path.as_deref().unwrap_or("./ferrum-blobs");
+    Some(PathBuf::from(base).join(".crypt4gh-keys"))
+}
+
+/// [`crypt4gh_key_dir_for`] for a loaded config, resolved the way the gateway does at
+/// start: edge defaults applied (objects root from `[africa].objects_path` or
+/// `~/.ferrum/objects`), then `FERRUM_STORAGE__BACKEND` / `FERRUM_STORAGE__BASE_PATH`.
+pub fn crypt4gh_key_dir(cfg: &FerrumConfig) -> Option<PathBuf> {
+    let mut resolved = cfg.clone();
+    resolved.apply_embedded_defaults();
+    let mut storage = resolved.storage;
+    if let Some(v) = std::env::var("FERRUM_STORAGE__BACKEND")
+        .ok()
+        .filter(|v| !v.trim().is_empty())
+    {
+        storage.backend = v.trim().to_string();
+    }
+    if let Some(v) = std::env::var("FERRUM_STORAGE__BASE_PATH")
+        .ok()
+        .filter(|v| !v.trim().is_empty())
+    {
+        storage.base_path = Some(v.trim().to_string());
+    }
+    crypt4gh_key_dir_for(&resolved.encryption, &storage)
+}
+
 /// Backward-compatible alias.
 pub type AppConfig = FerrumConfig;

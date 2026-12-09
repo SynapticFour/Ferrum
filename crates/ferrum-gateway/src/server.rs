@@ -156,22 +156,6 @@ async fn build_object_storage(
     }
 }
 
-/// Key directory when none is configured (ADR-041): `<local objects root>/.crypt4gh-keys`.
-///
-/// Inside the object root so the key survives exactly when the objects do (a
-/// Helm PVC or a Docker volume holds both). S3-compatible storage has no local
-/// root, so there is no default: the operator must set
-/// `FERRUM_ENCRYPTION__CRYPT4GH_KEY_DIR` to a persistent path.
-pub(crate) fn default_crypt4gh_key_dir(
-    storage_cfg: &ferrum_core::StorageConfig,
-) -> Option<PathBuf> {
-    if storage_backend_is_s3_like(&storage_cfg.backend) {
-        return None;
-    }
-    let base = storage_cfg.base_path.as_deref().unwrap_or("./ferrum-blobs");
-    Some(PathBuf::from(base).join(".crypt4gh-keys"))
-}
-
 /// Drop interrupted writes that are older than one hour.
 ///
 /// Scans the object directory (including nested keys), the directory that
@@ -366,7 +350,21 @@ pub async fn run_gateway_server() -> Result<(), Box<dyn std::error::Error + Send
         if let Some(ref cfg) = config {
             if cfg.ops.verify_checksums_on_startup {
                 let objects_root = ferrum_core::resolve_objects_root(cfg);
-                match ferrum_core::verify_local_checksums(pool, &objects_root).await {
+                let opener = ferrum_core::crypt4gh_key_dir(cfg).map(|dir| {
+                    ferrum_crypt4gh::NodeKeyOpener::new(
+                        dir,
+                        cfg.encryption.crypt4gh_master_key_id.clone(),
+                    )
+                });
+                match ferrum_core::verify_local_checksums(
+                    pool,
+                    &objects_root,
+                    opener
+                        .as_ref()
+                        .map(|o| o as &dyn ferrum_core::PlaintextOpener),
+                )
+                .await
+                {
                     Ok(report) if report.is_clean() => {
                         tracing::info!(
                             checked = report.checked,
@@ -445,18 +443,13 @@ pub async fn run_gateway_server() -> Result<(), Box<dyn std::error::Error + Send
             .unwrap_or_default();
         let storage: Option<Arc<dyn ferrum_storage::ObjectStorage>> =
             build_object_storage(&merged_storage).await;
-        let crypt4gh_key_dir = std::env::var("FERRUM_ENCRYPTION__CRYPT4GH_KEY_DIR")
-            .ok()
-            .filter(|d| !d.trim().is_empty())
-            .map(std::path::PathBuf::from)
-            .or_else(|| {
-                config
-                    .as_ref()
-                    .and_then(|c| c.encryption.crypt4gh_key_dir.as_ref())
-                    .filter(|d| !d.trim().is_empty())
-                    .map(std::path::PathBuf::from)
-            })
-            .or_else(|| default_crypt4gh_key_dir(&merged_storage));
+        let crypt4gh_key_dir = ferrum_core::crypt4gh_key_dir_for(
+            &config
+                .as_ref()
+                .map(|c| c.encryption.clone())
+                .unwrap_or_default(),
+            &merged_storage,
+        );
         let crypt4gh_master_key_id = config
             .as_ref()
             .map(|c| c.encryption.crypt4gh_master_key_id.clone())
