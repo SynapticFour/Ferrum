@@ -1,6 +1,6 @@
 [package]
 name = "ferrum-mobile"
-version = "0.3.22"
+version = "0.3.23"
 edition = "2021"
 rust-version = "1.100"
 description = "Embeddable Ferrum Edge gateway with a C ABI for iOS and Android app shells"
