@@ -12,6 +12,10 @@ statements are listed in [NOTICE](NOTICE). Synaptic Four changes:
 - `curve25519-dalek` 5.1 instead of 4.x (RUSTSEC-2026-0620). `crypto_kx` 0.2.1 pins 4.x and has no
   release on 5, so `src/kx.rs` implements the part of its API this crate uses (X25519, BLAKE2b-512
   session keys). Known-answer tests from `crypto_kx` 0.2.1 are in that file.
+- OpenSSH ed25519 keys are converted to X25519 as libsodium does (`src/keys.rs`). Upstream copied the
+  ed25519 bytes, so files encrypted to an OpenSSH key could not be decrypted. Tests in `src/keys.rs`
+  carry values from the Python `crypt4gh` 1.8.6; `crates/ferrum-crypt4gh/tests/interop.rs` checks
+  both directions.
 
 ## Why this version
 
