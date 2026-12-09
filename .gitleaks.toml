@@ -3,5 +3,6 @@ description = "Allow fixture private keys used in crypt4gh test vectors"
 paths = [
   '''^crates/ferrum-crypt4gh/tests/keys/python_ref_alice\.sec$''',
   '''^crates/ferrum-crypt4gh/tests/keys/python_ref_bob\.sec$''',
-  '''^crates/ferrum-crypt4gh/tests/keys/openssh_test_ed25519$'''
+  '''^crates/ferrum-crypt4gh/tests/keys/openssh_test_ed25519$''',
+  '''^crates/ferrum-crypt4gh/tests/keys/python_passphrase\.sec$'''
 ]

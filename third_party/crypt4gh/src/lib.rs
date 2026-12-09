@@ -137,11 +137,8 @@ pub fn encrypt<R: Read, W: Write>(
 
 	log::info!("Creating Crypt4GH header");
 
-	let mut session_key = [0_u8; 32];
 	let mut rnd = rand_chacha::ChaCha20Rng::from_entropy();
-	
-	// random bytes into session_key
-	rnd.try_fill_bytes(&mut session_key).map_err(|_| Crypt4GHError::NoRandomNonce)?;
+	let session_key: [u8; 32] = rnd.gen();
 	
 	let header_bytes = encrypt_header(recipient_keys, &Some(session_key))?;
 
@@ -153,9 +150,9 @@ pub fn encrypt<R: Read, W: Write>(
 
 	let mut segment = [0_u8; SEGMENT_SIZE];
 
+	// SynapticFour: one fresh random nonce per segment (Crypt4GH spec 3.3).
+	// Upstream drew a single nonce here and reused it for every segment.
 	let mut rnd = rand_chacha::ChaCha20Rng::from_entropy();
-	let mut nonce_bytes = [0u8; 12];
-	rnd.fill(&mut nonce_bytes);
 
 	// The whole file
 	match range_span {
@@ -166,6 +163,7 @@ pub fn encrypt<R: Read, W: Write>(
 			}
 			else if segment_len < SEGMENT_SIZE {
 				let (data, _) = segment.split_at(segment_len);
+				let nonce_bytes: [u8; 12] = rnd.gen();
 				let nonce = Nonce::from_slice(&nonce_bytes);
 					//.map_err(|_| Crypt4GHError::NoRandomNonce)?;
 				let key = Key::from_slice(&session_key);
@@ -175,6 +173,7 @@ pub fn encrypt<R: Read, W: Write>(
 				break;
 			}
 			else {
+				let nonce_bytes: [u8; 12] = rnd.gen();
 				let nonce = Nonce::from_slice(&nonce_bytes);
 					//.ok_or(Crypt4GHError::NoRandomNonce)?;
 				let key = Key::from_slice(&session_key);//.ok_or(Crypt4GHError::NoKey)?;
@@ -189,6 +188,7 @@ pub fn encrypt<R: Read, W: Write>(
 				// Stop
 				if segment_len >= remaining_length {
 					let (data, _) = segment.split_at(remaining_length);
+					let nonce_bytes: [u8; 12] = rnd.gen();
 					let nonce = Nonce::from_slice(&nonce_bytes);
 						//.ok_or(Crypt4GHError::NoRandomNonce)?;
 					let key = Key::from_slice(&session_key);
@@ -201,6 +201,7 @@ pub fn encrypt<R: Read, W: Write>(
 				// Not a full segment
 				if segment_len < SEGMENT_SIZE {
 					let (data, _) = segment.split_at(segment_len);
+					let nonce_bytes: [u8; 12] = rnd.gen();
 					let nonce = Nonce::from_slice(&nonce_bytes);
 						//.ok_or(Crypt4GHError::NoRandomNonce)?;
 					let key = Key::from_slice(&session_key);
@@ -210,6 +211,7 @@ pub fn encrypt<R: Read, W: Write>(
 					break;
 				}
 
+				let nonce_bytes: [u8; 12] = rnd.gen();
 				let nonce = Nonce::from_slice(&nonce_bytes);
 					//.ok_or(Crypt4GHError::NoRandomNonce)?;
 				let key = Key::from_slice(&session_key);

@@ -73,11 +73,10 @@ pub fn generate(sk: &str, recipient_pk: &str, input: &str, outfile: &mut File, p
 
 	// TODO: Perhaps migrate rest of this file to rnd instead of rng (crypto-safe PRNG?)
 	let mut rnd = rand_chacha::ChaCha20Rng::from_entropy();
-	let mut random_buf = [0u8; 12];
-	rnd.fill(&mut random_buf);
 
 	// Output the message
 	for segment in message.chunks(crypt4gh::SEGMENT_SIZE) {
+		let random_buf: [u8; 12] = rnd.gen();
 		let nonce = Nonce::from_slice(&random_buf);
 		let key = Key::from_slice(&session_key);
 
