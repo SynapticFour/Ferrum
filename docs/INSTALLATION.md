@@ -360,6 +360,7 @@ Outbreak Mode is **off by default** (`[outbreak] enabled = false`). When enabled
 |----------|---------|-------------|
 | `FERRUM_INGEST__DEFAULT_ENCRYPT_UPLOAD` | `true` | Same as `[ingest].default_encrypt_upload` |
 | `FERRUM_ENCRYPTION__CRYPT4GH_KEY_DIR` | local storage: `<objects root>/.crypt4gh-keys`; S3: none (required) | Node key directory (`{id}.sec`, `{id}.pub`) |
+| `FERRUM_SYNC__HUB_PUBLIC_KEY` / `FERRUM_SYNC__HUB_KEY_ID` | unset / `node` | Hub Crypt4GH key for re-wrapping on `sync push` / `sync export` ([FIELD-SYNC-QUEUE.md](FIELD-SYNC-QUEUE.md)) |
 | `FERRUM_ENCRYPTION__GENERATE_NODE_KEY` | `true` | Create the node key on first start when none exists and no object is encrypted to it; never replaces a key |
 | `FERRUM_INGEST__MAX_UPLOAD_BYTES` | — | Same as `[ingest].max_upload_bytes` |
 | `FERRUM_POSIX_IO_THREADS` | `32` | Size of the dedicated Rayon pool for blocking POSIX filesystem work (`ferrum-storage` local backend: put/delete/exists/size) and Crypt4GH on-disk key reads. Increase on HPC nodes with many concurrent local-object or decrypt workloads. |

@@ -868,6 +868,14 @@ pub struct SyncConfig {
     pub default_target_url: Option<String>,
     /// Re-wrap plaintext objects in Crypt4GH before hub upload.
     pub encrypt_on_push: bool,
+    /// The hub's Crypt4GH public key: base64 (32 raw bytes or a Crypt4GH `.pub`
+    /// file's content) or a path to its `.pub` file. Encrypted objects are re-wrapped
+    /// for this key on `sync push` / `sync export` (ADR-041, decision A). When unset,
+    /// `sync push` fetches it from `<hub>/api/v1/ingest/crypt4gh-public-key` and
+    /// prints its fingerprint; `sync export` (offline) needs it set.
+    pub hub_public_key: Option<String>,
+    /// Key id the hub uses for that key (default `node`).
+    pub hub_key_id: Option<String>,
     /// Only enqueue when ferrum-meta includes one of these DUO codes (empty = no DUO filter).
     pub allowed_duo_codes: Vec<String>,
     /// Require `metadata_ref` on objects before enqueue.

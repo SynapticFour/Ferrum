@@ -57,13 +57,19 @@ allowed_duo_codes = []
 allowed_consent_types = []
 outbreak_policy_on_export = "default"
 register_on_push = true   # ga4gh-infra service registry when online
+# The hub's Crypt4GH public key (base64 or path to its .pub). Optional for `sync push`
+# (fetched from the hub), required for `sync export` of encrypted objects.
+# hub_public_key = "/etc/ferrum/hub-node.pub"
+# hub_key_id = "node"
 ```
 
 ## Upload behaviour
 
 1. Operator runs `sync push` when link is available (no background daemon by default).
-2. For each `pending` item, CLI streams object bytes via hub `/api/v1/ingest/upload` (multipart) or chunked resume.
-3. Optional `[sync] encrypt_on_push = true` re-wraps plaintext objects in Crypt4GH before upload (future).
+2. `sync push` learns the hub's Crypt4GH public key: `[sync] hub_public_key` when set, otherwise `GET <hub>/api/v1/ingest/crypt4gh-public-key` (no bearer; a public key is public). It prints the key id and `fingerprint sha256:…`; compare it with the hub operator's value once, then pin it in `[sync] hub_public_key`.
+3. For each `pending` item, CLI streams object bytes via hub `/api/v1/ingest/upload` (multipart) or chunked resume, with `expected_sha256` of the plaintext.
+   - **Crypt4GH object** (the default since ADR-041): the header is re-wrapped for the hub's key and the body is sent unchanged, with `already_encrypted=true` and `crypt4gh_key_id=<hub key id>`. The hub opens it with its key, checks every segment and the plaintext SHA-256, and stores it as sent. Nothing is decrypted on the way and nothing is encrypted twice. Without the hub's key the item fails with a message; plaintext items still go.
+   - **Plaintext object** (`encrypt=false` uploads): sent as is over TLS; the hub encrypts it under its own default.
 4. Successful push → `state = completed`, append `residency_audit` entry `sync_push_completed`.
 5. Failure → `state = failed`, retain `bytes_sent` + `resume_token` for retry.
 
@@ -74,6 +80,8 @@ See [FIELD-SYNC-HUB.md](FIELD-SYNC-HUB.md): duplicate sample → 409; Edge does 
 ## Sneakernet export
 
 `ferrum sync export` builds a gzip tar: `manifest.json`, `objects/`, `meta/`, `audit/residency_slice.json`, optional GISAID package.
+
+Encrypted objects are re-wrapped for the hub's key exactly as on `sync push`, so the stick holds no plaintext and nothing only the edge can open. The export is offline, so `[sync] hub_public_key` (or `FERRUM_SYNC__HUB_PUBLIC_KEY`) must be set; otherwise an export that contains encrypted objects fails. `manifest.json` version 2 lists every file in `objects` with `encrypted`, `crypt4gh_key_id` (the hub's), plaintext `size` and `sha256`, so the hub side can check each file after decryption.
 
 ## Related
 

@@ -271,7 +271,13 @@ pub async fn process_chunked_upload_from_parts(
         )));
     }
 
-    if let Some(ref expected) = parsed.expected_sha256 {
+    // An already-encrypted upload (sync, ADR-041) carries the plaintext checksum;
+    // process_upload_from_spooled checks it after decrypting.
+    if let Some(ref expected) = parsed
+        .expected_sha256
+        .as_ref()
+        .filter(|_| parsed.already_encrypted != Some(true))
+    {
         let digest = tokio::task::spawn_blocking({
             let path = assembly.clone();
             move || {

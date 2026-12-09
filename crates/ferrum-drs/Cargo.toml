@@ -63,6 +63,7 @@ path = "src/main.rs"
 required-features = ["standalone"]
 
 [dev-dependencies]
+crypt4gh = "0.4"
 tempfile = "3"
 axum = "0.7"
 base64 = "0.22.1"

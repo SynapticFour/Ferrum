@@ -682,11 +682,35 @@ pub async fn get_object_stream(
         0
     };
 
-    let object_size = if obj.size > 0 { obj.size as u64 } else { 0 };
+    // ADR-041: a Range or resume request on an encrypted object returns plaintext bytes
+    // through a read-only view that decrypts only the 64 KiB segments it touches. A
+    // client that sends its own Crypt4GH key gets the re-wrapped object instead.
+    let client_wants_rewrap = headers
+        .get("x-crypt4gh-public-key")
+        .and_then(|v| v.to_str().ok())
+        .is_some_and(|v| !v.trim().is_empty());
+    let plaintext_view = if is_encrypted
+        && !client_wants_rewrap
+        && state.crypt4gh_decrypt_stream
+        && (headers.get("range").is_some() || skip_bytes > 0)
+    {
+        let keys = load_node_keys(&state, &canonical).await?;
+        Some(
+            crate::plaintext_storage::PlaintextStorage::new(Arc::clone(storage))
+                .with_encrypted(&key, keys),
+        )
+    } else {
+        None
+    };
+    let object_size = match plaintext_view {
+        Some(ref view) => view.size(&key).await.map_err(map_storage_err)?,
+        None if obj.size > 0 => obj.size as u64,
+        None => 0,
+    };
     let http_range = parse_range_header(headers.get("range"), object_size);
-    if is_encrypted && http_range.is_some() {
+    if is_encrypted && http_range.is_some() && plaintext_view.is_none() {
         return Err(DrsError::Validation(
-            "HTTP Range is not supported for Crypt4GH-encrypted objects; omit the Range header"
+            "HTTP Range on a Crypt4GH-encrypted object needs plaintext streaming (encryption.crypt4gh_decrypt_stream) and no X-Crypt4GH-Public-Key"
                 .into(),
         ));
     }
@@ -760,7 +784,15 @@ pub async fn get_object_stream(
     // A plain HTTP Range (no resume token, not the small-object zstd path) reads only the
     // requested bytes from storage. Everything else reads from the start and skips.
     let native_range = !is_encrypted && !zstd_whole_object && is_partial && skip_bytes == 0;
-    let reader = if native_range {
+    let reader = if let Some(ref view) = plaintext_view {
+        if object_size == 0 {
+            Box::new(tokio::io::empty()) as Box<dyn tokio::io::AsyncRead + Send + Unpin>
+        } else {
+            view.get_range(key.as_str(), stream_start, stream_end)
+                .await
+                .map_err(map_storage_err)?
+        }
+    } else if native_range {
         storage
             .get_range(key.as_str(), stream_start, stream_end)
             .await
@@ -768,7 +800,11 @@ pub async fn get_object_stream(
     } else {
         storage.get(key.as_str()).await.map_err(map_storage_err)?
     };
-    let skip_in_reader = if native_range { 0 } else { stream_start };
+    let skip_in_reader = if native_range || plaintext_view.is_some() {
+        0
+    } else {
+        stream_start
+    };
 
     if zstd_whole_object {
         let bw_t0 = Instant::now();
@@ -830,7 +866,7 @@ pub async fn get_object_stream(
             .map_err(|e| DrsError::Other(e.into()));
     }
 
-    if !is_encrypted {
+    if !is_encrypted || plaintext_view.is_some() {
         // Lesson 4: bounded channel between storage read and HTTP body — backpressure on slow clients.
         // Source: Zellij/OneUptime postmortems; unbounded buffering can OOM on TB-scale streams.
         const STORAGE_TO_HTTP_CAP: usize = 8;
@@ -935,7 +971,11 @@ pub async fn get_object_stream(
             )
             .header(
                 HeaderName::from_static("x-ferrum-drs-stream-path"),
-                HeaderValue::from_static("plaintext"),
+                HeaderValue::from_static(if plaintext_view.is_some() {
+                    "crypt4gh_decrypt_range"
+                } else {
+                    "plaintext"
+                }),
             )
             .body(body)
             .map_err(|e| DrsError::Other(e.into()));
@@ -1144,6 +1184,32 @@ async fn stream_crypt4gh_rewrap(
 /// `GET .../stream?raw=true`: the stored bytes as they are, with HTTP `Range` against the
 /// stored size. For Crypt4GH objects these are ciphertext segments for the node key; they are
 /// useless without a header re-wrapped for the requester (htsget Crypt4GH tickets add that).
+/// Node secret key(s) that open `object_id` (its recorded key id, else the master key).
+async fn load_node_keys(
+    state: &AppState,
+    object_id: &str,
+) -> Result<Vec<ferrum_crypt4gh::C4ghKeys>> {
+    let key_dir = state.crypt4gh_key_dir.as_ref().ok_or_else(|| {
+        DrsError::Validation(
+            "Crypt4GH encrypted object: set encryption.crypt4gh_key_dir (or FERRUM_ENCRYPTION__CRYPT4GH_KEY_DIR) to the directory containing the node .sec key"
+                .into(),
+        )
+    })?;
+    let key_id = state
+        .repo
+        .crypt4gh_key_id_or_default(object_id, &state.crypt4gh_master_key_id)
+        .await?;
+    LocalKeyStore::new(key_dir.as_path())
+        .get_private_key(&key_id)
+        .await
+        .map_err(|e| DrsError::Other(anyhow::anyhow!("Crypt4GH key store: {}", e)))?
+        .ok_or_else(|| {
+            DrsError::Validation(format!(
+                "no Crypt4GH private key for id '{key_id}' under {key_dir:?}"
+            ))
+        })
+}
+
 async fn stream_raw_stored_bytes(
     storage: &dyn ObjectStorage,
     key: &str,

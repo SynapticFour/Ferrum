@@ -23,6 +23,8 @@ utoipa = { version = "4", features = ["axum_extras"] }
 utoipa-swagger-ui = { version = "6", features = ["axum"] }
 tracing-subscriber = { version = "0.3", features = ["env-filter"], optional = true }
 crypt4gh = "0.4"
+# Same version as the vendored crypt4gh; used for ranged segment decryption.
+chacha20poly1305 = "0.10"
 # Crypt4GH uses X25519 + ChaCha20-Poly1305 (via the `crypt4gh` crate / RustCrypto).
 # With `.cargo/config.toml` `+neon` on aarch64, ChaCha20-Poly1305 uses SIMD intrinsics.
 # Crypt4GH does NOT use AES-GCM for payload encryption; `+aes` helps SHA2/AES-adjacent
@@ -33,6 +35,9 @@ dashmap = "5"
 futures-util = "0.3"
 parking_lot = "0.12"
 base64 = "0.22"
+sha2 = "0.10"
+hex = "0.4"
+tempfile = "3"
 thiserror = "1"
 anyhow = "1"
 

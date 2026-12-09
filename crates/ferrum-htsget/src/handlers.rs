@@ -550,44 +550,71 @@ async fn region_ticket(
         ));
     }
 
+    let client_key = headers
+        .get("x-crypt4gh-public-key")
+        .or_else(|| headers.get("htsget-context-public-key"))
+        .and_then(|v| v.to_str().ok())
+        .map(str::trim)
+        .filter(|v| !v.is_empty());
+    // ADR-041: uploads are encrypted by default. A client without a Crypt4GH key
+    // (samtools, IGV, htslib) gets a plaintext ticket: the region is computed on the
+    // plaintext and served by DRS `/stream`, which decrypts only the touched segments.
+    let plaintext_view = (encrypted || index_encrypted) && client_key.is_none();
+    if plaintext_view && !state.crypt4gh_decrypt_stream {
+        return Err(htsget_error_response(
+            StatusCode::BAD_REQUEST,
+            "InvalidInput",
+            "this object is Crypt4GH-encrypted and plaintext delivery is off (encryption.crypt4gh_decrypt_stream): send your public key (base64) in X-Crypt4GH-Public-Key",
+        ));
+    }
+    let data_key = data_key.trim().trim_start_matches('/').to_string();
+    let index_key = index_key.trim().trim_start_matches('/').to_string();
+
     let base = &state.public_base_url;
     let mut data_url = drs_stream_url(base, canonical);
-    if encrypted {
+    let mut index_url = drs_stream_url(base, &index_id);
+    let (data_c4gh, index_c4gh) = if plaintext_view {
+        (false, false)
+    } else {
+        (encrypted, index_encrypted)
+    };
+    if data_c4gh {
         data_url.push_str("?raw=true");
     }
-    let mut index_url = drs_stream_url(base, &index_id);
-    if index_encrypted {
+    if index_c4gh {
         index_url.push_str("?raw=true");
     }
     let mut files = std::collections::HashMap::new();
     files.insert(
-        region::data_key(format, encrypted),
+        region::data_key(format, data_c4gh),
         StoredFile {
-            storage_key: data_key.trim().trim_start_matches('/').to_string(),
+            storage_key: data_key.clone(),
             stream_url: data_url,
         },
     );
     files.insert(
-        region::index_key(format, index_encrypted),
+        region::index_key(format, index_c4gh),
         StoredFile {
-            storage_key: index_key.trim().trim_start_matches('/').to_string(),
+            storage_key: index_key.clone(),
             stream_url: index_url,
         },
     );
+    let storage: Arc<dyn ferrum_storage::ObjectStorage> = if plaintext_view {
+        let mut view = ferrum_drs::plaintext_storage::PlaintextStorage::new(storage);
+        if encrypted {
+            view = view.with_encrypted(&data_key, node_keys_for(state, canonical).await?);
+        }
+        if index_encrypted {
+            view = view.with_encrypted(&index_key, node_keys_for(state, &index_id).await?);
+        }
+        Arc::new(view)
+    } else {
+        storage
+    };
     let objects = DrsObjects::new(storage, files);
 
-    let c4gh = if encrypted || index_encrypted {
-        let pk = headers
-            .get("x-crypt4gh-public-key")
-            .or_else(|| headers.get("htsget-context-public-key"))
-            .and_then(|v| v.to_str().ok())
-            .ok_or_else(|| {
-                htsget_error_response(
-                    StatusCode::BAD_REQUEST,
-                    "InvalidInput",
-                    "this object is Crypt4GH-encrypted: send your public key (base64) in X-Crypt4GH-Public-Key; the ticket is encrypted for that key",
-                )
-            })?;
+    let c4gh = if data_c4gh || index_c4gh {
+        let pk = client_key.expect("Crypt4GH ticket only with a client key");
         let client_public_key = region::parse_client_public_key(pk).ok_or_else(|| {
             htsget_error_response(
                 StatusCode::BAD_REQUEST,
@@ -595,46 +622,11 @@ async fn region_ticket(
                 "X-Crypt4GH-Public-Key is not a base64 X25519 public key",
             )
         })?;
-        let key_dir = state.crypt4gh_key_dir.as_ref().ok_or_else(|| {
-            htsget_error_response(
-                StatusCode::NOT_IMPLEMENTED,
-                "NotImplemented",
-                "Crypt4GH region tickets need the node key (encryption.crypt4gh_key_dir)",
-            )
-        })?;
-        use ferrum_crypt4gh::KeyStore;
-        let store = ferrum_crypt4gh::LocalKeyStore::new(key_dir.as_path());
         let mut server = Vec::new();
         for (needed, object_id) in [(encrypted, canonical), (index_encrypted, index_id.as_str())] {
-            if !needed {
-                continue;
+            if needed {
+                server.extend(node_keys_for(state, object_id).await?);
             }
-            let key_id = state
-                .repo
-                .crypt4gh_key_id_or_default(object_id, &state.crypt4gh_master_key_id)
-                .await
-                .map_err(|e| {
-                    htsget_error_response(StatusCode::BAD_REQUEST, "InvalidInput", e.to_string())
-                })?;
-            let keys = store
-                .get_private_key(&key_id)
-                .await
-                .map_err(|e| {
-                    tracing::warn!(error = %e, key_id = %key_id, "Crypt4GH server key could not be read");
-                    htsget_error_response(
-                        StatusCode::INTERNAL_SERVER_ERROR,
-                        "InternalError",
-                        "Crypt4GH server key could not be read",
-                    )
-                })?
-                .ok_or_else(|| {
-                    htsget_error_response(
-                        StatusCode::NOT_IMPLEMENTED,
-                        "NotImplemented",
-                        "Crypt4GH server key for this object is missing",
-                    )
-                })?;
-            server.extend(keys);
         }
         Some(region::C4ghKeys {
             server,
@@ -668,6 +660,46 @@ async fn region_ticket(
         Json(body),
     )
         .into_response())
+}
+
+/// Node secret key(s) for `object_id`: its recorded key id, else the master key.
+async fn node_keys_for(
+    state: &HtsgetState,
+    object_id: &str,
+) -> Result<Vec<ferrum_crypt4gh::C4ghKeys>, Response> {
+    let key_dir = state.crypt4gh_key_dir.as_ref().ok_or_else(|| {
+        htsget_error_response(
+            StatusCode::NOT_IMPLEMENTED,
+            "NotImplemented",
+            "Crypt4GH objects need the node key (encryption.crypt4gh_key_dir)",
+        )
+    })?;
+    let key_id = state
+        .repo
+        .crypt4gh_key_id_or_default(object_id, &state.crypt4gh_master_key_id)
+        .await
+        .map_err(|e| {
+            htsget_error_response(StatusCode::BAD_REQUEST, "InvalidInput", e.to_string())
+        })?;
+    use ferrum_crypt4gh::KeyStore;
+    ferrum_crypt4gh::LocalKeyStore::new(key_dir.as_path())
+        .get_private_key(&key_id)
+        .await
+        .map_err(|e| {
+            tracing::warn!(error = %e, key_id = %key_id, "Crypt4GH server key could not be read");
+            htsget_error_response(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "InternalError",
+                "Crypt4GH server key could not be read",
+            )
+        })?
+        .ok_or_else(|| {
+            htsget_error_response(
+                StatusCode::NOT_IMPLEMENTED,
+                "NotImplemented",
+                "Crypt4GH server key for this object is missing",
+            )
+        })
 }
 
 fn map_drs_err(e: ferrum_drs::error::DrsError) -> Response {

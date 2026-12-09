@@ -42,6 +42,10 @@ pub struct ParsedMultipartUpload {
     pub expected_sha256: Option<String>,
     /// Basename of the server key for this file. Empty uses the configured master key.
     pub crypt4gh_key_id: Option<String>,
+    /// The file is already Crypt4GH, encrypted for this node's key `crypt4gh_key_id`
+    /// (sync from an edge node re-wraps the header for the hub, ADR-041). Stored as
+    /// sent after the node opens it; `expected_sha256` is checked on the plaintext.
+    pub already_encrypted: Option<bool>,
     pub workspace_id: Option<String>,
     pub client_request_id: Option<String>,
     /// Resumable chunked upload: token from the first chunk response.
@@ -108,6 +112,11 @@ pub async fn parse_multipart_upload(multipart: &mut Multipart) -> Result<ParsedM
                     if !id.is_empty() {
                         out.crypt4gh_key_id = Some(id);
                     }
+                }
+            }
+            "already_encrypted" => {
+                if let Ok(v) = field.text().await {
+                    out.already_encrypted = Some(v.eq_ignore_ascii_case("true") || v == "1");
                 }
             }
             "upload_token" | "resume_token" => {
@@ -243,6 +252,52 @@ async fn ensure_crypt4gh_key(state: &AppState, key_id: &str) -> Result<()> {
         )));
     }
     Ok(())
+}
+
+/// Open an uploaded Crypt4GH file with this node's key `key_id`: every segment's tag
+/// is checked while the plaintext is hashed. Returns (plaintext size, sha-256 hex).
+async fn verify_already_encrypted(
+    state: &AppState,
+    path: &Path,
+    key_id: &str,
+) -> Result<(u64, String)> {
+    let key_dir = state.crypt4gh_key_dir.as_ref().ok_or_else(|| {
+        DrsError::Validation(
+            "already_encrypted upload needs this node's Crypt4GH key directory".into(),
+        )
+    })?;
+    let keys = LocalKeyStore::new(key_dir.as_path())
+        .get_private_key(key_id)
+        .await
+        .map_err(|e| DrsError::Validation(format!("crypt4gh key store: {e}")))?
+        .ok_or_else(|| {
+            DrsError::Validation(format!("no Crypt4GH private key '{key_id}' on this node"))
+        })?;
+    let path = path.to_path_buf();
+    let key_id = key_id.to_string();
+    tokio::task::spawn_blocking(move || {
+        use std::io::Read;
+        let mut reader = ferrum_crypt4gh::DecryptingReader::open(&path, keys)
+            .map_err(|e| DrsError::Validation(format!("not Crypt4GH for this node: {e}")))?;
+        let mut hasher = Sha256::new();
+        let mut buf = vec![0u8; 64 * 1024];
+        let mut total = 0u64;
+        loop {
+            let n = reader.read(&mut buf).map_err(|e| {
+                DrsError::Validation(format!(
+                    "already_encrypted upload does not open with this node's key '{key_id}' or is damaged: {e}"
+                ))
+            })?;
+            if n == 0 {
+                break;
+            }
+            total += n as u64;
+            hasher.update(&buf[..n]);
+        }
+        Ok((total, hex::encode(hasher.finalize())))
+    })
+    .await
+    .map_err(|e| DrsError::Other(e.into()))?
 }
 
 async fn streaming_sha256_hex(path: &Path) -> Result<String> {
@@ -601,10 +656,36 @@ pub async fn process_upload_from_spooled(
     let object_id = ulid::Ulid::new().to_string();
     let storage_key = format!("drs/{}", object_id);
     let backend = state.object_storage_backend.clone();
-    let crypt4gh_key_id =
-        recorded_crypt4gh_key_id(&state, encrypt, parsed.crypt4gh_key_id.as_deref())?;
+    let already_encrypted = parsed.already_encrypted == Some(true);
+    let crypt4gh_key_id = recorded_crypt4gh_key_id(
+        &state,
+        encrypt || already_encrypted,
+        parsed.crypt4gh_key_id.as_deref(),
+    )?;
 
-    let encrypted = if encrypt {
+    // Sync from an edge node (ADR-041, decision A): the sender re-wrapped the header
+    // for this node's key. Open it here, check every segment and the plaintext
+    // checksum, and store the bytes as sent.
+    let verified_plaintext_size = if already_encrypted {
+        let key_id = crypt4gh_key_id
+            .as_deref()
+            .expect("already_encrypted records a key id");
+        let (size, sha256) = verify_already_encrypted(state.as_ref(), &spool_path, key_id).await?;
+        if let Some(ref expected) = parsed.expected_sha256 {
+            if !expected.eq_ignore_ascii_case(&sha256) {
+                return Err(DrsError::Validation(format!(
+                    "checksum mismatch: expected sha-256 {expected} of the plaintext"
+                )));
+            }
+        }
+        Some(size)
+    } else {
+        None
+    };
+
+    let encrypted = if already_encrypted {
+        None
+    } else if encrypt {
         if let Some(ref expected) = parsed.expected_sha256 {
             verify_expected_sha256(&spool_path, expected).await?;
         }
@@ -621,7 +702,7 @@ pub async fn process_upload_from_spooled(
     // DRS `size` is the plaintext size: /stream decrypts, and the checksums are
     // of the plaintext. The stored Crypt4GH blob is larger (header + 28 bytes per
     // 64 KiB segment); storage reports that size where it is needed.
-    let stored_size: i64 = spool_size as i64;
+    let stored_size: i64 = verified_plaintext_size.unwrap_or(spool_size) as i64;
     let source_path = encrypted
         .as_ref()
         .map(|(file, _)| file.path())
@@ -637,7 +718,7 @@ pub async fn process_upload_from_spooled(
         aliases: None,
         storage_backend: backend,
         storage_key: storage_key.clone(),
-        is_encrypted: Some(encrypt),
+        is_encrypted: Some(encrypt || already_encrypted),
         crypt4gh_key_id,
         workspace_id: parsed.workspace_id,
         ont_metrics: None,
