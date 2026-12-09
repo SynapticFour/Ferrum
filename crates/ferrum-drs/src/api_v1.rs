@@ -674,6 +674,19 @@ async fn do_upload_chunk(
                     parsed.encrypt = Some(v.eq_ignore_ascii_case("true") || v == "1");
                 }
             }
+            "already_encrypted" => {
+                if let Ok(v) = field.text().await {
+                    parsed.already_encrypted = Some(v.eq_ignore_ascii_case("true") || v == "1");
+                }
+            }
+            "crypt4gh_key_id" => {
+                if let Ok(v) = field.text().await {
+                    let id = v.trim().to_string();
+                    if !id.is_empty() {
+                        parsed.crypt4gh_key_id = Some(id);
+                    }
+                }
+            }
             "expected_sha256" => {
                 if let Ok(v) = field.text().await {
                     parsed.expected_sha256 = Some(v.trim().to_string());
@@ -778,6 +791,19 @@ async fn do_upload(
             "encrypt" => {
                 if let Ok(v) = field.text().await {
                     parsed.encrypt = Some(v.eq_ignore_ascii_case("true") || v == "1");
+                }
+            }
+            "already_encrypted" => {
+                if let Ok(v) = field.text().await {
+                    parsed.already_encrypted = Some(v.eq_ignore_ascii_case("true") || v == "1");
+                }
+            }
+            "crypt4gh_key_id" => {
+                if let Ok(v) = field.text().await {
+                    let id = v.trim().to_string();
+                    if !id.is_empty() {
+                        parsed.crypt4gh_key_id = Some(id);
+                    }
                 }
             }
             "expected_sha256" => {
@@ -1306,9 +1332,40 @@ async fn do_ont_ingest(
     Ok(response)
 }
 
+/// `GET /api/v1/ingest/crypt4gh-public-key`: this node's Crypt4GH public key, so an
+/// edge node can re-wrap objects for it before sync (ADR-041, decision A). A public
+/// key is public; no bearer is needed. Compare `fingerprint_sha256` with the hub
+/// operator's value, or pin the key in `[sync] hub_public_key`.
+async fn get_crypt4gh_public_key(State(state): State<Arc<AppState>>) -> Response {
+    use ferrum_crypt4gh::KeyStore;
+    let Some(dir) = state.crypt4gh_key_dir.as_ref() else {
+        return IngestApiError::not_configured("this node has no Crypt4GH key directory")
+            .into_response();
+    };
+    let key_id = state.crypt4gh_master_key_id.clone();
+    match ferrum_crypt4gh::LocalKeyStore::new(dir.as_path())
+        .get_public_key_bytes(&key_id)
+        .await
+    {
+        Ok(Some(pk)) => {
+            use base64::Engine;
+            let fingerprint = hex::encode(<sha2::Sha256 as sha2::Digest>::digest(&pk));
+            Json(json!({
+                "key_id": key_id,
+                "public_key": base64::engine::general_purpose::STANDARD.encode(&pk),
+                "fingerprint_sha256": fingerprint,
+            }))
+            .into_response()
+        }
+        _ => IngestApiError::not_configured("this node's Crypt4GH public key is not available")
+            .into_response(),
+    }
+}
+
 /// Mount at `/api/v1/ingest` (gateway nests this router).
 pub fn ingest_api_v1_router(state: Arc<AppState>) -> Router {
     Router::new()
+        .route("/crypt4gh-public-key", get(get_crypt4gh_public_key))
         .route("/register", post(post_register))
         .route("/upload", post(post_upload))
         .route("/upload/chunk", post(post_upload_chunk))

@@ -39,6 +39,10 @@ pub struct SyncObjectInfo {
     pub metadata_ref: Option<String>,
     pub is_encrypted: bool,
     pub storage_key: String,
+    /// Server key recorded for an encrypted object (`None`: the master key).
+    pub crypt4gh_key_id: Option<String>,
+    /// Plaintext SHA-256 from the DRS checksums, when computed.
+    pub sha256: Option<String>,
 }
 
 pub fn normalize_target_url(url: &str) -> String {
@@ -170,7 +174,9 @@ pub async fn load_object_sync_info(
     pool: &FerrumPool,
     object_id: &str,
 ) -> Result<Option<SyncObjectInfo>> {
-    let sql = "SELECT o.id, o.name, o.size, o.mime_type, o.metadata_ref, COALESCE(r.is_encrypted, 0), r.storage_key
+    let sql = "SELECT o.id, o.name, o.size, o.mime_type, o.metadata_ref, COALESCE(r.is_encrypted, 0), r.storage_key,
+                      r.crypt4gh_key_id,
+                      (SELECT c.checksum FROM drs_checksums c WHERE c.object_id = o.id AND c.type = 'sha-256' LIMIT 1)
                FROM drs_objects o
                LEFT JOIN storage_references r ON r.object_id = o.id
                WHERE o.id = $1 LIMIT 1";
@@ -184,12 +190,24 @@ pub async fn load_object_sync_info(
                 Option<String>,
                 bool,
                 Option<String>,
+                Option<String>,
+                Option<String>,
             )> = sqlx::query_as(sql)
                 .bind(object_id)
                 .fetch_optional(p)
                 .await?;
             Ok(row.and_then(
-                |(id, name, size, mime_type, metadata_ref, is_encrypted, storage_key)| {
+                |(
+                    id,
+                    name,
+                    size,
+                    mime_type,
+                    metadata_ref,
+                    is_encrypted,
+                    storage_key,
+                    crypt4gh_key_id,
+                    sha256,
+                )| {
                     storage_key.map(|storage_key| SyncObjectInfo {
                         object_id: id,
                         name,
@@ -198,6 +216,8 @@ pub async fn load_object_sync_info(
                         metadata_ref,
                         is_encrypted,
                         storage_key,
+                        crypt4gh_key_id,
+                        sha256,
                     })
                 },
             ))
@@ -211,12 +231,24 @@ pub async fn load_object_sync_info(
                 Option<String>,
                 i32,
                 Option<String>,
+                Option<String>,
+                Option<String>,
             )> = sqlx::query_as(sql)
                 .bind(object_id)
                 .fetch_optional(p)
                 .await?;
             Ok(row.and_then(
-                |(id, name, size, mime_type, metadata_ref, is_encrypted, storage_key)| {
+                |(
+                    id,
+                    name,
+                    size,
+                    mime_type,
+                    metadata_ref,
+                    is_encrypted,
+                    storage_key,
+                    crypt4gh_key_id,
+                    sha256,
+                )| {
                     storage_key.map(|storage_key| SyncObjectInfo {
                         object_id: id,
                         name,
@@ -225,6 +257,8 @@ pub async fn load_object_sync_info(
                         metadata_ref,
                         is_encrypted: is_encrypted != 0,
                         storage_key,
+                        crypt4gh_key_id,
+                        sha256,
                     })
                 },
             ))

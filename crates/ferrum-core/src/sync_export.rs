@@ -20,14 +20,35 @@ pub struct SneakernetManifest {
     pub queue_items: Vec<SyncQueueItem>,
     pub object_ids: Vec<String>,
     pub metadata_refs: Vec<String>,
+    /// One entry per object file in `objects/` (since version 2).
+    pub objects: Vec<BundleObject>,
+}
+
+/// How an object file in the bundle is stored (ADR-041, sync decision A).
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct BundleObject {
+    pub object_id: String,
+    /// Path inside the bundle.
+    pub path: String,
+    /// Crypt4GH, encrypted for the hub's key `crypt4gh_key_id` (re-wrapped on export).
+    pub encrypted: bool,
+    pub crypt4gh_key_id: Option<String>,
+    /// Plaintext size and SHA-256, for checking after decryption on the hub.
+    pub size: i64,
+    pub sha256: Option<String>,
 }
 
 /// Build a gzip-compressed tar export for sneakernet / USB transfer.
+///
+/// Crypt4GH objects are re-wrapped for the hub's key with `rewrap` (header only), so
+/// the stick holds nothing in plaintext and nothing only this node can open. Without
+/// `rewrap` an export that contains encrypted objects fails.
 pub async fn build_sneakernet_bundle(
     pool: &FerrumPool,
     objects_root: &Path,
     output: &Path,
     gisaid_archive: Option<Vec<u8>>,
+    rewrap: Option<std::sync::Arc<dyn crate::sync_push::HubRewrap>>,
 ) -> Result<SneakernetManifest> {
     let queue_items = list_queue_items(pool, None).await?;
     let object_ids: Vec<String> = if queue_items.is_empty() {
@@ -37,22 +58,67 @@ pub async fn build_sneakernet_bundle(
     };
 
     let mut metadata_refs = Vec::new();
+    let mut objects = Vec::new();
+    // (path in bundle, file to copy, temp file kept alive until the tar is written)
+    let mut files: Vec<(String, PathBuf, Option<tempfile::NamedTempFile>)> = Vec::new();
     for oid in &object_ids {
-        if let Some(info) = crate::sync_queue::load_object_sync_info(pool, oid).await? {
-            if let Some(m) = info.metadata_ref {
-                if !metadata_refs.contains(&m) {
-                    metadata_refs.push(m);
-                }
+        let Some(info) = crate::sync_queue::load_object_sync_info(pool, oid).await? else {
+            continue;
+        };
+        if let Some(ref m) = info.metadata_ref {
+            if !metadata_refs.contains(m) {
+                metadata_refs.push(m.clone());
             }
         }
+        let src = objects_root.join(&info.storage_key);
+        if !src.is_file() {
+            continue;
+        }
+        let dest = format!("objects/{}/{}", oid, info.name);
+        let (path, tmp, key_id) = if info.is_encrypted {
+            let rw = rewrap.clone().ok_or_else(|| {
+                FerrumError::ValidationError(format!(
+                    "object {oid} is Crypt4GH-encrypted: the hub's public key is needed to export it ([sync] hub_public_key)"
+                ))
+            })?;
+            let tmp =
+                tempfile::NamedTempFile::new().map_err(|e| FerrumError::StorageError(e.into()))?;
+            let (src2, dest2) = (src.clone(), tmp.path().to_path_buf());
+            let key = info
+                .crypt4gh_key_id
+                .clone()
+                .filter(|k| !k.trim().is_empty());
+            let rw2 = std::sync::Arc::clone(&rw);
+            tokio::task::spawn_blocking(move || rw2.rewrap(&src2, key.as_deref(), &dest2))
+                .await
+                .map_err(|e| FerrumError::Internal(e.into()))?
+                .map_err(|e| FerrumError::EncryptionError(e.into()))?;
+            (
+                tmp.path().to_path_buf(),
+                Some(tmp),
+                Some(rw.hub_key_id().to_string()),
+            )
+        } else {
+            (src, None, None)
+        };
+        objects.push(BundleObject {
+            object_id: oid.clone(),
+            path: dest.clone(),
+            encrypted: info.is_encrypted,
+            crypt4gh_key_id: key_id,
+            size: info.size,
+            sha256: info.sha256.clone(),
+        });
+        files.push((dest, path, tmp));
     }
 
     let manifest = SneakernetManifest {
-        version: "1".into(),
+        version: "2".into(),
         exported_at: chrono::Utc::now().wire_rfc3339(),
         queue_items: queue_items.clone(),
         object_ids: object_ids.clone(),
         metadata_refs: metadata_refs.clone(),
+        objects,
     };
 
     let audit = ResidencyAuditLog::new(pool.clone());
@@ -73,14 +139,8 @@ pub async fn build_sneakernet_bundle(
         .map_err(|e| FerrumError::ValidationError(e.to_string()))?;
     append_tar_bytes(&mut tar, "manifest.json", &manifest_bytes)?;
 
-    for oid in &object_ids {
-        if let Some(info) = crate::sync_queue::load_object_sync_info(pool, oid).await? {
-            let src = objects_root.join(&info.storage_key);
-            if src.is_file() {
-                let dest = format!("objects/{}/{}", oid, info.name);
-                append_tar_file(&mut tar, &dest, &src)?;
-            }
-        }
+    for (dest, path, _tmp) in &files {
+        append_tar_file(&mut tar, dest, path)?;
     }
 
     for alias in &metadata_refs {

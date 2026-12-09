@@ -115,7 +115,7 @@ pub use ssrf::{
     is_private_ip, validate_url_ssrf, validate_url_ssrf_resolved, SafeHttpClient, SsrfPolicy,
 };
 pub use sync_export::{build_sneakernet_bundle, resolve_objects_root, SneakernetManifest};
-pub use sync_push::{push_pending_items, PushItemResult, PushOptions};
+pub use sync_push::{push_pending_items, HubRewrap, PushItemResult, PushOptions};
 pub use sync_queue::{
     consent_allows_sync, enqueue_all_local, enqueue_object, hub_push_error_message,
     list_local_object_ids, list_pending_for_target, list_queue_items, load_metadata_document,

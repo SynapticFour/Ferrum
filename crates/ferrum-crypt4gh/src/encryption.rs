@@ -488,3 +488,94 @@ impl ferrum_core::PlaintextOpener for NodeKeyOpener {
         Ok(Box::new(reader))
     }
 }
+
+/// [`ferrum_core::HubRewrap`]: re-wraps an object encrypted for this node so that the
+/// hub's key opens it. Only the header is rewritten (`crypt4gh::reencrypt`, trimmed to
+/// the hub as sole recipient); the body is copied unchanged.
+pub struct HubRewrapper {
+    node_key_dir: std::path::PathBuf,
+    node_master_key_id: String,
+    hub_recipient: std::collections::HashSet<C4ghKeys>,
+    hub_key_id: String,
+    hub_public_key: Vec<u8>,
+}
+
+impl HubRewrapper {
+    pub fn new(
+        node_key_dir: impl Into<std::path::PathBuf>,
+        node_master_key_id: impl Into<String>,
+        hub_public_key: &[u8],
+        hub_key_id: impl Into<String>,
+    ) -> Result<Self> {
+        if hub_public_key.len() != 32 {
+            return Err(Crypt4GHError::KeyError(format!(
+                "hub public key must be 32 bytes, got {}",
+                hub_public_key.len()
+            )));
+        }
+        let mut hub_recipient = HashSet::new();
+        hub_recipient.insert(recipient_keys_from_pubkey(hub_public_key));
+        Ok(Self {
+            node_key_dir: node_key_dir.into(),
+            node_master_key_id: node_master_key_id.into(),
+            hub_recipient,
+            hub_key_id: hub_key_id.into(),
+            hub_public_key: hub_public_key.to_vec(),
+        })
+    }
+
+    /// SHA-256 of the hub's raw public key, hex: compare with the hub's
+    /// `fingerprint_sha256` before trusting a fetched key.
+    pub fn hub_fingerprint(&self) -> String {
+        use sha2::Digest;
+        hex::encode(sha2::Sha256::digest(&self.hub_public_key))
+    }
+}
+
+impl ferrum_core::HubRewrap for HubRewrapper {
+    fn hub_key_id(&self) -> &str {
+        &self.hub_key_id
+    }
+
+    fn rewrap(&self, src: &Path, key_id: Option<&str>, dest: &Path) -> std::io::Result<()> {
+        let key_id = key_id.unwrap_or(&self.node_master_key_id);
+        let key_id = require_key_id(key_id).map_err(|e| std::io::Error::other(e.to_string()))?;
+        let sec = self.node_key_dir.join(format!("{key_id}.sec"));
+        let privkey = get_private_key(sec, Ok(String::new()))
+            .map_err(|e| std::io::Error::other(format!("Crypt4GH key '{key_id}': {e}")))?;
+        let node = vec![C4ghKeys {
+            method: 0,
+            privkey,
+            recipient_pubkey: vec![],
+        }];
+        let mut reader = std::io::BufReader::new(std::fs::File::open(src)?);
+        let mut writer = std::io::BufWriter::new(std::fs::File::create(dest)?);
+        reencrypt(&node, &self.hub_recipient, &mut reader, &mut writer, true)
+            .map_err(|e| std::io::Error::other(format!("re-wrap for hub: {e}")))?;
+        let file = writer.into_inner().map_err(|e| e.into_error())?;
+        file.sync_all()
+    }
+}
+
+/// Parse a hub public key given as base64 (32 raw bytes, or the content of a Crypt4GH
+/// / OpenSSH `.pub` file) or as a path to such a file. Returns the 32 raw bytes.
+pub fn parse_hub_public_key(value: &str) -> Result<Vec<u8>> {
+    use base64::Engine;
+    let value = value.trim();
+    let path = Path::new(value);
+    if path.is_file() {
+        return get_public_key(path.to_path_buf()).map_err(Crypt4GHError::Crypto);
+    }
+    let raw = base64::engine::general_purpose::STANDARD
+        .decode(value)
+        .map_err(|e| {
+            Crypt4GHError::KeyError(format!("hub public key is neither a file nor base64: {e}"))
+        })?;
+    if raw.len() == 32 {
+        return Ok(raw);
+    }
+    // Base64 of a whole .pub file.
+    let tmp = tempfile::NamedTempFile::new().map_err(Crypt4GHError::Io)?;
+    std::fs::write(tmp.path(), &raw).map_err(Crypt4GHError::Io)?;
+    get_public_key(tmp.path().to_path_buf()).map_err(Crypt4GHError::Crypto)
+}

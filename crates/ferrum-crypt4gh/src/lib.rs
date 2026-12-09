@@ -9,9 +9,10 @@ pub mod proxy;
 pub mod random_access;
 
 pub use encryption::{
-    encrypt_bytes_for_pubkey, generate_keypair, load_recipient_keys, recipient_keys_from_pubkey,
-    reencrypt_bytes, require_key_id, stream_decrypt, stream_encrypt, stream_reencrypt, C4ghKeys,
-    DecryptingReader, KeyStore, LocalKeyStore, NodeKeyOpener,
+    encrypt_bytes_for_pubkey, generate_keypair, load_recipient_keys, parse_hub_public_key,
+    recipient_keys_from_pubkey, reencrypt_bytes, require_key_id, stream_decrypt, stream_encrypt,
+    stream_reencrypt, C4ghKeys, DecryptingReader, HubRewrapper, KeyStore, LocalKeyStore,
+    NodeKeyOpener,
 };
 pub use error::{Crypt4GHError, Result};
 pub use keygen::{generate_node_keypair, node_key_paths};

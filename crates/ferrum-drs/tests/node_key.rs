@@ -218,3 +218,85 @@ async fn range_on_an_encrypted_object_returns_plaintext_bytes() {
         assert_eq!(body.as_ref(), &payload[a..=b], "{a}-{b}");
     }
 }
+
+#[tokio::test]
+async fn already_encrypted_upload_is_checked_and_stored_as_sent() {
+    use sha2::Digest;
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path().join(".crypt4gh-keys");
+    let s = Arc::new(state(Some(dir.clone()), tmp.path()).await);
+    prepare_node_key(&s, true).await.unwrap();
+    let node_pub = crypt4gh::keys::get_public_key(dir.join("node.pub")).unwrap();
+    let plaintext: Vec<u8> = (0..150_000).map(|i| (i % 199) as u8).collect();
+    let sha = hex::encode(sha2::Sha256::digest(&plaintext));
+
+    let spool = |bytes: Vec<u8>| {
+        let p = tmp.path().join(format!("spool-{}", bytes.len()));
+        std::fs::write(&p, &bytes).unwrap();
+        let n = bytes.len() as u64;
+        (p, n)
+    };
+    let upload = |expected: Option<String>| ParsedMultipartUpload {
+        file_name: Some("synced.bin".into()),
+        already_encrypted: Some(true),
+        crypt4gh_key_id: Some("node".into()),
+        expected_sha256: expected,
+        ..Default::default()
+    };
+
+    // For another key: refused.
+    let other = crypt4gh::keys::generate_private_key().unwrap();
+    let foreign = ferrum_crypt4gh::encrypt_bytes_for_pubkey(&other[32..], &plaintext).unwrap();
+    let (p, n) = spool(foreign);
+    let err =
+        ferrum_drs::ingest::process_upload_from_spooled(Arc::clone(&s), None, upload(None), p, n)
+            .await
+            .err()
+            .expect("foreign key must be refused")
+            .to_string();
+    assert!(
+        err.contains("does not open") || err.contains("not Crypt4GH"),
+        "{err}"
+    );
+
+    // For this node, wrong plaintext checksum: refused.
+    let ours = ferrum_crypt4gh::encrypt_bytes_for_pubkey(&node_pub, &plaintext).unwrap();
+    let (p, n) = spool(ours.clone());
+    let err = ferrum_drs::ingest::process_upload_from_spooled(
+        Arc::clone(&s),
+        None,
+        upload(Some("00".repeat(32))),
+        p,
+        n,
+    )
+    .await
+    .err()
+    .expect("wrong checksum must be refused")
+    .to_string();
+    assert!(err.contains("checksum mismatch"), "{err}");
+
+    // For this node, right checksum: stored byte for byte, DRS size is the plaintext size.
+    let (p, n) = spool(ours.clone());
+    let resp = ferrum_drs::ingest::process_upload_from_spooled(
+        Arc::clone(&s),
+        None,
+        upload(Some(sha)),
+        p,
+        n,
+    )
+    .await
+    .unwrap();
+    assert_eq!(resp.size, plaintext.len() as i64);
+    let mut reader = s
+        .storage
+        .as_ref()
+        .unwrap()
+        .get(&format!("drs/{}", resp.id))
+        .await
+        .unwrap();
+    let mut stored = Vec::new();
+    tokio::io::AsyncReadExt::read_to_end(&mut *reader, &mut stored)
+        .await
+        .unwrap();
+    assert_eq!(stored, ours, "stored as sent, not encrypted again");
+}

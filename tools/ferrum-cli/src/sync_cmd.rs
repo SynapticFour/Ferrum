@@ -111,10 +111,12 @@ pub async fn sync_push(
     }
 
     let objects_root = resolve_objects_root(&cfg);
+    let hub_rewrap = hub_rewrapper(&cfg, Some(&target_url)).await?;
     let opts = PushOptions {
         dry_run,
         bearer_token: bearer.map(str::to_string),
         requester: std::env::var("FERRUM_COLLECTOR").ok(),
+        hub_rewrap,
     };
     let results = push_pending_items(&pool, &objects_root, &target_url, &opts)
         .await
@@ -154,7 +156,9 @@ pub async fn sync_export(
         None
     };
 
-    let manifest = build_sneakernet_bundle(&pool, &objects_root, output, gisaid)
+    // Offline: the hub key must be pinned in [sync] hub_public_key.
+    let hub_rewrap = hub_rewrapper(&cfg, None).await?;
+    let manifest = build_sneakernet_bundle(&pool, &objects_root, output, gisaid, hub_rewrap)
         .await
         .map_err(|e| e.to_string())?;
     println!(
@@ -164,6 +168,70 @@ pub async fn sync_export(
         manifest.metadata_refs.len()
     );
     Ok(())
+}
+
+/// The hub's Crypt4GH key for re-wrapping encrypted objects (ADR-041, decision A):
+/// `[sync] hub_public_key` when set, else fetched from `<hub>/api/v1/ingest/crypt4gh-public-key`
+/// when a hub URL is given. `None` when this node has no key directory or the key is
+/// unknown; encrypted objects then fail with a clear message, plaintext ones still go.
+async fn hub_rewrapper(
+    cfg: &FerrumConfig,
+    hub: Option<&str>,
+) -> Result<Option<std::sync::Arc<dyn ferrum_core::HubRewrap>>, String> {
+    let Some(node_dir) = ferrum_core::crypt4gh_key_dir(cfg) else {
+        return Ok(None);
+    };
+    let node_id = cfg.encryption.crypt4gh_master_key_id.clone();
+    let (raw, key_id, source) = if let Some(ref v) = cfg.sync.hub_public_key {
+        let raw = ferrum_crypt4gh::parse_hub_public_key(v)
+            .map_err(|e| format!("[sync] hub_public_key: {e}"))?;
+        (
+            raw,
+            cfg.sync.hub_key_id.clone().unwrap_or_else(|| "node".into()),
+            "[sync] hub_public_key".to_string(),
+        )
+    } else if let Some(hub) = hub {
+        let url = format!(
+            "{}/api/v1/ingest/crypt4gh-public-key",
+            hub.trim_end_matches('/')
+        );
+        let resp = match reqwest::get(&url).await {
+            Ok(r) if r.status().is_success() => r,
+            Ok(r) => {
+                eprintln!("note: hub Crypt4GH key not available ({} from {url}); encrypted objects cannot be pushed", r.status());
+                return Ok(None);
+            }
+            Err(e) => {
+                eprintln!("note: hub Crypt4GH key not reachable ({e}); encrypted objects cannot be pushed");
+                return Ok(None);
+            }
+        };
+        let doc: serde_json::Value = resp
+            .json()
+            .await
+            .map_err(|e| format!("hub key response: {e}"))?;
+        let b64 = doc["public_key"]
+            .as_str()
+            .ok_or("hub key response has no public_key")?;
+        let raw =
+            ferrum_crypt4gh::parse_hub_public_key(b64).map_err(|e| format!("hub key: {e}"))?;
+        let key_id = cfg
+            .sync
+            .hub_key_id
+            .clone()
+            .or_else(|| doc["key_id"].as_str().map(str::to_string))
+            .unwrap_or_else(|| "node".into());
+        (raw, key_id, url)
+    } else {
+        return Ok(None);
+    };
+    let rw = ferrum_crypt4gh::HubRewrapper::new(node_dir, node_id, &raw, key_id.clone())
+        .map_err(|e| e.to_string())?;
+    println!(
+        "Hub Crypt4GH key '{key_id}' fingerprint sha256:{} (from {source})",
+        rw.hub_fingerprint()
+    );
+    Ok(Some(std::sync::Arc::new(rw)))
 }
 
 async fn build_gisaid_for_policy(
