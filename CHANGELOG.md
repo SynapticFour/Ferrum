@@ -4,6 +4,10 @@ All notable changes to this project will be documented in this file. The format 
 
 ## [Unreleased]
 
+## [0.3.24] - 2026-12-10
+
+Tag `v0.3.24`. UI access workflows, the Vitest advisory bump, and the ga4gh-infra pin `ga4gh-infra-v0.2.14`. `v0.3.23` is not retagged. Showcase image digests are recorded after the image workflow publishes this tag.
+
 - **Security: UI test runner.** `services/ui` Vitest is 4.1.12 (`@vitest/mocker` 4.1.12). That closes the development-scope Dependabot alerts for path traversal and mock registration in Vitest 3.2.x, and drops `tinypool` 1.1.1 (prototype-pollution gadgets). `overrides.tinypool` stays at `>=2.1.2` so a later tool cannot pull the old line back in. Dev-only; the gateway image does not ship these packages.
 - Demo compose and `docs/COMPOSE-IMAGE-PINS.md` pin the published `v0.3.23-full-infra` and `ferrum-ui:v0.3.23` indexes from image workflow 48350715136.
 - **UI: my requests and access.** Access shows request, status, decided by, and expiry from `GET /access/v1/me/access-requests`, `GET /access/v1/access-requests/:id`, and `GET /access/v1/me/grants`. When ADS is not configured the list is an empty state. Approval updates that list; the passport card no longer tells the researcher to sign in again. Ferrum already checks the grant on each read.

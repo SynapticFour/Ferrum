@@ -14,18 +14,18 @@
 #   - deploy/scripts/run-helixtest-local.sh
 
 # Ferrum release tag (customer bundles, hosted-pilot FERRUM_REF)
-FERRUM_VERSION=v0.3.23
+FERRUM_VERSION=v0.3.24
 
 # ga4gh-infra — separate download (decision: Option B). Git ref for clone/build.
-# On origin: ga4gh-infra-v0.2.13 → cb8068b9b18125de3f7594d38bfbda45b2c17c70
-# (Docker Release / Compose image tags :0.2.13). Do not install ga4gh-infra-v0.1.0.
+# On origin: ga4gh-infra-v0.2.14 → 5c68184c276cd5aa8dba74679ffd8c1c742449fd
+# (Docker Release / Compose image tags :0.2.14). Do not install ga4gh-infra-v0.1.0.
 # Crate versions stayed 0.1.0 through 0.2.12. From 0.2.13 the crate version matches the stack tag.
-GA4GH_INFRA_REF=ga4gh-infra-v0.2.13
-GA4GH_INFRA_TAG=ga4gh-infra-v0.2.13
-GA4GH_INFRA_SHA=cb8068b9b18125de3f7594d38bfbda45b2c17c70
+GA4GH_INFRA_REF=ga4gh-infra-v0.2.14
+GA4GH_INFRA_TAG=ga4gh-infra-v0.2.14
+GA4GH_INFRA_SHA=5c68184c276cd5aa8dba74679ffd8c1c742449fd
 
 # Docker image pins for ga4gh-infra compose (see ga4gh-infra/docker/.env.example)
-GA4GH_INFRA_IMAGE_VERSION=0.2.13
+GA4GH_INFRA_IMAGE_VERSION=0.2.14
 
 # HelixTest — optional customer verification (decision: Option B, not in Ferrum bundle)
 # Tag v0.1.5 follows one DRS access URL before the Crypt4GH body check.
@@ -35,10 +35,10 @@ HELIXTEST_TAG=v0.1.5
 HELIXTEST_SHA=262651d80446840c319ef317b4efcacf25d06fcb
 
 # Solum — optional consent teeth on DRS/WES ([solum] / FERRUM_SOLUM__*). Fail-closed.
-# First SemVer tag v0.1.0. Unset BASE_URL leaves Ferrum behaviour unchanged.
-SOLUM_REF=v0.1.0
-SOLUM_TAG=v0.1.0
-SOLUM_SHA=b68a941ff1cc9a2406f25b27fed8f12368ebbf1b
+# Tag v0.1.2 pins serde_json 1.0.157. Unset BASE_URL leaves Ferrum behaviour unchanged.
+SOLUM_REF=v0.1.2
+SOLUM_TAG=v0.1.2
+SOLUM_SHA=8a0413975ffed403d489c0e5369a46d049703360
 
 # ferrum-meta — LinkML schema plane. Vendored into profiles/meta/schema/ and
 # compiled into ferrum-meta-connect via include_str!. Pin git tag v0.1.0
