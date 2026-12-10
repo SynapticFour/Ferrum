@@ -15,6 +15,8 @@ How the Ferrum UI signs users in against a ga4gh-infra broker, and what the gate
 | `auth.broker_public_url` | string, optional | `FERRUM_PUBLIC_BROKER_URL`, else `auth.issuer`. Omitted when neither is set. |
 | `auth.broker_login_url` | string, optional | `{broker_public_url}/login/{idp}` where `idp` is `FERRUM_BROKER_LOGIN_IDP` (default `keycloak`). Omitted when `broker_public_url` is unset. |
 | `auth.access_requests_enabled` | bool | True when `auth.mode=external`, or `auth.ads_url` is set, or discovery is enabled. Tells the UI that ADS-backed dataset access requests are available. It is **not** a statement that the ADS is reachable. |
+| `assistant_url` | string, optional | `FERRUM_UI_ASSISTANT_URL` when non-empty. The sidebar shows an Assistant link only then (a build-time `VITE_ASSISTANT_URL` is the fallback). Omitted when unset. |
+| `compute.tes_allowed_images` | string[], optional | `FERRUM_TES_ALLOWED_IMAGES`, split on commas. The workflow page offers only tools whose image is in this list and submits `POST /ga4gh/tes/v1/tasks` with that exact ref. Omitted when unset. This is not a Passport visa. |
 
 Example (external mode, local broker):
 

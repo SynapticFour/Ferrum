@@ -208,6 +208,9 @@ jobs:
       - name: i18n key coverage
         working-directory: services/ui
         run: npm run check:i18n
+      - name: UI unit tests
+        working-directory: services/ui
+        run: npm test
       - name: Install Playwright Chromium
         working-directory: services/ui
         run: npx playwright install chromium --with-deps

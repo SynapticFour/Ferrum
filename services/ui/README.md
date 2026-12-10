@@ -19,10 +19,10 @@ React 18 + TypeScript + Vite frontend for the Ferrum GA4GH platform.
 |------|--------|
 | `/` | Dashboard – summary cards, storage donut, run history, health badges |
 | `/data` | Data Browser – DRS objects table, **file upload** (`POST /api/v1/ingest/upload`), optional Crypt4GH checkbox, object detail |
-| `/workflows` | Workflow Center – WES runs list, submit form, run detail + logs |
+| `/workflows` | Workflow Center – WES runs list, submit form, run detail + logs. When `compute.tes_allowed_images` is set, **Available analyses** lists only those images and starts them with `POST /ga4gh/tes/v1/tasks` (the Docker TES allow-list). That list is not a Passport visa. |
 | `/tools` | Tool Registry – TRS tools grid |
 | `/beacon` | Beacon Explorer – variant query, chromosome range, results |
-| `/access` | Access Management – datasets, visa grants, passport viewer |
+| `/access` | Access Management – datasets, visa grants, passport viewer, and **My requests and access** (request, status, decided by, expires). Empty state when ADS is not configured. |
 | `/settings` | Settings – config viewer, storage, keys, profile |
 
 ## Development
@@ -32,7 +32,9 @@ npm install
 npm run dev
 ```
 
-Runs at `http://localhost:5173`. API requests are proxied to `http://localhost:8080` (gateway), including **`/api/*`** (Lab Kit ingest) and `/ga4gh/*`.
+Runs at `http://localhost:5173`. API requests are proxied to `http://localhost:8080` (gateway), including **`/api/*`** (Lab Kit ingest), `/ga4gh/*`, and `/access/*`.
+
+`npm test` runs the visitor-gap unit tests (request list, assistant link, allow-listed analyses).
 
 ## Build
 

@@ -3,6 +3,9 @@ import { useEffect, useState } from 'react';
 import { useThemeStore } from '@/stores/theme';
 import { useAuthStore } from '@/stores/auth';
 import { useAuthConfig } from '@/hooks/useAuthConfig';
+import { useAdminConfig } from '@/hooks/useAdminConfig';
+import { AssistantNavLink } from '@/components/AssistantNavLink';
+import { resolveAssistantUrl } from '@/lib/assistantUrl';
 import { buildBrokerLoginUrl, isPassportExpired, loadStoredPassport, passportExpiresAt } from '@/lib/auth';
 import { LayoutDashboard, Database, Workflow, Wrench, Dna, Shield, Settings, Moon, Sun, Users, FolderOpen, LogIn, LogOut, BarChart3, Compass, FileJson } from 'lucide-react';
 import { cn } from '@/lib/utils';
@@ -34,6 +37,11 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
   const passportJwt = useAuthStore((s) => s.passportJwt);
   const setPassport = useAuthStore((s) => s.setPassport);
   const { data: authConfig } = useAuthConfig();
+  const { data: adminConfig } = useAdminConfig();
+  const assistantUrl = resolveAssistantUrl(
+    adminConfig?.assistant_url,
+    import.meta.env.VITE_ASSISTANT_URL,
+  );
   const { t, dir } = useI18n();
 
   useEffect(() => {
@@ -137,6 +145,7 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
               {t(labelKey)}
             </Link>
           ))}
+          <AssistantNavLink url={assistantUrl} />
         </nav>
         <div
           className={cn(

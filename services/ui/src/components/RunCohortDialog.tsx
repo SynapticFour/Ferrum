@@ -18,6 +18,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { apiGet } from '@/api/client';
+import { curatedSubmitBlocked, useGuardCuratedSelection } from '@/hooks/useVisibleCuratedWorkflows';
 import { CURATED_WORKFLOWS, trsDescriptorUrl } from '@/lib/workflows';
 import { engineByWesType } from '@/lib/workflowEngines';
 import { useWdlDescriptor } from '@/hooks/useWdlDescriptor';
@@ -78,6 +79,14 @@ export function RunCohortDialog({
   const [fileLabels, setFileLabels] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
   const [progress, setProgress] = useState<string | null>(null);
+
+  const { workflows: curatedOptions, restricted: curatedRestricted } = useGuardCuratedSelection({
+    sourceIsCurated: sourceTab === 'curated',
+    curatedId,
+    setCuratedId,
+    setWorkflowUrl,
+    setWorkflowType,
+  });
 
   const { data: samplesResp } = useQuery({
     queryKey: ['cohort-samples', cohortId, 'run'],
@@ -149,7 +158,7 @@ export function RunCohortDialog({
   }, [wdlParsed?.workflowName, wdlParsed?.inputs, workspaceObjects, workspaceId]);
 
   const applyCurated = (id: string) => {
-    const wf = CURATED_WORKFLOWS.find((c) => c.id === id);
+    const wf = curatedOptions.find((c) => c.id === id);
     if (!wf) return;
     setCuratedId(id);
     setWorkflowUrl(wf.workflowUrl);
@@ -171,10 +180,16 @@ export function RunCohortDialog({
 
   const runBatch = useMutation({
     mutationFn: async () => {
+      if (
+        sourceTab === 'curated' &&
+        curatedSubmitBlocked(curatedRestricted, curatedOptions, curatedId)
+      ) {
+        throw new Error(t('workflows.curatedNotAllowlisted'));
+      }
       if (!samples.length) throw new Error(t('cohort.runNoSamples'));
       const workflowName =
         wdlParsed?.workflowName ??
-        CURATED_WORKFLOWS.find((c) => c.id === curatedId)?.paramPrefix ??
+        curatedOptions.find((c) => c.id === curatedId)?.paramPrefix ??
         'Workflow';
       const fileInputs = wdlParsed?.inputs.filter((i) => i.wdlType === 'File') ?? [];
       const sharedParams = buildFlatWorkflowParams(workflowName, paramValues);
@@ -284,7 +299,7 @@ export function RunCohortDialog({
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                {CURATED_WORKFLOWS.map((wf) => (
+                {curatedOptions.map((wf) => (
                   <SelectItem key={wf.id} value={wf.id}>
                     {t(wf.nameKey)}
                   </SelectItem>

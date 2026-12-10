@@ -5,6 +5,9 @@ All notable changes to this project will be documented in this file. The format 
 ## [Unreleased]
 
 - Demo compose and `docs/COMPOSE-IMAGE-PINS.md` pin the published `v0.3.23-full-infra` and `ferrum-ui:v0.3.23` indexes from image workflow 48350715136.
+- **UI: my requests and access.** Access shows request, status, decided by, and expiry from `GET /access/v1/me/access-requests`, `GET /access/v1/access-requests/:id`, and `GET /access/v1/me/grants`. When ADS is not configured the list is an empty state. Approval updates that list; the passport card no longer tells the researcher to sign in again. Ferrum already checks the grant on each read.
+- **UI: allow-listed analyses.** `GET /admin/config` publishes `compute.tes_allowed_images` from `FERRUM_TES_ALLOWED_IMAGES` (not a Passport visa). Workflows offers only the tools on that list and submits them with `POST /ga4gh/tes/v1/tasks` using the configured image and a fixed command. GATK and Tiny Germline stay hidden unless their images are listed. An empty list leaves the existing curated workflows unchanged.
+- **UI: BioResearch Assistant link.** `FERRUM_UI_ASSISTANT_URL` is published as `assistant_url` on `GET /admin/config`. The sidebar link is shown only when that URL (or `VITE_ASSISTANT_URL`) is non-empty.
 
 ## [0.3.23] - 2026-12-09
 

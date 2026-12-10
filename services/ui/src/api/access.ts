@@ -38,6 +38,10 @@ export interface AccessRequest {
   dac_group?: string;
   created_at: string;
   updated_at: string;
+  /** Present when ADS includes the decision actor on the researcher read. */
+  decided_by?: string;
+  decision?: { actor?: string } | string | null;
+  expires_at?: string;
 }
 
 export interface Grant {
@@ -49,6 +53,9 @@ export interface Grant {
   source?: string;
   resource_scope?: string;
   expires_at?: string;
+  revoked_at?: string;
+  /** Set when ADS links the grant back to the access request. */
+  request_id?: string;
   dataset_name?: string;
   description?: string;
   external_id?: string;
@@ -92,6 +99,10 @@ export function listMyProjects() {
 
 export function listMyAccessRequests() {
   return apiGet<{ requests: AccessRequest[] }>('/access/v1/me/access-requests');
+}
+
+export function getAccessRequest(id: string) {
+  return apiGet<AccessRequest>(`/access/v1/access-requests/${encodeURIComponent(id)}`);
 }
 
 export function listMyGrants() {

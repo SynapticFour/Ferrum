@@ -17,6 +17,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import type { DatasetCatalogEntry, Grant } from '@/api/access';
+import { curatedSubmitBlocked, useVisibleCuratedWorkflows } from '@/hooks/useVisibleCuratedWorkflows';
 import { CURATED_WORKFLOWS } from '@/lib/workflows';
 import { submitFederatedWorkflowRun } from '@/lib/wesSubmit';
 import { useI18n } from '@/i18n/I18nProvider';
@@ -68,12 +69,16 @@ export function FederatedComputeRunDialog({ grant, catalogEntry }: FederatedComp
       ? targetFromCatalog(catalogEntry)
       : null;
 
-  const workflow = CURATED_WORKFLOWS.find((c) => c.id === curatedId) ?? CURATED_WORKFLOWS[0];
+  const { workflows: curatedOptions, restricted: curatedRestricted } = useVisibleCuratedWorkflows();
+  const workflow =
+    curatedOptions.find((c) => c.id === curatedId) ?? (curatedRestricted ? undefined : curatedOptions[0]);
 
   const submit = useMutation({
     mutationFn: async () => {
       if (!target) throw new Error(t('access.computeRunNoWorkflow'));
-      if (!workflow) throw new Error(t('access.computeRunNoWorkflow'));
+      if (!workflow || curatedSubmitBlocked(curatedRestricted, curatedOptions, curatedId)) {
+        throw new Error(t('workflows.curatedNotAllowlisted'));
+      }
       return submitFederatedWorkflowRun({
         workflowType: workflow.workflowType,
         workflowTypeVersion: workflow.workflowTypeVersion,
@@ -119,7 +124,7 @@ export function FederatedComputeRunDialog({ grant, catalogEntry }: FederatedComp
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              {CURATED_WORKFLOWS.map((wf) => (
+              {curatedOptions.map((wf) => (
                 <SelectItem key={wf.id} value={wf.id}>
                   {t(wf.nameKey)}
                 </SelectItem>

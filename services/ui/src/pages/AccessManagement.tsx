@@ -6,18 +6,19 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { FederatedComputeRunDialog } from '@/components/FederatedComputeRunDialog';
+import { MyRequestsList } from '@/components/MyRequestsList';
 import { RequestAccessDialog } from '@/components/RequestAccessDialog';
 import { CreateProjectDialog } from '@/components/CreateProjectDialog';
 import {
   listCatalogDatasets,
   listFederatedCatalog,
-  listMyAccessRequests,
   listMyGrants,
   listMyProjects,
   federatedDrsUrl,
   getAccessStatus,
   type DatasetCatalogEntry,
 } from '@/api/access';
+import { loadMyRequestRows } from '@/lib/myRequests';
 import { useAuthStore } from '@/stores/auth';
 import { decodeJwtPayload } from '@/lib/auth';
 import { useI18n } from '@/i18n/I18nProvider';
@@ -34,16 +35,6 @@ import {
   Server,
   Globe,
 } from 'lucide-react';
-
-function statusBadge(status: string) {
-  const variant =
-    status === 'approved'
-      ? 'default'
-      : status === 'pending' || status === 'escalated'
-        ? 'secondary'
-        : 'destructive';
-  return <Badge variant={variant}>{status}</Badge>;
-}
 
 export function AccessManagement() {
   const { t } = useI18n();
@@ -86,11 +77,14 @@ export function AccessManagement() {
     retry: false,
   });
 
-  const { data: requests = [] } = useQuery({
-    queryKey: ['access', 'requests'],
-    queryFn: async () => (await listMyAccessRequests()).requests,
+  const adsConfigured = status === undefined ? null : Boolean(status.ads_available);
+
+  const { data: requestRows = [], isLoading: requestsLoading } = useQuery({
+    queryKey: ['access', 'my-requests'],
+    queryFn: loadMyRequestRows,
     enabled: adsAvailable && !!researcherId,
     retry: false,
+    refetchInterval: adsAvailable && researcherId ? 15_000 : false,
   });
 
   const { data: grants = [] } = useQuery({
@@ -107,7 +101,22 @@ export function AccessManagement() {
         <p className="text-muted-foreground mt-1">{t('access.subtitle')}</p>
       </div>
 
-      {!adsAvailable && (
+      <Card>
+        <CardHeader>
+          <CardTitle>{t('access.myRequestsTitle')}</CardTitle>
+          <p className="text-sm text-muted-foreground">{t('access.myRequestsHint')}</p>
+        </CardHeader>
+        <CardContent>
+          <MyRequestsList
+            adsConfigured={adsConfigured}
+            signedIn={!!researcherId}
+            loading={adsAvailable && !!researcherId && requestsLoading}
+            rows={requestRows}
+          />
+        </CardContent>
+      </Card>
+
+      {adsConfigured === false && (
         <Card className="border-amber-500/30 bg-amber-500/5">
           <CardContent className="pt-6 text-sm text-muted-foreground">
             {t('access.adsUnavailable')}
@@ -119,7 +128,6 @@ export function AccessManagement() {
         <Tabs defaultValue="catalog">
           <TabsList>
             <TabsTrigger value="catalog">{t('access.tabCatalog')}</TabsTrigger>
-            <TabsTrigger value="requests">{t('access.tabRequests')}</TabsTrigger>
             <TabsTrigger value="projects">{t('access.tabProjects')}</TabsTrigger>
             <TabsTrigger value="grants">{t('access.tabGrants')}</TabsTrigger>
           </TabsList>
@@ -241,29 +249,6 @@ export function AccessManagement() {
                   </Card>
                 ))}
               </div>
-            )}
-          </TabsContent>
-
-          <TabsContent value="requests" className="mt-6">
-            {!requests.length ? (
-              <p className="text-sm text-muted-foreground">{t('access.noRequests')}</p>
-            ) : (
-              <ul className="space-y-3">
-                {requests.map((r) => (
-                  <li key={r.id} className="rounded-lg border border-border p-4 text-sm">
-                    <div className="flex flex-wrap items-center gap-2">
-                      {statusBadge(r.status)}
-                      <span className="text-muted-foreground font-mono text-xs">{r.id}</span>
-                    </div>
-                    <p className="mt-2">
-                      {t('access.datasetId')}: <code className="rounded bg-muted px-1">{r.dataset_id}</code>
-                    </p>
-                    {r.justification && (
-                      <p className="mt-1 text-muted-foreground">{r.justification}</p>
-                    )}
-                  </li>
-                ))}
-              </ul>
             )}
           </TabsContent>
 
