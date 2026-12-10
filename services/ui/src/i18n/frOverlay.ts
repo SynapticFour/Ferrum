@@ -55,6 +55,7 @@ export const frOverlay = {
     insights: 'Aperçus',
     access: 'Accès',
     settings: 'Paramètres',
+    assistant: 'Assistant',
   },
   dashboard: {
     welcome: 'Bienvenue sur Ferrum',
@@ -107,21 +108,21 @@ export const frOverlay = {
   noop: {
     title: 'Mode démo (compute)',
     body:
-      'Ce déploiement utilise un exécuteur factice (TES noop). Les analyses se terminent au niveau de l\'API mais les conteneurs ne s\'exécutent pas — vous n\'obtiendrez pas de vrais résultats d\'appel de variants ici.',
+      'Le TES Ferrum ici est docker avec une liste d\'images. Analyses n\'affiche que les images configurées (sur cette démo : alpine, bcftools et un blastn épinglé). GATK et Tiny Germline n\'y figurent pas, ces boutons n\'apparaissent pas. Un lancement est POST /ga4gh/tes/v1/tasks avec cette image exacte.',
     hint:
-      'Pour des exécutions GATK réelles, utilisez une instance Ferrum locale avec Docker ou SLURM/LSF, ou consultez les sorties de référence des données de démonstration.',
+      'GATK et Tiny Germline restent absents tant qu\'un opérateur n\'ajoute pas leurs images. Les outils configurés passent par la liste TES.',
     compact:
-      'Mode démo : les exécutions se terminent au niveau API uniquement — pas de sortie de conteneur réelle sur ce déploiement.',
+      'TES docker + liste d\'images. Analyses n\'affiche que les images configurées. GATK et Tiny Germline ne sont pas listés.',
   },
   testerGuide: {
     title: 'Guide rapide testeur pilote',
-    intro: 'Cette démo hébergée utilise une vraie connexion et des API de données. Les analyses simulent la fin — pas de calcul conteneur sur ce serveur.',
+    intro: 'Cette démo hébergée utilise une vraie connexion et des API de données. Le calcul est limité par empreinte d\'image. Analyses affiche alpine, bcftools et l\'image blastn épinglée. GATK et Tiny Germline n\'y figurent pas.',
     bulletUi: 'Utilisez cette interface Ferrum (/ui/) — pas la racine du broker ga4gh-infra.',
     bulletSignIn: 'Connectez-vous quand demandé. Les sessions durent environ 3 h — reconnectez-vous ensuite.',
     bulletColdStart:
       'Après inactivité, le premier chargement peut prendre jusqu\'à 90 s (réveil du serveur). Réessayez en cas d\'erreur passerelle.',
     bulletImport: 'Ajoutez des données : Données → Importer un fichier → choisir → Démarrer le téléversement. Liez à un espace de travail si demandé.',
-    bulletNoop: 'Les analyses sur ce serveur se terminent au niveau API seulement (mode démo) — pas de sortie GATK réelle.',
+    bulletNoop: 'GATK et Tiny Germline ne sont pas sur la liste d\'images, ces boutons n\'apparaissent pas. Utilisez Analyses pour les outils configurés.',
     bulletReport: 'En cas d\'échec, utilisez Signaler un problème sur le panneau d\'erreur pour copier les diagnostics.',
     pauseNote:
       'Si l\'opérateur a mis tout le pilote en pause, les URL restent indisponibles jusqu\'à reprise — différent du réveil idle normal.',
@@ -459,7 +460,26 @@ export const frOverlay = {
     emptyTesHint:
       'L\'exécution réelle en conteneur nécessite make up-tes (TES Docker). make up seul utilise un exécuteur noop — les runs ne passent que par l\'API.',
     emptySeedHint:
-      'Démo pilote : après make up-tes, make seed-pilot ajoute BAM, VCF et référence chr22 sur MinIO, puis essayez l\'appel germline (démo).',
+      'Démo pilote : après make up-tes, make seed-pilot ajoute BAM, VCF et la référence chr22 sur MinIO. Avec une liste d\'images, utilisez Analyses disponibles sur cette page. L\'appel germline reste dans la liste recommandée seulement si son image est listée, ou si aucune liste n\'est définie.',
+    allowlistedTitle: 'Analyses disponibles',
+    allowlistedHint:
+      'Seuls les outils de la liste d\'images de cette installation. Un lancement est POST /ga4gh/tes/v1/tasks avec cette image exacte. La liste n\'est pas un visa Passport.',
+    allowlistedRun: 'Lancer {name}',
+    allowlistedStarted: 'Analyse démarrée ({id}).',
+    allowlistedFailed: 'L\'analyse n\'a pas pu démarrer.',
+    curatedNotAllowlisted: 'Cette analyse n\'est pas sur la liste d\'images configurée.',
+    tools: {
+      alpine: 'alpine',
+      alpineDesc: 'Somme de contrôle de /etc/os-release avec l\'image alpine épinglée.',
+      bcftools: 'bcftools',
+      bcftoolsDesc: 'Version de bcftools sur l\'image épinglée.',
+      blastn: 'blastn',
+      blastnDesc: 'Version de blastn sur l\'image BLAST épinglée.',
+      gatk: 'GATK',
+      gatkDesc: 'Version de GATK sur l\'image configurée.',
+      tinyGermline: 'Tiny Germline',
+      tinyGermlineDesc: 'Tiny Germline sur l\'image configurée. Visible seulement si cette image est listée.',
+    },
     unavailable: 'L\'exécution de workflow n\'est pas configurée ou indisponible.',
     trsLoadFailed: 'Impossible de charger les workflows depuis le registre d\'outils.',
     trsEmpty: 'Aucun workflow TRS enregistré. Utilisez la liste recommandée ou téléversez un fichier.',
@@ -944,7 +964,18 @@ export const frOverlay = {
     noDatasets: 'Aucun jeu de données enregistré dans ADS pour l\'instant.',
     noRequests: 'Vous n\'avez soumis aucune demande d\'accès.',
     noProjects: 'Créez un projet de recherche avec des codes DUO avant de demander l\'accès aux données.',
-    noGrants: 'Aucune autorisation active pour l\'instant.',
+    noGrants:
+      'Aucune autorisation active pour l\'instant. Une décision apparaît sous Mes demandes et accès. Ferrum vérifie l\'autorisation à chaque lecture.',
+    myRequestsTitle: 'Mes demandes et accès',
+    myRequestsHint:
+      'La décision apparaît ici. Vous restez connecté ; Ferrum vérifie l\'autorisation à chaque lecture.',
+    requestsUnconfigured: 'Les demandes d\'accès ne sont pas configurées sur cette installation.',
+    requestsSignIn: 'Connectez-vous pour voir vos demandes.',
+    colRequest: 'Demande',
+    colStatus: 'Statut',
+    colDecidedBy: 'Décidé par',
+    colExpires: 'Expire',
+    notSet: '—',
     requestAccess: 'Demander l\'accès',
     requestTitle: 'Demander l\'accès aux données',
     selectProject: 'Projet de recherche',
@@ -963,7 +994,8 @@ export const frOverlay = {
     datasetId: 'Jeu de données',
     activeGrant: 'Autorisation active',
     passportsTitle: 'Passeports GA4GH',
-    passportsBody: 'L\'accès approuvé apparaît comme visa dans votre passeport après la prochaine connexion au courtier.',
+    passportsBody:
+      'L\'accès approuvé s\'applique tout de suite. Ferrum vérifie l\'autorisation à chaque lecture : vous n\'avez pas à vous reconnecter. La décision est sous Mes demandes et accès.',
     standardsTitle: 'Normes',
     standardsBody:
       'Les demandes suivent GA4GH AAI, DUO et les modèles d\'examen DAC utilisés par EGA, dbGaP et les archives à accès enregistré.',

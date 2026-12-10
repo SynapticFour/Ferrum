@@ -19,6 +19,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { apiGet, ApiAuthError } from '@/api/client';
+import { curatedSubmitBlocked, useGuardCuratedSelection } from '@/hooks/useVisibleCuratedWorkflows';
 import { CURATED_WORKFLOWS, trsDescriptorUrl } from '@/lib/workflows';
 import { WORKFLOW_ENGINES, engineByWesType, guessEngineFromFilename } from '@/lib/workflowEngines';
 import { useWdlDescriptor } from '@/hooks/useWdlDescriptor';
@@ -69,6 +70,14 @@ export function SubmitWorkflowDialog({ disabled, workspaceId }: SubmitWorkflowDi
   const [error, setError] = useState<string | null>(null);
   const [runSuccess, setRunSuccess] = useState<{ runIds: string[] } | null>(null);
 
+  const { workflows: curatedOptions, restricted: curatedRestricted } = useGuardCuratedSelection({
+    sourceIsCurated: sourceTab === 'curated',
+    curatedId,
+    setCuratedId,
+    setWorkflowUrl,
+    setWorkflowType,
+  });
+
   const engine = WORKFLOW_ENGINES.find((e) => e.id === engineId) ?? WORKFLOW_ENGINES[0];
 
   const { data: trsTools, isError: trsError, isLoading: trsLoading } = useQuery({
@@ -114,7 +123,7 @@ export function SubmitWorkflowDialog({ disabled, workspaceId }: SubmitWorkflowDi
   }, [open, serverAutoTrs]);
 
   const applyCurated = (id: string) => {
-    const wf = CURATED_WORKFLOWS.find((c) => c.id === id);
+    const wf = curatedOptions.find((c) => c.id === id);
     if (!wf) return;
     setCuratedId(id);
     setWorkflowUrl(wf.workflowUrl);
@@ -155,6 +164,12 @@ export function SubmitWorkflowDialog({ disabled, workspaceId }: SubmitWorkflowDi
 
   const submit = useMutation({
     mutationFn: async () => {
+      if (
+        sourceTab === 'curated' &&
+        curatedSubmitBlocked(curatedRestricted, curatedOptions, curatedId)
+      ) {
+        throw new Error(t('workflows.curatedNotAllowlisted'));
+      }
       let runUrl = workflowUrl.trim();
       let runType = workflowType;
 
@@ -187,7 +202,7 @@ export function SubmitWorkflowDialog({ disabled, workspaceId }: SubmitWorkflowDi
 
       const workflowName =
         wdlParsed?.workflowName ??
-        (CURATED_WORKFLOWS.find((c) => c.id === curatedId)?.paramPrefix ||
+        (curatedOptions.find((c) => c.id === curatedId)?.paramPrefix ||
           uploadName.trim() ||
           'Workflow');
       const workflow_params =
@@ -284,7 +299,7 @@ export function SubmitWorkflowDialog({ disabled, workspaceId }: SubmitWorkflowDi
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  {CURATED_WORKFLOWS.map((wf) => (
+                  {curatedOptions.map((wf) => (
                     <SelectItem key={wf.id} value={wf.id}>
                       {t(wf.nameKey)}
                     </SelectItem>

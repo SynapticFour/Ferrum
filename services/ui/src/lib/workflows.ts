@@ -1,3 +1,5 @@
+import { imageMatches } from '@/lib/analysisTools';
+
 export interface CuratedWorkflow {
   id: string;
   nameKey: string;
@@ -63,6 +65,28 @@ export const CURATED_WORKFLOWS: CuratedWorkflow[] = [
     defaultInterval: '',
   },
 ];
+
+/**
+ * Curated workflows hidden unless an allow-list entry matches.
+ * Tiny Germline is the GATK HaplotypeCaller demo. A plain GATK image does not match.
+ * Other curated entries launch Cromwell, cwltool, Nextflow, or Snakemake images,
+ * which are not the public demo allow-list, so they stay hidden while a list is set.
+ */
+const CURATED_IMAGE_HINTS: Record<string, readonly string[]> = {
+  'tiny-germline-hc': ['tiny-germline', 'tiny_germline', 'haplotypecaller'],
+};
+
+/** Full catalogue when the allow-list is unset. Otherwise only workflows whose image is listed. */
+export function curatedWorkflowsForImages(
+  images: readonly string[] | undefined | null,
+): CuratedWorkflow[] {
+  if (!images || images.length === 0) return CURATED_WORKFLOWS;
+  return CURATED_WORKFLOWS.filter((workflow) => {
+    const hints = CURATED_IMAGE_HINTS[workflow.id];
+    if (!hints) return false;
+    return images.some((image) => imageMatches(image, hints));
+  });
+}
 
 export function trsDescriptorUrl(
   toolId: string,

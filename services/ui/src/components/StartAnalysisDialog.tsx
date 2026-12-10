@@ -18,6 +18,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { apiGet, ApiAuthError } from '@/api/client';
+import { curatedSubmitBlocked, useGuardCuratedSelection } from '@/hooks/useVisibleCuratedWorkflows';
 import { CURATED_WORKFLOWS, trsDescriptorUrl } from '@/lib/workflows';
 import { engineByWesType } from '@/lib/workflowEngines';
 import { useWdlDescriptor } from '@/hooks/useWdlDescriptor';
@@ -94,6 +95,14 @@ export function StartAnalysisDialog({
   const [error, setError] = useState<string | null>(null);
   const [progress, setProgress] = useState<string | null>(null);
   const [runSuccess, setRunSuccess] = useState<{ runIds: string[] } | null>(null);
+
+  const { workflows: curatedOptions, restricted: curatedRestricted } = useGuardCuratedSelection({
+    sourceIsCurated: sourceTab === 'curated',
+    curatedId,
+    setCuratedId,
+    setWorkflowUrl,
+    setWorkflowType,
+  });
 
   const { data: trsTools, isError: trsError, isLoading: trsLoading } = useQuery({
     queryKey: ['trs', 'tools', 'start-analysis'],
@@ -212,7 +221,7 @@ export function StartAnalysisDialog({
   }, [selectedObject?.id, wdlParsed?.workflowName, wdlParsed?.inputs]);
 
   const applyCurated = (id: string) => {
-    const wf = CURATED_WORKFLOWS.find((c) => c.id === id);
+    const wf = curatedOptions.find((c) => c.id === id);
     if (!wf) return;
     setCuratedId(id);
     setWorkflowUrl(wf.workflowUrl);
@@ -234,9 +243,15 @@ export function StartAnalysisDialog({
 
   const runAnalysis = useMutation({
     mutationFn: async () => {
+      if (
+        sourceTab === 'curated' &&
+        curatedSubmitBlocked(curatedRestricted, curatedOptions, curatedId)
+      ) {
+        throw new Error(t('workflows.curatedNotAllowlisted'));
+      }
       const workflowName =
         wdlParsed?.workflowName ??
-        CURATED_WORKFLOWS.find((c) => c.id === curatedId)?.paramPrefix ??
+        curatedOptions.find((c) => c.id === curatedId)?.paramPrefix ??
         'Workflow';
       const sharedParams = buildFlatWorkflowParams(workflowName, paramValues);
       const fileInputs = wdlParsed?.inputs.filter((i) => i.wdlType === 'File') ?? [];
@@ -334,7 +349,7 @@ export function StartAnalysisDialog({
 
   const workflowLabel =
     sourceTab === 'curated'
-      ? t(CURATED_WORKFLOWS.find((c) => c.id === curatedId)?.nameKey ?? 'workflows.workflowLabel')
+      ? t(curatedOptions.find((c) => c.id === curatedId)?.nameKey ?? 'workflows.workflowLabel')
       : (Array.isArray(trsTools) ? trsTools : []).find((x) => x.id === trsToolId)?.name ?? trsToolId;
 
   const trsToolList = Array.isArray(trsTools) ? trsTools : [];
@@ -411,7 +426,7 @@ export function StartAnalysisDialog({
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
-                      {CURATED_WORKFLOWS.map((wf) => (
+                      {curatedOptions.map((wf) => (
                         <SelectItem key={wf.id} value={wf.id}>
                           {t(wf.nameKey)}
                         </SelectItem>

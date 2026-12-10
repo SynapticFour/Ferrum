@@ -1,3 +1,4 @@
+import { useMemo, useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -5,6 +6,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { apiGet, apiPost, ApiAuthError } from '@/api/client';
 import { Trash2 } from 'lucide-react';
+import { AllowlistedAnalyses } from '@/components/AllowlistedAnalyses';
 import { SubmitWorkflowDialog } from '@/components/SubmitWorkflowDialog';
 import { NoopExecutorBanner } from '@/components/NoopExecutorBanner';
 import { ErrorWithReport } from '@/components/ErrorWithReport';
@@ -12,6 +14,7 @@ import { errorMessageFromUnknown } from '@/lib/apiErrorReport';
 import { useI18n } from '@/i18n/I18nProvider';
 import { useRunStateLabel } from '@/i18n/I18nProvider';
 import { useAdminConfig } from '@/hooks/useAdminConfig';
+import { submitAllowlistedTask, toolsForAllowlist, type AnalysisToolOffer } from '@/lib/analysisTools';
 import { pickSeedHintKey } from '@/lib/pilotContext';
 import type { WesState } from '@/api/types';
 
@@ -66,6 +69,18 @@ export function WorkflowCenter() {
   const runStateLabel = useRunStateLabel();
   const queryClient = useQueryClient();
   const { data: adminConfig } = useAdminConfig();
+  const allowlisted = useMemo(
+    () => toolsForAllowlist(adminConfig?.compute?.tes_allowed_images),
+    [adminConfig?.compute?.tes_allowed_images],
+  );
+  const [analysisNotice, setAnalysisNotice] = useState<string | null>(null);
+  const runAnalysis = useMutation({
+    mutationFn: (offer: AnalysisToolOffer) => submitAllowlistedTask(offer.tool, offer.image),
+    onMutate: () => setAnalysisNotice(null),
+    onSuccess: (task) => setAnalysisNotice(t('workflows.allowlistedStarted', { id: task.id })),
+    onError: (err) =>
+      setAnalysisNotice(errorMessageFromUnknown(err, t('workflows.allowlistedFailed'))),
+  });
 
   const { data, isLoading, error } = useQuery({
     queryKey: ['wes', 'runs'],
@@ -102,6 +117,14 @@ export function WorkflowCenter() {
         </div>
         <SubmitWorkflowDialog disabled={!!error} />
       </div>
+      {allowlisted.length > 0 && (
+        <AllowlistedAnalyses
+          tools={allowlisted}
+          pendingId={runAnalysis.isPending ? runAnalysis.variables?.tool.id : null}
+          message={analysisNotice}
+          onRun={(offer) => runAnalysis.mutate(offer)}
+        />
+      )}
       {error && (
         <ErrorWithReport
           errorMessage={errorMessageFromUnknown(error, t('workflows.unavailable'))}

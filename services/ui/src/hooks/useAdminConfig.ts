@@ -23,7 +23,12 @@ export interface SanitizedConfig {
     /** Gateway has Crypt4GH key dir — ingest encrypt-on-upload will work. */
     crypt4gh_ingest_ready?: boolean;
   };
-  compute?: { tes_backend?: string; wes_trs_auto_register?: boolean };
+  compute?: {
+    tes_backend?: string;
+    wes_trs_auto_register?: boolean;
+    /** `FERRUM_TES_ALLOWED_IMAGES`. Omitted or empty when the deployment does not restrict images. */
+    tes_allowed_images?: string[];
+  };
   ingest?: { max_upload_bytes?: number; max_chunk_bytes?: number };
   discovery?: {
     enabled?: boolean;
@@ -32,6 +37,8 @@ export interface SanitizedConfig {
     registration_base_url?: string;
   };
   auth?: SanitizedAuth;
+  /** `FERRUM_UI_ASSISTANT_URL`. Omitted when unset. Not a secret. */
+  assistant_url?: string;
   deployment_mode?: string;
   message?: string;
 }

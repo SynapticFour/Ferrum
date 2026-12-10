@@ -45,6 +45,10 @@ pub struct SanitizedDiscovery {
 pub struct SanitizedCompute {
     pub tes_backend: String,
     pub wes_trs_auto_register: bool,
+    /// Image refs from `FERRUM_TES_ALLOWED_IMAGES`. Empty when unset (no restriction).
+    /// The UI offers only analyses whose image is in this list. Not a Passport visa.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub tes_allowed_images: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -78,6 +82,10 @@ pub struct SanitizedConfig {
     pub auth: Option<SanitizedAuth>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub deployment_mode: Option<String>,
+    /// Public BioResearch Assistant URL (`FERRUM_UI_ASSISTANT_URL`). Omitted when empty.
+    /// The UI shows a navigation link only when this is set.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub assistant_url: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub build: Option<SanitizedBuild>,
 }
@@ -374,6 +382,8 @@ pub fn admin_router(
             || c.discovery.enabled;
         let tes_backend =
             std::env::var("FERRUM_TES_BACKEND").unwrap_or_else(|_| "noop".to_string());
+        let tes_allowed_images = csv_env("FERRUM_TES_ALLOWED_IMAGES");
+        let assistant_url = trimmed_env("FERRUM_UI_ASSISTANT_URL");
         let wes_trs_auto_register = !matches!(
             std::env::var("FERRUM_WES_TRS_AUTO_REGISTER")
                 .unwrap_or_else(|_| "true".to_string())
@@ -412,6 +422,7 @@ pub fn admin_router(
             compute: SanitizedCompute {
                 tes_backend,
                 wes_trs_auto_register,
+                tes_allowed_images,
             },
             ingest: SanitizedIngest {
                 max_upload_bytes: c.ingest.effective_max_upload_bytes(),
@@ -431,6 +442,7 @@ pub fn admin_router(
                 access_requests_enabled,
             }),
             deployment_mode,
+            assistant_url,
             build: build_metadata(),
         }
     });
@@ -443,4 +455,39 @@ pub fn admin_router(
         .route("/tokens/revoke", post(revoke_token))
         .route("/security/events", get(list_security_events))
         .with_state(state)
+}
+
+fn csv_env(key: &str) -> Vec<String> {
+    match std::env::var(key) {
+        Ok(raw) => parse_csv_list(&raw),
+        Err(_) => Vec::new(),
+    }
+}
+
+fn trimmed_env(key: &str) -> Option<String> {
+    std::env::var(key)
+        .ok()
+        .map(|value| value.trim().to_string())
+        .filter(|value| !value.is_empty())
+}
+
+fn parse_csv_list(raw: &str) -> Vec<String> {
+    raw.split(',')
+        .map(|part| part.trim().to_string())
+        .filter(|part| !part.is_empty())
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::parse_csv_list;
+
+    #[test]
+    fn parse_csv_list_trims_and_drops_empty() {
+        assert_eq!(
+            parse_csv_list(" alpine:1 , ,bcftools "),
+            vec!["alpine:1".to_string(), "bcftools".to_string()]
+        );
+        assert!(parse_csv_list("  ,  ").is_empty());
+    }
 }
