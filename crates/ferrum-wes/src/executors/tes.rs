@@ -169,7 +169,7 @@ backend {
 docker {
   enabled = true
   hash-lookup {
-    method = "local"
+    enabled = false
   }
 }
 EOF
@@ -178,6 +178,9 @@ INPUTS_ARGS=
 exec java -Dconfig.file=cromwell-tes.conf -jar /app/cromwell.jar run workflow.wdl $INPUTS_ARGS
 "#;
 
+/// Cromwell 93 local hash lookup treats `name:tag@sha256:` as a digest-only
+/// image, fails to find it, then cannot coerce `Containers` to `String`.
+/// The WDL image reference is used as written. Ferrum-GA4GH-Demo#16.
 fn wdl_bash_launch_script() -> String {
     WDL_BASH_LAUNCH_SCRIPT.replace(
         "TES_DOCKER_CLI_PATH_SETUP_PLACEHOLDER",
@@ -266,7 +269,7 @@ backend {{
 docker {{
   enabled = true
   hash-lookup {{
-    method = \"local\"
+    enabled = false
   }}
 }}
 EOF
@@ -717,5 +720,28 @@ impl WorkflowExecutor for TesExecutorBackend {
                 .remove(run_id);
         }
         Ok((state, None))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{legacy_executor_body, wdl_bash_launch_script};
+
+    fn assert_hash_lookup_disabled(script: &str) {
+        assert!(
+            script.contains("enabled = false"),
+            "Cromwell config must disable hash lookup: {script}"
+        );
+        assert!(
+            !script.contains("method = \"local\""),
+            "local hash lookup breaks name:tag@sha256 image refs: {script}"
+        );
+    }
+
+    #[test]
+    fn wdl_launch_disables_local_hash_lookup() {
+        assert_hash_lookup_disabled(&wdl_bash_launch_script());
+        let legacy = legacy_executor_body("wdl", "https://example.test/workflow.wdl");
+        assert_hash_lookup_disabled(&legacy.command.join("\n"));
     }
 }
