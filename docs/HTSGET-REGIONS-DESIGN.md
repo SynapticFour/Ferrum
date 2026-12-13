@@ -109,7 +109,7 @@ Reference implementation to compare against: [htsget-rs](https://github.com/umcc
 **Decision (2026-11-20): use [htsget-rs](https://github.com/umccr/htsget-rs) and crypt4gh-rust, no own range library.** htsget-rs (MIT, UMCCR) already implements sections 4 and 5.3: index queries for BAM/CRAM/VCF/BCF, ticket layout, and Crypt4GH tickets with a re-encrypted header and an edit list over raw segments. crypt4gh-rust (EGA-archive main, RustCrypto port by UMCCR) is what htsget-rs uses for Crypt4GH.
 
 - `ferrum-htsget` depends on `htsget-search` 0.14, `htsget-storage` 0.7 and `htsget-config` 0.23 (feature `experimental` for Crypt4GH), and implements their `StorageTrait` over Ferrum's `ObjectStorage`, so ticket URLs stay DRS `/stream` URLs with the usual access checks.
-- `third_party/crypt4gh` is EGA-archive/crypt4gh-rust main (the API htsget-rs needs), with key-logging lines and an unused GPL-3.0 dependency removed.
+- The `crypt4gh` crate comes from [SynapticFour/crypt4gh-rs](https://github.com/SynapticFour/crypt4gh-rs), EGA-archive/crypt4gh-rust main (the API htsget-rs needs) with Synaptic Four's fixes. It replaced `third_party/crypt4gh` on 2026-12-13.
 - The [`crypt4gh-ranges`](https://github.com/SynapticFour/crypt4gh-ranges) repository created for the 2026-11-19 decision is not used by Ferrum.
 
 ## 7. Acceptance tests (before the docs change)
