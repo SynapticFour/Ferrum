@@ -69,4 +69,4 @@ skip              = []
 unknown-registry = "deny"
 unknown-git      = "deny"
 allow-registry   = ["https://github.com/rust-lang/crates.io-index"]
-allow-git        = ["https://github.com/SynapticFour/ga4gh-infra"]
+allow-git        = ["https://github.com/SynapticFour/ga4gh-infra", "https://github.com/SynapticFour/crypt4gh-rs"]
