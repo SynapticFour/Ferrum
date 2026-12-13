@@ -4,6 +4,10 @@ All notable changes to this project will be documented in this file. The format 
 
 ## [Unreleased]
 
+## [0.3.25] - 2026-12-13
+
+Tag `v0.3.25`, cut for suite 2026.12. It carries the crypt4gh-rs move below, pins ga4gh-infra `ga4gh-infra-v0.2.15` (0.2.14 published no images) and HelixTest `v0.1.8`. `VERSIONS.lock` still names Solum v0.1.2: Solum v0.1.3 is built on this tag. Helm, `deploy/.env.example` and the demo compose keep the published v0.3.23 images until the image workflow publishes this tag. `v0.3.24` is not retagged.
+
 - **crypt4gh from the shared repository.** `third_party/crypt4gh` moved to [SynapticFour/crypt4gh-rs](https://github.com/SynapticFour/crypt4gh-rs), pinned by revision in `[patch.crates-io]` and allowed in `deny.toml`, so HelixTest, Solum and Synaptic Core can use the same tree. The move brings fixes found while making its test suite run: passphrase-protected OpenSSH keys load (big-endian AES-CTR) and a wrong passphrase is an error instead of a panic; `crypt4gh::decrypt` returns the right bytes for a range (Ferrum reads ranges through `SegmentLayout`, so DRS and htsget were not affected); the sender's private key and the plaintext header packet are no longer written to debug logs; the command-line dependencies (`clap`, `rpassword`, `pretty_env_logger`, `regex`) are no longer compiled. The Python interop and segment-nonce tests for the format now live there; `crates/ferrum-crypt4gh/tests` keeps the service-level tests.
 
 ## [0.3.24] - 2026-12-10
