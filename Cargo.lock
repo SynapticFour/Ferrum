@@ -1435,12 +1435,11 @@ checksum = "460fbee9c2c2f33933d720630a6a0bac33ba7053db5344fac858d4b8952d77d5"
 [[package]]
 name = "crypt4gh"
 version = "0.4.1"
-source = "git+https://github.com/SynapticFour/crypt4gh-rs?rev=8a0c712053ba2bc09ed5320d6f88bcbab39dbc29#8a0c712053ba2bc09ed5320d6f88bcbab39dbc29"
+source = "git+https://github.com/SynapticFour/crypt4gh-rs?rev=f0abd8b2dc2a02bca56dedb2124cedaeceb3db85#f0abd8b2dc2a02bca56dedb2124cedaeceb3db85"
 dependencies = [
  "aes 0.8.4",
  "base64 0.21.7",
  "bcrypt-pbkdf",
- "bincode",
  "blake2",
  "cbc",
  "chacha20poly1305",
