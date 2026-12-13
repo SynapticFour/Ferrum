@@ -4,6 +4,8 @@ All notable changes to this project will be documented in this file. The format 
 
 ## [Unreleased]
 
+- Helm (`values.yaml` tag, chart `version`/`appVersion`), `deploy/.env.example` and the demo compose use the published v0.3.25 images: gateway `v0.3.25-full-infra@sha256:8b9a3d8d…` and UI `v0.3.25@sha256:b149df10…`, multi-arch indexes from image workflow 49158318423 (suite 2026.12).
+
 ## [0.3.25] - 2026-12-13
 
 Tag `v0.3.25`, cut for suite 2026.12. It carries the crypt4gh-rs move below, pins ga4gh-infra `ga4gh-infra-v0.2.15` (0.2.14 published no images) and HelixTest `v0.1.8`. `VERSIONS.lock` still names Solum v0.1.2: Solum v0.1.3 is built on this tag. Helm, `deploy/.env.example` and the demo compose keep the published v0.3.23 images until the image workflow publishes this tag. `v0.3.24` is not retagged.
