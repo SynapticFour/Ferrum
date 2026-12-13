@@ -2,16 +2,19 @@
 
 Each product versions independently. This table is the **last combination we claim works together**. Consumers that import another repo must pin these refs — not `main`.
 
-| Product | Role | Pin (3 Oct 2026) |
+| Product | Role | Pin (suite 2026.12, 13 Dec 2026) |
 |---------|------|-------------------|
-| Ferrum | Data/compute | tag **v0.3.4** (`VERSIONS.lock` `FERRUM_VERSION`) |
-| ga4gh-infra | Identity | tag **ga4gh-infra-v0.2.4** (`999b103`); Compose/GHCR stack images **`:0.2.4`** (crate Cargo.toml may stay 0.1.0) |
-| Solum | Clinical library | tag **v0.1.0** / `b68a941`; consumes ferrum-core **v0.3.2** (`2bd147c` in Solum `config/ci/ferrum-revision.txt`) |
-| Solum-Demo | Runnable clinical demo | Solum **v0.1.0** (`PINNED_VERSIONS.txt` `Solum-ref`) |
-| HelixTest | Conformance | tag **v0.1.3** / SHA **1832c043e167** (Ferrum `HELIXTEST_SHA`) |
+| Ferrum | Data/compute | tag **v0.3.25** (`VERSIONS.lock` `FERRUM_VERSION`) |
+| ga4gh-infra | Identity | tag **ga4gh-infra-v0.2.15** (`e228e83`); Compose/GHCR stack images **`:0.2.15`** (crate version 0.2.15) |
+| Solum | Clinical library | tag **v0.1.3**; consumes ferrum-core from Ferrum **v0.3.25** (Solum `config/ci/ferrum-revision.txt`) |
+| Solum-Demo | Runnable clinical demo | Solum **v0.1.3** (`PINNED_VERSIONS.txt` `Solum-ref`) |
+| HelixTest | Conformance | tag **v0.1.8** (Ferrum `HELIXTEST_SHA`) |
 | ferrum-meta | Schema plane | tag **v0.1.0** / SHA **e34fce4** (`FERRUM_META_SHA`; vendored into Ferrum `profiles/meta/schema/`). Do not vendor `main`. |
-| HELIOS | Signed evidence | tag **v0.1.1**; reads export JSON from disk; no required Ferrum API |
-| BRA | Researcher UI | tag **v0.2.1**; optional HTTP to Ferrum/Solum; no Ferrum crate pin |
+| HELIOS | Signed evidence | tag **v0.1.3** (PyPI `helios-audit==0.1.3`); reads export JSON from disk; no required Ferrum API |
+| BRA | Researcher UI | tag **v0.2.14**; optional HTTP to Ferrum/Solum; no Ferrum crate pin |
+| crypt4gh-rs | Crypt4GH crate | tag **v0.4.1-s4.2** (`f0abd8b`), `[patch.crates-io]` in Ferrum, Solum, HelixTest |
+
+The tag `v0.3.25` pins Solum v0.1.2 in `VERSIONS.lock`, because Solum v0.1.3 is built on that Ferrum tag. Ferrum `main` moves to Solum v0.1.3 afterwards. The full join is recorded in `synapticfour-business/product/suite/suite-manifest.toml` (suite 2026.12).
 
 Source of truth for Ferrum×infra×HelixTest×meta: this repo’s [`VERSIONS.lock`](../VERSIONS.lock). A product `main` may be ahead of this join.
 
@@ -20,7 +23,7 @@ Source of truth for Ferrum×infra×HelixTest×meta: this repo’s [`VERSIONS.loc
 A **Ferrum tag** is the composition contract. After this table and `VERSIONS.lock` change:
 
 1. Ferrum CI green against the new `GA4GH_INFRA_REF` (optional `clearinghouse` feature).
-2. Lab-Kit Compose image tags follow the infra stack version when that repo is updated. This pin is `:0.2.4`.
+2. Lab-Kit Compose image tags follow the infra stack version when that repo is updated. This pin is `:0.2.15`.
 3. Showcase `PINNED_VERSIONS.txt` only after published artefacts are regenerated.
 4. Demos (Ferrum-GA4GH-Demo, Solum-Demo) follow **one repo at a time**.
 
