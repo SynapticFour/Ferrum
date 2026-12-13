@@ -36,11 +36,11 @@ HELIXTEST_TAG=v0.1.8
 HELIXTEST_SHA=90a3c8faf603bdf0a429dc0a6d49c6afa6693bb8
 
 # Solum — optional consent teeth on DRS/WES ([solum] / FERRUM_SOLUM__*). Fail-closed.
-# Tag v0.1.2 pins serde_json 1.0.157. Solum v0.1.3 builds on this Ferrum tag, so main moves
-# to it after v0.1.3 is cut (suite 2026.12). Unset BASE_URL leaves Ferrum behaviour unchanged.
-SOLUM_REF=v0.1.2
-SOLUM_TAG=v0.1.2
-SOLUM_SHA=8a0413975ffed403d489c0e5369a46d049703360
+# Tag v0.1.3 (suite 2026.12) builds on Ferrum v0.3.25 and uses crypt4gh-rs. The Ferrum
+# tag v0.3.25 itself still names v0.1.2. Unset BASE_URL leaves Ferrum behaviour unchanged.
+SOLUM_REF=v0.1.3
+SOLUM_TAG=v0.1.3
+SOLUM_SHA=48e39bca149041a22353b8fafac2e750ed3557b1
 
 # ferrum-meta — LinkML schema plane. Vendored into profiles/meta/schema/ and
 # compiled into ferrum-meta-connect via include_str!. Pin git tag v0.1.0
