@@ -31,9 +31,9 @@ GA4GH_INFRA_IMAGE_VERSION=0.2.15
 # Tag v0.1.8 (suite 2026.12): crypt4gh from SynapticFour/crypt4gh-rs, passphrase-protected
 # keys. HELIXTEST_REF is the commit so CI does not depend on when the tag is pushed.
 # v0.1.5 remains the previous cut pinned here.
-HELIXTEST_REF=c662eb08c06353ff09870c137347726cc7b6de30
+HELIXTEST_REF=90a3c8faf603bdf0a429dc0a6d49c6afa6693bb8
 HELIXTEST_TAG=v0.1.8
-HELIXTEST_SHA=c662eb08c06353ff09870c137347726cc7b6de30
+HELIXTEST_SHA=90a3c8faf603bdf0a429dc0a6d49c6afa6693bb8
 
 # Solum — optional consent teeth on DRS/WES ([solum] / FERRUM_SOLUM__*). Fail-closed.
 # Tag v0.1.2 pins serde_json 1.0.157. Solum v0.1.3 builds on this Ferrum tag, so main moves
