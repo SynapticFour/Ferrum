@@ -4,6 +4,7 @@ All notable changes to this project will be documented in this file. The format 
 
 ## [Unreleased]
 
+- **UI single sign-on.** Signed out with a broker configured, the UI tries one silent sign-in per tab (`prompt=none`, ga4gh-infra 0.2.16 broker). A Keycloak session from another app on the same broker signs Ferrum in; without one the broker answers `login_required` and the UI stays signed out without an error screen. After sign-in the UI returns to the page you were on. Signing out also ends the identity-provider session through the broker `/logout`. Older brokers ignore the extra parameter only if they accept unknown query values; pin ga4gh-infra 0.2.16 before deploying.
 - Helm (`values.yaml` tag, chart `version`/`appVersion`), `deploy/.env.example` and the demo compose use the published v0.3.25 images: gateway `v0.3.25-full-infra@sha256:8b9a3d8d…` and UI `v0.3.25@sha256:b149df10…`, multi-arch indexes from image workflow 49158318423 (suite 2026.12).
 
 ## [0.3.25] - 2026-12-13

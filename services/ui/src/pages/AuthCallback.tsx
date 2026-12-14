@@ -7,8 +7,10 @@ import { dismissTesterWelcomeGuide } from '@/components/TesterWelcomeDialog';
 import {
   isPassportExpired,
   loadStoredPassport,
+  parseAuthError,
   parseTokenFromLocationHash,
   storePassport,
+  takeReturnTo,
 } from '@/lib/auth';
 import { useAuthStore } from '@/stores/auth';
 import { useI18n } from '@/i18n/I18nProvider';
@@ -25,6 +27,14 @@ export function AuthCallback() {
     if (handledRef.current) return;
     handledRef.current = true;
 
+    // Silent sign-in without an identity-provider session: back to where the
+    // user was, signed out, without an error screen.
+    if (parseAuthError(window.location.search, window.location.hash) === 'login_required') {
+      window.history.replaceState(null, '', window.location.pathname);
+      void navigate({ to: takeReturnTo() as '/', replace: true });
+      return;
+    }
+
     const fromHash = parseTokenFromLocationHash(window.location.hash);
     const stored = loadStoredPassport();
     const token =
@@ -40,7 +50,7 @@ export function AuthCallback() {
     void queryClient.invalidateQueries({ queryKey: ['workspaces'] });
     dismissTesterWelcomeGuide();
     window.history.replaceState(null, '', window.location.pathname + window.location.search);
-    void navigate({ to: '/', replace: true });
+    void navigate({ to: takeReturnTo() as '/', replace: true });
   }, [navigate, queryClient, setPassport]);
 
   if (failed) {

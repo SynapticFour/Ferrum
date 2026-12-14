@@ -72,8 +72,78 @@ export function authCallbackPath(): string {
   return base ? `${base}/auth/callback` : '/auth/callback';
 }
 
-export function buildBrokerLoginUrl(brokerLoginUrl: string): string {
+export type BrokerPrompt = 'none' | 'login';
+
+export function buildBrokerLoginUrl(brokerLoginUrl: string, prompt?: BrokerPrompt): string {
   const returnUrl = `${window.location.origin}${authCallbackPath()}`;
   const join = brokerLoginUrl.includes('?') ? '&' : '?';
-  return `${brokerLoginUrl}${join}return_url=${encodeURIComponent(returnUrl)}`;
+  const promptParam = prompt ? `&prompt=${prompt}` : '';
+  return `${brokerLoginUrl}${join}return_url=${encodeURIComponent(returnUrl)}${promptParam}`;
+}
+
+/**
+ * Broker logout next to its /login endpoint. Ends the identity-provider session
+ * too, so other apps on the same sign-in stop signing in silently.
+ */
+export function buildBrokerLogoutUrl(brokerLoginUrl: string): string | null {
+  let url: URL;
+  try {
+    url = new URL(brokerLoginUrl, window.location.origin);
+  } catch {
+    return null;
+  }
+  if (!/\/login\/?$/.test(url.pathname)) return null;
+  url.pathname = url.pathname.replace(/\/login\/?$/, '/logout');
+  url.search = '';
+  const base = (import.meta.env.BASE_URL ?? '/').replace(/\/$/, '');
+  url.searchParams.set('return_url', `${window.location.origin}${base}/`);
+  return url.toString();
+}
+
+/** Error the broker sends back to the callback (query or fragment). */
+export function parseAuthError(search: string, hash: string): string | null {
+  const fromQuery = new URLSearchParams(search.startsWith('?') ? search.slice(1) : search).get('error');
+  if (fromQuery) return fromQuery;
+  const raw = hash.startsWith('#') ? hash.slice(1) : hash;
+  return raw ? new URLSearchParams(raw).get('error') : null;
+}
+
+const SILENT_TRIED_KEY = 'ferrum.silentSignInTried';
+const RETURN_TO_KEY = 'ferrum.returnTo';
+
+/** Single sign-on: try one silent sign-in per browser tab. */
+export function silentSignInTried(): boolean {
+  try {
+    return sessionStorage.getItem(SILENT_TRIED_KEY) === '1';
+  } catch {
+    return true;
+  }
+}
+
+export function markSilentSignInTried() {
+  try {
+    sessionStorage.setItem(SILENT_TRIED_KEY, '1');
+  } catch {
+    /* private browsing */
+  }
+}
+
+export function rememberReturnTo(path: string) {
+  try {
+    sessionStorage.setItem(RETURN_TO_KEY, path);
+  } catch {
+    /* private browsing */
+  }
+}
+
+/** Path to land on after sign-in; only same-app paths. */
+export function takeReturnTo(): string {
+  try {
+    const value = sessionStorage.getItem(RETURN_TO_KEY);
+    sessionStorage.removeItem(RETURN_TO_KEY);
+    if (value && value.startsWith('/') && !value.startsWith('//')) return value;
+  } catch {
+    /* private browsing */
+  }
+  return '/';
 }
