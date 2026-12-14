@@ -6,7 +6,16 @@ import { useAuthConfig } from '@/hooks/useAuthConfig';
 import { useAdminConfig } from '@/hooks/useAdminConfig';
 import { AssistantNavLink } from '@/components/AssistantNavLink';
 import { resolveAssistantUrl } from '@/lib/assistantUrl';
-import { buildBrokerLoginUrl, isPassportExpired, loadStoredPassport, passportExpiresAt } from '@/lib/auth';
+import {
+  buildBrokerLoginUrl,
+  buildBrokerLogoutUrl,
+  isPassportExpired,
+  loadStoredPassport,
+  markSilentSignInTried,
+  passportExpiresAt,
+  rememberReturnTo,
+  silentSignInTried,
+} from '@/lib/auth';
 import { LayoutDashboard, Database, Workflow, Wrench, Dna, Shield, Settings, Moon, Sun, Users, FolderOpen, LogIn, LogOut, BarChart3, Compass, FileJson } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
@@ -102,12 +111,32 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
   const showExpiredBanner =
     Boolean(authConfig?.require_auth && expiredNotice && !expiryBannerDismissed);
 
+  // Single sign-on: signed out with a broker configured, try one silent
+  // sign-in per tab. An identity-provider session from another app signs
+  // Ferrum in; without one the broker answers login_required and we stay here.
+  useEffect(() => {
+    if (!brokerLoginUrl || passportJwt || loadStoredPassport()) return;
+    if (silentSignInTried()) return;
+    markSilentSignInTried();
+    rememberReturnTo(window.location.pathname);
+    window.location.replace(buildBrokerLoginUrl(brokerLoginUrl, 'none'));
+  }, [brokerLoginUrl, passportJwt]);
+
   const handleSignIn = () => {
     if (!brokerLoginUrl) return;
+    rememberReturnTo(window.location.pathname);
     window.location.href = buildBrokerLoginUrl(brokerLoginUrl);
   };
 
-  const handleSignOut = () => setPassport(null);
+  const handleSignOut = () => {
+    setPassport(null);
+    const logoutUrl = brokerLoginUrl ? buildBrokerLogoutUrl(brokerLoginUrl) : null;
+    if (logoutUrl) {
+      // Do not sign straight back in silently after signing out.
+      markSilentSignInTried();
+      window.location.href = logoutUrl;
+    }
+  };
 
   return (
     <div className={cn('min-h-screen bg-background flex flex-col', dark && 'dark')} dir={dir}>
