@@ -2,19 +2,19 @@
 
 Each product versions independently. This table is the **last combination we claim works together**. Consumers that import another repo must pin these refs — not `main`.
 
-| Product | Role | Pin (suite 2026.12, 13 Dec 2026) |
+| Product | Role | Pin (suite 2026.12, 14 Dec 2026) |
 |---------|------|-------------------|
-| Ferrum | Data/compute | tag **v0.3.25** (`VERSIONS.lock` `FERRUM_VERSION`) |
-| ga4gh-infra | Identity | tag **ga4gh-infra-v0.2.15** (`e228e83`); Compose/GHCR stack images **`:0.2.15`** (crate version 0.2.15) |
+| Ferrum | Data/compute | tag **v0.3.26** (`VERSIONS.lock` `FERRUM_VERSION`) |
+| ga4gh-infra | Identity | tag **ga4gh-infra-v0.2.16** (`cd0d064`); Compose/GHCR stack images **`:0.2.16`** (crate version 0.2.16) |
 | Solum | Clinical library | tag **v0.1.3**; consumes ferrum-core from Ferrum **v0.3.25** (Solum `config/ci/ferrum-revision.txt`) |
 | Solum-Demo | Runnable clinical demo | Solum **v0.1.3** (`PINNED_VERSIONS.txt` `Solum-ref`) |
 | HelixTest | Conformance | tag **v0.1.8** (Ferrum `HELIXTEST_SHA`) |
 | ferrum-meta | Schema plane | tag **v0.1.0** / SHA **e34fce4** (`FERRUM_META_SHA`; vendored into Ferrum `profiles/meta/schema/`). Do not vendor `main`. |
 | HELIOS | Signed evidence | tag **v0.1.3** (PyPI `helios-audit==0.1.3`); reads export JSON from disk; no required Ferrum API |
-| BRA | Researcher UI | tag **v0.2.14**; optional HTTP to Ferrum/Solum; no Ferrum crate pin |
+| BRA | Researcher UI | tag **v0.2.16**; optional HTTP to Ferrum/Solum; no Ferrum crate pin |
 | crypt4gh-rs | Crypt4GH crate | tag **v0.4.1-s4.2** (`f0abd8b`), `[patch.crates-io]` in Ferrum, Solum, HelixTest |
 
-The tag `v0.3.25` pins Solum v0.1.2 in `VERSIONS.lock`, because Solum v0.1.3 is built on that Ferrum tag. Ferrum `main` moves to Solum v0.1.3 afterwards. The full join is recorded in `synapticfour-business/product/suite/suite-manifest.toml` (suite 2026.12).
+The tag `v0.3.26` pins Solum v0.1.3 (built on Ferrum v0.3.25) and ga4gh-infra 0.2.16, which the UI single sign-on needs. The full join is recorded in `synapticfour-business/product/suite/suite-manifest.toml` (suite 2026.12).
 
 Source of truth for Ferrum×infra×HelixTest×meta: this repo’s [`VERSIONS.lock`](../VERSIONS.lock). A product `main` may be ahead of this join.
 
