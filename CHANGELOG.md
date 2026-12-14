@@ -4,6 +4,10 @@ All notable changes to this project will be documented in this file. The format 
 
 ## [Unreleased]
 
+## [0.3.26] - 2026-12-14
+
+Tag `v0.3.26`. Pins ga4gh-infra `ga4gh-infra-v0.2.16` (broker `prompt` and `/logout`) and Solum v0.1.3. Helm, `deploy/.env.example` and the demo compose keep the published v0.3.25 images until the image workflow publishes this tag.
+
 - **UI single sign-on.** Signed out with a broker configured, the UI tries one silent sign-in per tab (`prompt=none`, ga4gh-infra 0.2.16 broker). A Keycloak session from another app on the same broker signs Ferrum in; without one the broker answers `login_required` and the UI stays signed out without an error screen. After sign-in the UI returns to the page you were on. Signing out also ends the identity-provider session through the broker `/logout`. Needs the ga4gh-infra 0.2.16 broker (`prompt` and `/logout`).
 - Helm (`values.yaml` tag, chart `version`/`appVersion`), `deploy/.env.example` and the demo compose use the published v0.3.25 images: gateway `v0.3.25-full-infra@sha256:8b9a3d8d…` and UI `v0.3.25@sha256:b149df10…`, multi-arch indexes from image workflow 49158318423 (suite 2026.12).
 
