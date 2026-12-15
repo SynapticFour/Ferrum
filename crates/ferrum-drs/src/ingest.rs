@@ -300,7 +300,24 @@ async fn verify_already_encrypted(
     .map_err(|e| DrsError::Other(e.into()))?
 }
 
-async fn streaming_sha256_hex(path: &Path) -> Result<String> {
+/// DRS `checksums` entry for a plaintext SHA-256 (hex). DRS requires at least one
+/// checksum, so objects carry this from the moment they exist; the background job adds
+/// SHA-512 and MD5 later (G9).
+pub(crate) fn plaintext_sha256(hex: String) -> crate::types::ChecksumInput {
+    crate::types::ChecksumInput {
+        r#type: "sha-256".into(),
+        checksum: hex,
+    }
+}
+
+fn response_sha256(hex: String) -> ferrum_core::Checksum {
+    ferrum_core::Checksum {
+        r#type: "sha-256".into(),
+        checksum: hex,
+    }
+}
+
+pub(crate) async fn streaming_sha256_hex(path: &Path) -> Result<String> {
     tokio::task::spawn_blocking({
         let path = path.to_path_buf();
         move || {
@@ -322,9 +339,8 @@ async fn streaming_sha256_hex(path: &Path) -> Result<String> {
     .map_err(|e| DrsError::Other(e.into()))?
 }
 
-async fn verify_expected_sha256(path: &Path, expected: &str) -> Result<()> {
-    let digest = streaming_sha256_hex(path).await?;
-    if expected.to_lowercase() != digest {
+fn check_expected_sha256(expected: &str, digest: &str) -> Result<()> {
+    if !expected.eq_ignore_ascii_case(digest) {
         return Err(DrsError::Validation(format!(
             "checksum mismatch: expected sha-256 {expected}"
         )));
@@ -470,9 +486,10 @@ pub async fn process_upload_from_parts(
     let encrypt = parsed
         .encrypt
         .unwrap_or(state.ingest.default_encrypt_upload);
+    let plaintext_sha256_hex = hex::encode(Sha256::digest(&data));
     if let Some(ref expected) = parsed.expected_sha256 {
-        let sha256 = hex::encode(Sha256::digest(&data));
-        if expected.to_lowercase() != sha256 {
+        let sha256 = &plaintext_sha256_hex;
+        if expected.to_lowercase() != *sha256 {
             return Err(DrsError::Validation(format!(
                 "checksum mismatch: expected sha-256 {}",
                 expected
@@ -531,7 +548,7 @@ pub async fn process_upload_from_parts(
         description: None,
         mime_type: parsed.mime_type,
         size,
-        checksums: vec![],
+        checksums: vec![plaintext_sha256(plaintext_sha256_hex.clone())],
         aliases: None,
         storage_backend: backend,
         storage_key: storage_key.clone(),
@@ -590,7 +607,7 @@ pub async fn process_upload_from_parts(
     Ok(IngestFileResponse {
         id: object_id,
         size,
-        checksums: vec![],
+        checksums: vec![response_sha256(plaintext_sha256_hex)],
     })
 }
 
@@ -678,16 +695,23 @@ pub async fn process_upload_from_spooled(
                 )));
             }
         }
-        Some(size)
+        Some((size, sha256))
     } else {
         None
     };
+    // Plaintext SHA-256 before the object exists (G9): from the verified sync blob, or one
+    // sequential read of the spooled plaintext.
+    let plaintext_sha256_hex = match verified_plaintext_size {
+        Some((_, ref sha256)) => sha256.clone(),
+        None => streaming_sha256_hex(&spool_path).await?,
+    };
+    let verified_plaintext_size = verified_plaintext_size.map(|(size, _)| size);
 
     let encrypted = if already_encrypted {
         None
     } else if encrypt {
         if let Some(ref expected) = parsed.expected_sha256 {
-            verify_expected_sha256(&spool_path, expected).await?;
+            check_expected_sha256(expected, &plaintext_sha256_hex)?;
         }
         let key_id = crypt4gh_key_id
             .as_deref()
@@ -695,7 +719,7 @@ pub async fn process_upload_from_spooled(
         Some(encrypt_spool_to_temp(state.as_ref(), &spool_path, key_id).await?)
     } else {
         if let Some(ref expected) = parsed.expected_sha256 {
-            verify_expected_sha256(&spool_path, expected).await?;
+            check_expected_sha256(expected, &plaintext_sha256_hex)?;
         }
         None
     };
@@ -714,7 +738,7 @@ pub async fn process_upload_from_spooled(
         description: None,
         mime_type: parsed.mime_type,
         size: stored_size,
-        checksums: vec![],
+        checksums: vec![plaintext_sha256(plaintext_sha256_hex.clone())],
         aliases: None,
         storage_backend: backend,
         storage_key: storage_key.clone(),
@@ -773,7 +797,7 @@ pub async fn process_upload_from_spooled(
     Ok(IngestFileResponse {
         id: object_id,
         size: stored_size,
-        checksums: vec![],
+        checksums: vec![response_sha256(plaintext_sha256_hex)],
     })
 }
 
@@ -1233,8 +1257,8 @@ pub async fn ingest_batch(
                     description: None,
                     mime_type: None,
                     size,
-                    // Async checksum computation (see ingest_file for details).
-                    checksums: vec![],
+                    // SHA-256 now (bytes are in memory); SHA-512 and MD5 follow in the background.
+                    checksums: vec![plaintext_sha256(hex::encode(Sha256::digest(&data)))],
                     aliases: None,
                     storage_backend: state.object_storage_backend.clone(),
                     storage_key: storage_key.clone(),

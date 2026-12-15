@@ -300,3 +300,38 @@ async fn already_encrypted_upload_is_checked_and_stored_as_sent() {
         .unwrap();
     assert_eq!(stored, ours, "stored as sent, not encrypted again");
 }
+
+/// G9: DRS requires at least one checksum. The plaintext SHA-256 is part of the object
+/// from the moment it exists, not only after the background job.
+#[tokio::test]
+async fn encrypted_upload_has_plaintext_sha256_immediately() {
+    use sha2::{Digest, Sha256};
+    let tmp = tempfile::tempdir().unwrap();
+    let s = Arc::new(state(Some(tmp.path().join(".crypt4gh-keys")), tmp.path()).await);
+    prepare_node_key(&s, true).await.unwrap();
+    let payload = b"ACGT checksum at create".to_vec();
+    let expected = hex::encode(Sha256::digest(&payload));
+    let resp = process_upload_from_parts(
+        Arc::clone(&s),
+        None,
+        ParsedMultipartUpload {
+            file_name: Some("c.fq".into()),
+            data: payload,
+            ..Default::default()
+        },
+    )
+    .await
+    .unwrap();
+    assert_eq!(resp.checksums.len(), 1);
+    assert_eq!(resp.checksums[0].r#type, "sha-256");
+    assert_eq!(resp.checksums[0].checksum, expected);
+
+    let obj = s.repo.get_object(&resp.id, false).await.unwrap().unwrap();
+    assert!(
+        obj.checksums
+            .iter()
+            .any(|c| c.r#type == "sha-256" && c.checksum == expected),
+        "object carries the plaintext SHA-256 right after create: {:?}",
+        obj.checksums
+    );
+}
