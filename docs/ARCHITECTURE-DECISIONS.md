@@ -35,6 +35,7 @@ The records are in [DECISIONS.md](../DECISIONS.md). [AFRICA-DEPLOYMENT.md](AFRIC
 | [ADR-036](../DECISIONS.md#2026-11-21---adr-036-an-embedded-empty-visa-list-grants-identity-only-access) | An embedded empty Visa list grants identity-only access (amends ADR-034) |
 | [ADR-037](../DECISIONS.md#2026-11-28---adr-037-userinfo-401-or-403-rejects-a-passport-with-an-empty-visa-list) | UserInfo 401 or 403 rejects a Passport with an empty Visa list (amends ADR-036) |
 | [ADR-038](../DECISIONS.md#2026-11-28---adr-038-userinfo-visas-are-reused-for-at-most-60-seconds) | UserInfo Visas are reused for at most 60 seconds (amends ADR-034) |
+| [ADR-039](../DECISIONS.md#2026-12-15---adr-039-ga4gh-paths-carry-only-the-specification) | GA4GH paths carry only the specification |
 
 ADR-001 through ADR-011 are not headings in `DECISIONS.md`.
 
