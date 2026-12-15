@@ -241,7 +241,7 @@ async fn test_sqlite_full_lifecycle() {
         "alternateBases": "T"
     });
     let beacon_resp = client
-        .post(format!("http://{addr}/ga4gh/beacon/v2/query"))
+        .post(format!("http://{addr}/ga4gh/beacon/v2/g_variants"))
         .json(&beacon_variant_query_envelope(positive_params))
         .send()
         .await
@@ -264,7 +264,7 @@ async fn test_sqlite_full_lifecycle() {
         "alternateBases": "G"
     });
     let miss_resp = client
-        .post(format!("http://{addr}/ga4gh/beacon/v2/query"))
+        .post(format!("http://{addr}/ga4gh/beacon/v2/g_variants"))
         .json(&beacon_variant_query_envelope(negative_params))
         .send()
         .await
@@ -277,6 +277,30 @@ async fn test_sqlite_full_lifecycle() {
             .and_then(|x| x.as_bool()),
         Some(false)
     );
+
+    // ADR-042: the generic POST /query is Ferrum-only; the old Beacon path answers as an alias.
+    let moved = client
+        .post(format!("http://{addr}/api/v1/beacon/query"))
+        .json(&beacon_variant_query_envelope(serde_json::json!({
+            "assemblyId": "GRCh38", "referenceName": "1", "start": 1000,
+            "referenceBases": "A", "alternateBases": "T"
+        })))
+        .send()
+        .await
+        .expect("api/v1 beacon query");
+    assert!(moved.status().is_success());
+    assert!(moved.headers().get("deprecation").is_none());
+    let alias = client
+        .post(format!("http://{addr}/ga4gh/beacon/v2/query"))
+        .json(&beacon_variant_query_envelope(serde_json::json!({
+            "assemblyId": "GRCh38", "referenceName": "1", "start": 1000,
+            "referenceBases": "A", "alternateBases": "T"
+        })))
+        .send()
+        .await
+        .expect("alias beacon query");
+    assert!(alias.status().is_success());
+    assert!(alias.headers().get("deprecation").is_some());
 }
 
 #[tokio::test]

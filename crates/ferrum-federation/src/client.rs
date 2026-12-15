@@ -152,16 +152,27 @@ async fn query_one_peer(
             error: Some("rate limit exceeded".into()),
         };
     }
-    let url = peer
-        .beacon_endpoint
-        .join("g_variants/query")
-        .unwrap_or_else(|_| peer.beacon_endpoint.clone());
+    // Beacon v2 POST goes to the entry-type path. Peers before ADR-042 only answer the
+    // older `g_variants/query`; fall back to it on 404/405 during the migration release.
     let timeout = Duration::from_millis(peer.timeout_ms.max(100));
-    let mut req = http.post(url).json(envelope).timeout(timeout);
-    if let Some(ref token) = peer.service_token {
-        req = req.bearer_auth(token);
+    let send = |path: &str| {
+        let url = peer
+            .beacon_endpoint
+            .join(path)
+            .unwrap_or_else(|_| peer.beacon_endpoint.clone());
+        let mut req = http.post(url).json(envelope).timeout(timeout);
+        if let Some(ref token) = peer.service_token {
+            req = req.bearer_auth(token);
+        }
+        req.send()
+    };
+    let mut result = send("g_variants").await;
+    if matches!(&result, Ok(r) if r.status() == reqwest::StatusCode::NOT_FOUND
+        || r.status() == reqwest::StatusCode::METHOD_NOT_ALLOWED)
+    {
+        result = send("g_variants/query").await;
     }
-    match req.send().await {
+    match result {
         Ok(resp) if resp.status().is_success() => match resp.json::<Value>().await {
             Ok(body) => {
                 // Beacon v2 summary first; `response.*` is the older Ferrum shape.

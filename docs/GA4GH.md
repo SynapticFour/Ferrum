@@ -40,6 +40,7 @@ Paths under **`/ga4gh/<product>/<version>/`** carry only what the released GA4GH
 | `/ga4gh/tes/v1/demo/echo-output` | `/api/v1/tes/demo/echo-output` |
 | `/ga4gh/trs/v2/internal/register`, `/tools/{id}/versions/{v}/descriptor[/{type}]` | `/api/v1/trs/…` |
 | `/ga4gh/crypt4gh/v1/…` (Crypt4GH is a file format, not an API) | `/api/v1/crypt4gh/…` |
+| `/ga4gh/beacon/v2/query`, `/g_variants/query`, `/individuals/query`, `/biosamples/query` (POST) | `POST /ga4gh/beacon/v2/g_variants`, `/individuals`, `/biosamples` (Beacon v2), or `/api/v1/beacon/…` |
 
 DRS access URLs, htsget tickets and WES run logs now point at the new paths. WES tool auto-registration maps a TRS base of `…/ga4gh/trs/v2` to `…/api/v1/trs`.
 
@@ -200,25 +201,29 @@ Workflow engines started via **WES → TES** may run **nested** containers (`doc
 
 The router mounted at `/ga4gh/beacon/v2` registers these routes (`crates/ferrum-beacon/src/lib.rs`):
 
-| Method | Path | What the handler does |
-|--------|------|------------------------|
-| GET | `/ga4gh/beacon/v2/service-info` | Service info. |
-| GET | `/ga4gh/beacon/v2/info` | Beacon info. |
-| GET | `/ga4gh/beacon/v2/map` | Entry-type map. |
+| Method | Path | Beacon v2 response |
+|--------|------|--------------------|
+| GET | `/ga4gh/beacon/v2/` and `/info` | `beaconInfoResponse`: `meta` (`beaconId`, `apiVersion`, `returnedSchemas`) and `response` (`id`, `name`, `apiVersion`, `environment`, `organization`, `version`) |
+| GET | `/ga4gh/beacon/v2/service-info` | GA4GH service-info (`type` `org.ga4gh` / `beacon`, `organization`, `environment`) |
+| GET | `/ga4gh/beacon/v2/configuration` | `beaconConfigurationResponse`: `maturityAttributes.productionStatus`, `securityAttributes` (`boolean`, `PUBLIC`), `entryTypes` |
+| GET | `/ga4gh/beacon/v2/entry_types` | `entryTypes` (`genomicVariant`) |
+| GET | `/ga4gh/beacon/v2/map` | `beaconMapResponse`: endpoint set `genomicVariant` with `rootUrl` and `filteringTermsUrl` (absolute when `FERRUM_PUBLIC_BASE_URL` is set) |
 | GET | `/ga4gh/beacon/v2/filtering_terms` | Filtering terms: one `ontologyTerm` per stored `NCBITaxon` id, plus the alphanumeric terms `organism`, `amrGene`, `serotype`, `qScore`; resource `NCBITaxon`. |
-| POST | `/ga4gh/beacon/v2/query` | Variant query (same handler as `POST /g_variants/query`). Not a framework path; moves in a later ADR-042 step. |
-| GET | `/ga4gh/beacon/v2/g_variants` | Variant query. |
-| POST | `/ga4gh/beacon/v2/g_variants/query` | Variant query. |
-| POST | `/ga4gh/beacon/v2/individuals/query` | Returns `response.individuals` as an empty array. |
-| POST | `/ga4gh/beacon/v2/biosamples/query` | Returns `response.biosamples` as an empty array. |
+| GET | `/ga4gh/beacon/v2/g_variants` | Variant query (query parameters). |
+| POST | `/ga4gh/beacon/v2/g_variants` | Variant query (request body). |
+| POST | `/ga4gh/beacon/v2/individuals`, `/biosamples` | Return empty result lists. |
+
+`environment` comes from `FERRUM_BEACON_ENVIRONMENT` (`prod`, `test`, `dev`, `staging`; default `prod`), and `productionStatus` follows it.
+
+**Ferrum extensions** (`/api/v1/beacon`): `POST /api/v1/beacon/query` and the older `POST .../g_variants/query`, `.../individuals/query`, `.../biosamples/query` (same handlers as the spec POSTs). The old `/ga4gh/beacon/v2/...` forms answer as deprecated aliases in this release.
 
 The same router also serves Swagger UI at `/swagger-ui` and OpenAPI JSON at `/openapi.json`. Those paths are not Beacon framework routes.
 
-These framework paths are not mounted: the framework root `GET /ga4gh/beacon/v2/`, `/configuration` and `/entry_types`. `GET /individuals`, `GET /biosamples`, and `GET /datasets` are not mounted.
+`GET /individuals`, `GET /biosamples`, `GET /datasets` and single-entry paths are not mounted.
 
-The three access tiers (public, registered, controlled) are not implemented. The `beacon_datasets` table has no tier column (`id`, `name`, `description`, `assembly_id`, `created_at` only), and the handlers emit no `securityLevels`.
+The three access tiers (public, registered, controlled) are not implemented. The `beacon_datasets` table has no tier column (`id`, `name`, `description`, `assembly_id`, `created_at` only); `/configuration` therefore reports `PUBLIC` only.
 
-**Assemblies, chromosomes, and filters:** Coordinate queries accept human assemblies and human chromosomes only. The assembly whitelist is `GRCh37`, `GRCh38`, `hg19`, `hg38`, and `T2T-CHM13v2.0`. Chromosomes are `1`–`22`, `X`, `Y`, and `M` (stored with a `chr` prefix). Entry-type ids on `/map` are `g_variants`, `individuals`, and `biosamples`. Those ids differ from the default model's `genomicVariant`, `individual`, and `biosample`.
+**Assemblies, chromosomes, and filters:** Coordinate queries accept human assemblies and human chromosomes only. The assembly whitelist is `GRCh37`, `GRCh38`, `hg19`, `hg38`, and `T2T-CHM13v2.0`. Chromosomes are `1`–`22`, `X`, `Y`, and `M` (stored with a `chr` prefix). Entry-type ids follow the default model (`genomicVariant`).
 
 **Pathogen queries (ADR-042).** Pathogen annotations are queried with Beacon v2 filters on `g_variants`:
 
@@ -232,7 +237,7 @@ The three access tiers (public, registered, controlled) are not implemented. The
 
 Filters are AND-ed; pathogen filters inside an OR group are rejected (400). `responseSummary.numTotalResults` carries the count for `requestedGranularity: count`. The reference genome that matches the organism is in `info.referenceGenome`.
 
-The old form still works in this release and is marked deprecated (`Deprecation` and `Sunset` headers, notice in `info.deprecations`): `requestParameters` / GET fields `organism`, `amrGene`, `serotype`, `minQscore`, and the filter id `PathoGenFilter`. `meta.referenceGenome` and the `response.exists` / `response.count` object are also kept for this release only. Federated queries send the filters and, for peers that have not upgraded yet, the old fields too.
+The old form still works in this release and is marked deprecated (`Deprecation` and `Sunset` headers, notice in `info.deprecations`): `requestParameters` / GET fields `organism`, `amrGene`, `serotype`, `minQscore`, and the filter id `PathoGenFilter`. `meta.referenceGenome`, `meta.warnings`, `meta.peerResults` (now `info.federation`) and the `response.exists` / `response.count` object are also kept for this release only. Federated queries send the filters and, for peers that have not upgraded yet, the old fields too.
 
 **Limitations:** Large deployments may require indexing tuning. Resistance genes are matched by symbol (alphanumeric filter); ARO ontology ids are not mapped yet.
 

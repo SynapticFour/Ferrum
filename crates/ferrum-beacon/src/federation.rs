@@ -59,8 +59,12 @@ pub async fn maybe_federate_get(
 
     let (exists, count, warnings) = federation.aggregate(local_exists, local_count, &peer_results);
 
+    // Beacon v2 `meta` has no place for these; they go to `info.federation`. The copies in
+    // `meta` stay for one release (ADR-042).
+    let mut federation_info = serde_json::Map::new();
     if !warnings.is_empty() {
         meta["warnings"] = json!(warnings);
+        federation_info.insert("warnings".into(), json!(warnings));
     }
     if federation.runtime().aggregate_strategy == ferrum_core::AggregateStrategy::LocalFirst {
         let peer_payload: Vec<Value> = peer_results
@@ -75,7 +79,13 @@ pub async fn maybe_federate_get(
             })
             .collect();
         meta["peerResults"] = json!(peer_payload);
+        federation_info.insert("peerResults".into(), json!(peer_payload));
     }
 
-    VariantQueryResponse::from_parts(meta, exists, count)
+    let mut resp = VariantQueryResponse::from_parts(meta, exists, count);
+    if !federation_info.is_empty() {
+        resp.info_mut()
+            .insert("federation".into(), Value::Object(federation_info));
+    }
+    resp
 }

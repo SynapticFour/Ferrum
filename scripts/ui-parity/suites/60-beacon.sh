@@ -32,13 +32,13 @@ print(json.dumps({
 PY
 )"
 
-code="$(http_code POST "/ga4gh/beacon/v2/g_variants/query" -d "$payload")"
+code="$(http_code POST "/ga4gh/beacon/v2/g_variants" -d "$payload")"
 if [[ ! "$code" =~ ^2 ]]; then
-  ui_fail "beacon-query" "POST g_variants/query → HTTP $code"
+  ui_fail "beacon-query" "POST g_variants → HTTP $code"
   ui_suite_done 0
 fi
 
-resp="$(http_body POST "/ga4gh/beacon/v2/g_variants/query" -d "$payload")"
+resp="$(http_body POST "/ga4gh/beacon/v2/g_variants" -d "$payload")"
 exists="$(first_json_field "$resp" "import sys,json; print(json.load(sys.stdin).get('response',{}).get('exists',''))")"
 if [[ "$exists" == "True" ]] || [[ "$exists" == "true" ]]; then
   ui_pass "beacon-query" "chr${chr}:${start} ${ref}>${alt} exists=true"
