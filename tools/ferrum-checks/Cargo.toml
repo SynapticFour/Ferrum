@@ -1,0 +1,22 @@
+[package]
+name = "ferrum-checks"
+version = "0.3.26"
+edition = "2021"
+rust-version = "1.100"
+description = "Black-box checks of Ferrum-only HTTP endpoints (/api/v1); GA4GH conformance stays in HelixTest (ADR-042)"
+license = "Apache-2.0"
+publish = false
+
+[[bin]]
+name = "ferrum-checks"
+path = "src/main.rs"
+
+[dependencies]
+tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
+clap = { version = "4", features = ["derive", "env"] }
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "json", "multipart"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[dev-dependencies]
+axum = { version = "0.7", features = ["multipart"] }

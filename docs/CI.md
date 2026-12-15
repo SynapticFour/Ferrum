@@ -10,7 +10,7 @@ Every workflow has a concurrency group with `cancel-in-progress`. Minutes below 
 |---|---|---|---|
 | `ci.yml` | `workflow_dispatch` | 60–150 | Before a tag. Includes workspace tests, UI Playwright, cargo-deny, Helm, ARM, and Docker TES (60-minute timeout). The ARM benchmark job runs when the ref is `main`. |
 | `conformance.yml` | `workflow_dispatch` | 30–60 | When you want the non-pilot HelixTest demo lifecycle. |
-| `africa-conformance.yml` | `workflow_dispatch` | 30–45 | When you want the Africa HelixTest mode. One job times out at 45 minutes. |
+| `africa-conformance.yml` | `workflow_dispatch` | 30–45 | When you want the Africa checks: HelixTest offline profile (GA4GH) and `ferrum-checks` (references, ONT chain). One job times out at 45 minutes. |
 | `mii-conformance.yml` | `workflow_dispatch` | 5–15 | When MII profiles or the connect crate change. |
 | `spdx.yml` | `workflow_dispatch` | 1–2 | Optional. `make verify-release` already runs the same check. |
 | `codeql.yml` | `workflow_dispatch` | 10–30 | Before a release when you want a CodeQL pass. No weekly schedule. |
