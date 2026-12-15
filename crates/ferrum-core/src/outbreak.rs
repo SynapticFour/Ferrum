@@ -381,7 +381,7 @@ impl OutbreakService {
                      FROM pathogen_annotations pa
                      JOIN storage_references sr ON sr.object_id = pa.drs_object_id
                      JOIN drs_objects d ON d.id = pa.drs_object_id
-                     WHERE LOWER(pa.organism) = LOWER($1)",
+                     WHERE LOWER(REPLACE(pa.organism, '_', ' ')) = LOWER($1)",
                 )
                 .bind(&pathogen)
                 .fetch_all(p)
@@ -404,7 +404,7 @@ impl OutbreakService {
                      FROM pathogen_annotations pa
                      JOIN storage_references sr ON sr.object_id = pa.drs_object_id
                      JOIN drs_objects d ON d.id = pa.drs_object_id
-                     WHERE LOWER(pa.organism) = LOWER($1)",
+                     WHERE LOWER(REPLACE(pa.organism, '_', ' ')) = LOWER($1)",
                 )
                 .bind(&pathogen)
                 .fetch_all(p)
