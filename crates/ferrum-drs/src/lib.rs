@@ -227,7 +227,11 @@ pub fn routers(state: AppState) -> ferrum_core::ServiceRouters {
             "/objects/:object_id",
             put(put_object_json).delete(delete_object_json),
         )
-        .route("/ingest/file", post(ingest_file_json))
+        // Streamed to disk and capped by ingest.max_upload_bytes: no body limit here.
+        .route(
+            "/ingest/file",
+            post(ingest_file_json).layer(axum::extract::DefaultBodyLimit::disable()),
+        )
         .route("/ingest/url", post(ingest_url_json))
         .route("/ingest/batch", post(ingest_batch_json))
         .with_state(state);

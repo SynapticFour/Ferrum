@@ -94,7 +94,7 @@ These numbers set expectations for **Edge mode only** (one `ferrum-gateway` proc
 
 **Disk:** Ferrum itself is small (binary + SQLite metadata). Genomic objects live under `~/.ferrum/objects/` and grow with your ingest — plan disk from your dataset size, not from Ferrum’s install footprint.
 
-**RAM:** Idle gateway typically uses on the order of **~100–250 MB RSS** (platform-dependent; not CI-gated). Optional cap via `[africa] max_memory_mb` (see below). Leave headroom for OS, browser, and analysis tools on shared laptops.
+**RAM:** The v0.4.0 edge binary (x86_64 musl, SQLite, local storage) measured about **15 MB RSS idle** and about 18 MB after 300 Beacon and DRS requests; streaming a 200 MB download kept it flat. Uploads stream to disk, so their memory use does not grow with the file size. Older notes said ~100–250 MB; measure your own platform (not CI-gated). Optional cap via `[africa] max_memory_mb` (see below). Leave headroom for OS, browser, and analysis tools on shared laptops.
 
 **CPU:** SQLite allows one writer at a time; Edge mode suits **single-user or low-concurrency** lab workflows, not multi-tenant throughput.
 

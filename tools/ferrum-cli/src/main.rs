@@ -12,6 +12,7 @@ mod meta_init;
 mod pipeline_cmd;
 mod reference_cmd;
 mod sync_cmd;
+mod upload_part;
 
 use clap::{CommandFactory, FromArgMatches, Parser, Subcommand};
 use ferrum_mii_connect::{
