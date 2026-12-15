@@ -181,3 +181,164 @@ async fn test_human_query_without_pathogen_fields_unchanged_negative() {
     .unwrap();
     assert_eq!(v["response"]["exists"], false);
 }
+
+// --- ADR-039: Beacon v2 spec filters -------------------------------------------------
+
+async fn pool_with_taxon() -> FerrumPool {
+    let pool = seeded_pool().await;
+    if let FerrumPool::Sqlite(p) = &pool {
+        sqlx::query("UPDATE pathogen_annotations SET taxon_id = 573 WHERE id = 'p-amr'")
+            .execute(p)
+            .await
+            .expect("taxon");
+    }
+    pool
+}
+
+async fn call(
+    app: axum::Router,
+    req: Request<axum::body::Body>,
+) -> (StatusCode, http::HeaderMap, serde_json::Value) {
+    let res = app.oneshot(req).await.unwrap();
+    let status = res.status();
+    let headers = res.headers().clone();
+    let bytes = axum::body::to_bytes(res.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    (
+        status,
+        headers,
+        serde_json::from_slice(&bytes).unwrap_or(serde_json::Value::Null),
+    )
+}
+
+fn get(uri: &str) -> Request<axum::body::Body> {
+    Request::builder()
+        .method(Method::GET)
+        .uri(uri)
+        .body(axum::body::Body::empty())
+        .unwrap()
+}
+
+#[tokio::test]
+async fn spec_filters_find_pathogen_without_deprecation() {
+    let app = router(pool_with_taxon().await);
+    let body = serde_json::json!({
+        "meta": { "apiVersion": "v2.0.0" },
+        "query": {
+            "filters": [
+                { "id": "NCBITaxon:573" },
+                { "id": "amrGene", "operator": "=", "value": "blaNDM-1" },
+                { "id": "qScore", "operator": ">=", "value": 9 }
+            ],
+            "requestParameters": { "requestedGranularity": "count" }
+        }
+    });
+    let (status, headers, json) = call(app, beacon_query(body)).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(json["responseSummary"]["exists"], true);
+    assert_eq!(json["responseSummary"]["numTotalResults"], 1);
+    assert!(headers.get("deprecation").is_none());
+    assert!(json["info"]["deprecations"].is_null());
+}
+
+#[tokio::test]
+async fn spec_filters_exclude_by_qscore_and_name() {
+    let app = router(pool_with_taxon().await);
+    let body = serde_json::json!({
+        "meta": { "apiVersion": "v2.0.0" },
+        "query": {
+            "filters": [
+                { "id": "organism", "operator": "=", "value": "klebsiella pneumoniae" },
+                { "id": "qScore", "operator": ">=", "value": 20 }
+            ],
+            "requestParameters": {}
+        }
+    });
+    let (status, _, json) = call(app, beacon_query(body)).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(json["responseSummary"]["exists"], false);
+}
+
+#[tokio::test]
+async fn get_with_ncbitaxon_filter() {
+    let app = router(pool_with_taxon().await);
+    let (status, headers, json) = call(app, get("/g_variants?filters=NCBITaxon:573")).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(json["responseSummary"]["exists"], true);
+    assert!(headers.get("deprecation").is_none());
+}
+
+#[tokio::test]
+async fn legacy_parameters_still_work_but_are_marked() {
+    let app = router(pool_with_taxon().await);
+    let (status, headers, json) = call(
+        app.clone(),
+        get("/g_variants?organism=Klebsiella_pneumoniae"),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(json["responseSummary"]["exists"], true);
+    assert_eq!(headers.get("deprecation").unwrap(), "@1797292800");
+    assert!(headers.get("sunset").is_some());
+    assert!(json["info"]["deprecations"][0]
+        .as_str()
+        .unwrap()
+        .contains("NCBITaxon"));
+
+    let body = serde_json::json!({
+        "meta": { "apiVersion": "v2.0.0" },
+        "query": {
+            "filters": [{ "id": "PathoGenFilter", "organism": "Mycobacterium tuberculosis" }],
+            "requestParameters": {}
+        }
+    });
+    let (status, headers, json) = call(app, beacon_query(body)).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(json["responseSummary"]["exists"], true);
+    assert!(headers.get("deprecation").is_some());
+}
+
+#[tokio::test]
+async fn bad_spec_filter_is_a_client_error() {
+    let app = router(pool_with_taxon().await);
+    let body = serde_json::json!({
+        "meta": { "apiVersion": "v2.0.0" },
+        "query": {
+            "filters": [{ "id": "amrGene", "operator": ">", "value": "blaNDM-1" }],
+            "requestParameters": {}
+        }
+    });
+    let (status, _, _) = call(app, beacon_query(body)).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+}
+
+#[tokio::test]
+async fn filtering_terms_list_taxa_and_alphanumeric_terms() {
+    let app = router(pool_with_taxon().await);
+    let (status, _, json) = call(app, get("/filtering_terms")).await;
+    assert_eq!(status, StatusCode::OK);
+    let terms = json["response"]["filteringTerms"].as_array().unwrap();
+    assert!(terms.iter().any(|t| t["id"] == "NCBITaxon:573"
+        && t["type"] == "ontologyTerm"
+        && t["label"] == "Klebsiella pneumoniae"));
+    for id in ["organism", "amrGene", "serotype", "qScore"] {
+        assert!(
+            terms
+                .iter()
+                .any(|t| t["id"] == id && t["type"] == "alphanumeric"),
+            "{id}"
+        );
+    }
+    assert_eq!(
+        json["response"]["resources"][0]["namespacePrefix"],
+        "NCBITaxon"
+    );
+}
+
+#[tokio::test]
+async fn service_info_has_no_custom_filtering_terms() {
+    let app = router(pool_with_taxon().await);
+    let (_, _, json) = call(app, get("/service-info")).await;
+    assert!(json.get("filteringTerms").is_none());
+}

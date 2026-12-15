@@ -27,6 +27,7 @@ use crate::repo::BeaconRepo;
         handlers::get_service_info,
         handlers::get_info,
         handlers::get_map,
+        handlers::get_filtering_terms,
         handlers::query_variants,
         handlers::query_individuals,
         handlers::query_biosamples,
@@ -83,6 +84,7 @@ pub fn router_with_services(
         .route("/service-info", get(handlers::get_service_info))
         .route("/info", get(handlers::get_info))
         .route("/map", get(handlers::get_map))
+        .route("/filtering_terms", get(handlers::get_filtering_terms))
         .route("/query", post(handlers::query_variants))
         .route("/g_variants", get(handlers::get_g_variants))
         .route("/g_variants/query", post(handlers::query_variants))

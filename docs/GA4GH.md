@@ -202,10 +202,11 @@ The router mounted at `/ga4gh/beacon/v2` registers these routes (`crates/ferrum-
 
 | Method | Path | What the handler does |
 |--------|------|------------------------|
-| GET | `/ga4gh/beacon/v2/service-info` | Service info. `filteringTerms` includes `PathoGenFilter`. |
+| GET | `/ga4gh/beacon/v2/service-info` | Service info. |
 | GET | `/ga4gh/beacon/v2/info` | Beacon info. |
 | GET | `/ga4gh/beacon/v2/map` | Entry-type map. |
-| POST | `/ga4gh/beacon/v2/query` | Variant query (same handler as `POST /g_variants/query`). |
+| GET | `/ga4gh/beacon/v2/filtering_terms` | Filtering terms: one `ontologyTerm` per stored `NCBITaxon` id, plus the alphanumeric terms `organism`, `amrGene`, `serotype`, `qScore`; resource `NCBITaxon`. |
+| POST | `/ga4gh/beacon/v2/query` | Variant query (same handler as `POST /g_variants/query`). Not a framework path; moves in a later ADR-039 step. |
 | GET | `/ga4gh/beacon/v2/g_variants` | Variant query. |
 | POST | `/ga4gh/beacon/v2/g_variants/query` | Variant query. |
 | POST | `/ga4gh/beacon/v2/individuals/query` | Returns `response.individuals` as an empty array. |
@@ -213,13 +214,27 @@ The router mounted at `/ga4gh/beacon/v2` registers these routes (`crates/ferrum-
 
 The same router also serves Swagger UI at `/swagger-ui` and OpenAPI JSON at `/openapi.json`. Those paths are not Beacon framework routes.
 
-These framework paths are not mounted: the framework root `GET /ga4gh/beacon/v2/`, `/configuration`, `/entry_types`, and `/filtering_terms`. `GET /individuals`, `GET /biosamples`, and `GET /datasets` are not mounted.
+These framework paths are not mounted: the framework root `GET /ga4gh/beacon/v2/`, `/configuration` and `/entry_types`. `GET /individuals`, `GET /biosamples`, and `GET /datasets` are not mounted.
 
 The three access tiers (public, registered, controlled) are not implemented. The `beacon_datasets` table has no tier column (`id`, `name`, `description`, `assembly_id`, `created_at` only), and the handlers emit no `securityLevels`.
 
-**Assemblies, chromosomes, and filters:** Coordinate queries accept human assemblies and human chromosomes only. The assembly whitelist is `GRCh37`, `GRCh38`, `hg19`, `hg38`, and `T2T-CHM13v2.0`. Chromosomes are `1`–`22`, `X`, `Y`, and `M` (stored with a `chr` prefix). Service-info advertises the pathogen filter `PathoGenFilter`. Entry-type ids on `/map` are `g_variants`, `individuals`, and `biosamples`. Those ids differ from the default model's `genomicVariant`, `individual`, and `biosample`.
+**Assemblies, chromosomes, and filters:** Coordinate queries accept human assemblies and human chromosomes only. The assembly whitelist is `GRCh37`, `GRCh38`, `hg19`, `hg38`, and `T2T-CHM13v2.0`. Chromosomes are `1`–`22`, `X`, `Y`, and `M` (stored with a `chr` prefix). Entry-type ids on `/map` are `g_variants`, `individuals`, and `biosamples`. Those ids differ from the default model's `genomicVariant`, `individual`, and `biosample`.
 
-**Limitations:** Large deployments may require indexing tuning.
+**Pathogen queries (ADR-039).** Pathogen annotations are queried with Beacon v2 filters on `g_variants`:
+
+| Filter | Form | Example |
+|--------|------|---------|
+| Organism by NCBI Taxonomy | ontology filter | `{"id": "NCBITaxon:666"}`; GET `?filters=NCBITaxon:666` |
+| Organism by name | alphanumeric, `=` | `{"id": "organism", "operator": "=", "value": "Vibrio cholerae"}` (compared after normalization) |
+| Resistance gene | alphanumeric, `=` | `{"id": "amrGene", "operator": "=", "value": "blaNDM-1"}` |
+| Serotype | alphanumeric, `=` | `{"id": "serotype", "operator": "=", "value": "O1"}` |
+| Minimum ONT Q-score | alphanumeric, `>=` or `>` | `{"id": "qScore", "operator": ">=", "value": 12}` |
+
+Filters are AND-ed; pathogen filters inside an OR group are rejected (400). `responseSummary.numTotalResults` carries the count for `requestedGranularity: count`. The reference genome that matches the organism is in `info.referenceGenome`.
+
+The old form still works in this release and is marked deprecated (`Deprecation` and `Sunset` headers, notice in `info.deprecations`): `requestParameters` / GET fields `organism`, `amrGene`, `serotype`, `minQscore`, and the filter id `PathoGenFilter`. `meta.referenceGenome` and the `response.exists` / `response.count` object are also kept for this release only. Federated queries send the filters and, for peers that have not upgraded yet, the old fields too.
+
+**Limitations:** Large deployments may require indexing tuning. Resistance genes are matched by symbol (alphanumeric filter); ARO ontology ids are not mapped yet.
 
 ---
 

@@ -4,6 +4,7 @@
 use crate::error::Result;
 use crate::repo::BeaconRepo;
 use axum::extract::{Extension, Query, State};
+use axum::response::{IntoResponse, Response};
 use axum::Json;
 use ferrum_core::OutbreakService;
 use ferrum_core::ResidencyAuditLog;
@@ -44,17 +45,6 @@ fn beacon_meta_for_granularity(granularity: VariantGranularity) -> serde_json::V
     meta
 }
 
-fn pathogen_filtering_terms() -> serde_json::Value {
-    serde_json::json!([
-        {
-            "id": "PathoGenFilter",
-            "label": "Pathogen surveillance filter",
-            "scope": "beacon",
-            "query": "organism,amrGene,serotype,minQscore"
-        }
-    ])
-}
-
 pub struct AppState {
     pub repo: Arc<BeaconRepo>,
     pub outbreak: Option<Arc<OutbreakService>>,
@@ -63,10 +53,19 @@ pub struct AppState {
     pub reference_registry: Option<Arc<ferrum_reference::ReferenceRegistry>>,
 }
 
-#[derive(Debug, Deserialize, Clone)]
+#[derive(Debug, Deserialize, Clone, Default)]
 pub struct BeaconFilter {
     pub id: String,
-    /// PathoGenFilter extension fields (when `id` is `PathoGenFilter`).
+    /// Beacon v2 alphanumeric filter operator (`=`, `>=`, …).
+    #[serde(default)]
+    pub operator: Option<String>,
+    /// Beacon v2 alphanumeric filter value (text or number).
+    #[serde(default)]
+    pub value: Option<serde_json::Value>,
+    /// Beacon v2 ontology filter option; accepted, no hierarchy is stored to expand.
+    #[serde(rename = "includeDescendantTerms", default)]
+    pub include_descendant_terms: Option<bool>,
+    /// Deprecated `PathoGenFilter` fields (ADR-039; removed in the next release).
     #[serde(default)]
     pub organism: Option<String>,
     #[serde(rename = "amrGene", alias = "amr_gene", default)]
@@ -75,6 +74,15 @@ pub struct BeaconFilter {
     pub serotype: Option<String>,
     #[serde(rename = "minQscore", alias = "min_qscore", default)]
     pub min_qscore: Option<f32>,
+}
+
+impl BeaconFilter {
+    pub fn with_id(id: &str) -> Self {
+        Self {
+            id: id.to_string(),
+            ..Self::default()
+        }
+    }
 }
 
 /// Beacon v2 encodes OR in `query.filters` as nested arrays.
@@ -140,9 +148,13 @@ pub struct VariantQueryRequest {
 #[derive(Debug, Serialize, ToSchema)]
 pub struct VariantQueryResponse {
     pub meta: serde_json::Value,
-    /// Official Beacon v2 boolean/count summary (`responseSummary.exists`).
+    /// Official Beacon v2 boolean/count summary (`responseSummary.exists`,
+    /// `responseSummary.numTotalResults`).
     #[serde(rename = "responseSummary")]
     pub response_summary: BeaconBooleanSummary,
+    /// Beacon v2 `info` extension object (e.g. `referenceGenome`, deprecation notices).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub info: Option<serde_json::Value>,
     /// Ferrum also emits `response.exists` so older clients keep working.
     pub response: VariantQueryResult,
 }
@@ -150,6 +162,8 @@ pub struct VariantQueryResponse {
 #[derive(Debug, Serialize, ToSchema)]
 pub struct BeaconBooleanSummary {
     pub exists: bool,
+    #[serde(rename = "numTotalResults", skip_serializing_if = "Option::is_none")]
+    pub num_total_results: Option<i64>,
 }
 
 impl VariantQueryResponse {
@@ -158,9 +172,46 @@ impl VariantQueryResponse {
             meta,
             response_summary: BeaconBooleanSummary {
                 exists: exists.unwrap_or(count.unwrap_or(0) > 0),
+                num_total_results: count,
             },
+            info: None,
             response: VariantQueryResult { exists, count },
         }
+    }
+
+    fn info_mut(&mut self) -> &mut serde_json::Map<String, serde_json::Value> {
+        let info = self
+            .info
+            .get_or_insert_with(|| serde_json::Value::Object(Default::default()));
+        if !info.is_object() {
+            *info = serde_json::Value::Object(Default::default());
+        }
+        info.as_object_mut().expect("object")
+    }
+
+    /// Answer the query; when the deprecated pathogen form was used, add a notice to `info`
+    /// and RFC 9745 / RFC 8594 headers.
+    pub fn into_response_with_legacy(mut self, legacy: bool) -> Response {
+        if !legacy {
+            return Json(self).into_response();
+        }
+        self.info_mut().insert(
+            "deprecations".into(),
+            serde_json::json!([crate::pathogen::LEGACY_NOTICE]),
+        );
+        let mut res = Json(self).into_response();
+        let h = res.headers_mut();
+        if let Ok(v) = axum::http::HeaderValue::from_str(&format!(
+            "@{}",
+            ferrum_core::api_paths::EXTENSION_ALIAS_DEPRECATED_AT
+        )) {
+            h.insert(axum::http::HeaderName::from_static("deprecation"), v);
+        }
+        h.insert(
+            axum::http::HeaderName::from_static("sunset"),
+            axum::http::HeaderValue::from_static(ferrum_core::api_paths::EXTENSION_ALIAS_SUNSET),
+        );
+        res
     }
 }
 
@@ -229,6 +280,10 @@ fn envelope_to_variant_query_with_filters(
     let filters = query.filters.unwrap_or_default();
     let p = query.request_parameters;
     let pathogen = PathogenFilterParams {
+        legacy: p.organism.is_some()
+            || p.amr_gene.is_some()
+            || p.serotype.is_some()
+            || p.min_qscore.is_some(),
         organism: p.organism.clone(),
         amr_gene: p.amr_gene.clone(),
         serotype: p.serotype.clone(),
@@ -251,6 +306,9 @@ fn envelope_to_variant_query_with_filters(
 
 #[derive(Debug, Clone, Default)]
 pub struct PathogenFilterParams {
+    /// The deprecated form (legacy parameters or `PathoGenFilter`) was used.
+    pub legacy: bool,
+    /// Organism name, or `NCBITaxon:<id>`.
     pub organism: Option<String>,
     pub amr_gene: Option<String>,
     pub serotype: Option<String>,
@@ -264,7 +322,6 @@ pub async fn get_service_info() -> Json<serde_json::Value> {
         "id": "ferrum-beacon",
         "name": "Ferrum Beacon v2",
         "version": env!("CARGO_PKG_VERSION"),
-        "filteringTerms": pathogen_filtering_terms(),
     }))
 }
 
@@ -275,7 +332,6 @@ pub async fn get_info() -> Json<serde_json::Value> {
         "id": "ferrum-beacon",
         "name": "Ferrum Beacon",
         "api_version": "v2.0",
-        "filteringTerms": pathogen_filtering_terms(),
     }))
 }
 
@@ -297,7 +353,7 @@ pub async fn query_variants(
     State(state): State<Arc<AppState>>,
     auth: Option<Extension<ferrum_core::AuthClaims>>,
     Json(envelope): Json<BeaconQueryEnvelope>,
-) -> Result<Json<VariantQueryResponse>> {
+) -> Result<Response> {
     let _ = &envelope.meta;
     if let Some(ref audit) = state.residency_audit {
         let requester = auth.as_ref().and_then(|a| a.0.sub());
@@ -306,12 +362,13 @@ pub async fn query_variants(
             .await;
     }
     let (body, filters_exprs, pathogen_base) = envelope_to_variant_query_with_filters(envelope);
-    let pathogen = crate::pathogen::merge_pathogen_params(pathogen_base, &filters_exprs);
+    let pathogen = crate::pathogen::merge_pathogen_params(pathogen_base, &filters_exprs)?;
 
     if crate::pathogen::has_pathogen_params(&pathogen) {
+        let organism_name = resolve_organism_name(&state, pathogen.organism.as_deref()).await;
         if let (Some(ref outbreak), Some(claims)) = (&state.outbreak, auth.as_ref().map(|e| &e.0)) {
             if let (Some(recipient), Some(organism)) =
-                (claims.recipient_identity(), pathogen.organism.as_deref())
+                (claims.recipient_identity(), organism_name.as_deref())
             {
                 if outbreak
                     .emergency_beacon_access(recipient, organism)
@@ -333,17 +390,11 @@ pub async fn query_variants(
                 }
             }
         }
-        return Ok(Json(
-            run_pathogen_query(
-                &state,
-                pathogen.organism.as_deref(),
-                pathogen.amr_gene.as_deref(),
-                pathogen.serotype.as_deref(),
-                pathogen.min_qscore,
-                body.granularity.as_deref(),
-            )
-            .await?,
-        ));
+        return Ok(
+            run_pathogen_query(&state, &pathogen, body.granularity.as_deref())
+                .await?
+                .into_response_with_legacy(pathogen.legacy),
+        );
     }
 
     let end = body.end.or(body.start);
@@ -515,7 +566,8 @@ pub async fn query_variants(
                 beacon_meta_for_granularity(VariantGranularity::Boolean),
                 Some(exists),
                 None,
-            )))
+            ))
+            .into_response())
         }
         VariantGranularity::Count => {
             let count = if filters_exprs.is_empty() {
@@ -647,21 +699,22 @@ pub async fn query_variants(
                 beacon_meta_for_granularity(VariantGranularity::Count),
                 None,
                 Some(count),
-            )))
+            ))
+            .into_response())
         }
     }
 }
 
 async fn run_pathogen_query(
     state: &AppState,
-    organism: Option<&str>,
-    amr_gene: Option<&str>,
-    serotype: Option<&str>,
-    min_qscore: Option<f32>,
+    p: &PathogenFilterParams,
     granularity: Option<&str>,
 ) -> Result<VariantQueryResponse> {
     let gran = parse_granularity(granularity)?;
-    let mut meta = beacon_meta_with_reference(state, None, organism).await;
+    let organism = p.organism.as_deref();
+    let organism_name = resolve_organism_name(state, organism).await;
+    let (mut meta, reference_genome) =
+        beacon_meta_with_reference(state, None, organism_name.as_deref()).await;
     match gran {
         VariantGranularity::Boolean => {}
         VariantGranularity::Count => {
@@ -669,32 +722,62 @@ async fn run_pathogen_query(
             meta["receivedRequestSummary"]["requestedGranularity"] = serde_json::json!("count");
         }
     }
-    match gran {
+    let mut resp = match gran {
         VariantGranularity::Boolean => {
             let exists = state
                 .repo
-                .pathogen_exists(organism, amr_gene, serotype, min_qscore)
+                .pathogen_exists(
+                    organism,
+                    p.amr_gene.as_deref(),
+                    p.serotype.as_deref(),
+                    p.min_qscore,
+                )
                 .await?;
-            Ok(VariantQueryResponse::from_parts(meta, Some(exists), None))
+            VariantQueryResponse::from_parts(meta, Some(exists), None)
         }
         VariantGranularity::Count => {
             let count = state
                 .repo
-                .pathogen_count(organism, amr_gene, serotype, min_qscore)
+                .pathogen_count(
+                    organism,
+                    p.amr_gene.as_deref(),
+                    p.serotype.as_deref(),
+                    p.min_qscore,
+                )
                 .await?;
-            Ok(VariantQueryResponse::from_parts(meta, None, Some(count)))
+            VariantQueryResponse::from_parts(meta, None, Some(count))
+        }
+    };
+    if let Some(id) = reference_genome {
+        resp.info_mut()
+            .insert("referenceGenome".into(), serde_json::json!(id));
+    }
+    Ok(resp)
+}
+
+/// Organism name for an organism filter: names pass through; `NCBITaxon:<id>` resolves
+/// through stored annotations (for Outbreak Mode policies and the reference registry,
+/// which are keyed by name).
+async fn resolve_organism_name(state: &AppState, organism: Option<&str>) -> Option<String> {
+    let organism = organism?;
+    match ferrum_core::OrganismFilter::parse(organism)? {
+        ferrum_core::OrganismFilter::Name(name) => Some(name),
+        ferrum_core::OrganismFilter::Taxon(taxon) => {
+            state.repo.organism_for_taxon(taxon).await.ok().flatten()
         }
     }
 }
 
+/// Response meta plus the matching reference genome id. The id goes to `info.referenceGenome`
+/// (Beacon v2 extension point); `meta.referenceGenome` stays for one release (ADR-039).
 async fn beacon_meta_with_reference(
     state: &AppState,
     assembly_id: Option<&str>,
     organism: Option<&str>,
-) -> serde_json::Value {
+) -> (serde_json::Value, Option<String>) {
     let mut meta = beacon_meta_base();
     let Some(ref registry) = state.reference_registry else {
-        return meta;
+        return (meta, None);
     };
     let ref_id = if let Some(aid) = assembly_id {
         registry.get(aid).await.ok().flatten().map(|r| r.id)
@@ -707,10 +790,10 @@ async fn beacon_meta_with_reference(
     } else {
         None
     };
-    if let Some(id) = ref_id {
+    if let Some(ref id) = ref_id {
         meta["referenceGenome"] = serde_json::json!(id);
     }
-    meta
+    (meta, ref_id)
 }
 
 #[derive(Debug, Deserialize)]
@@ -735,6 +818,27 @@ pub struct GetVariantsQuery {
     pub serotype: Option<String>,
     #[serde(rename = "minQscore")]
     pub min_qscore: Option<f32>,
+    /// Beacon v2 GET filters: comma-separated ids, e.g. `NCBITaxon:666`.
+    pub filters: Option<String>,
+}
+
+impl GetVariantsQuery {
+    fn pathogen(&self) -> Result<PathogenFilterParams> {
+        let legacy = PathogenFilterParams {
+            legacy: self.organism.is_some()
+                || self.amr_gene.is_some()
+                || self.serotype.is_some()
+                || self.min_qscore.is_some(),
+            organism: self.organism.clone(),
+            amr_gene: self.amr_gene.clone(),
+            serotype: self.serotype.clone(),
+            min_qscore: self.min_qscore,
+        };
+        crate::pathogen::merge_pathogen_params(
+            legacy,
+            &crate::pathogen::filters_from_get_param(self.filters.as_deref()),
+        )
+    }
 }
 
 #[utoipa::path(get, path = "/g_variants", responses((status = 200, body = VariantQueryResponse)))]
@@ -742,8 +846,9 @@ pub async fn get_g_variants(
     State(state): State<Arc<AppState>>,
     Query(q): Query<GetVariantsQuery>,
     auth: Option<Extension<ferrum_core::AuthClaims>>,
-) -> Result<Json<VariantQueryResponse>> {
+) -> Result<Response> {
     let federate = q.federate.unwrap_or(false);
+    let pathogen = q.pathogen()?;
     let requester = auth.as_ref().and_then(|a| a.0.sub());
 
     if let Some(ref audit) = state.residency_audit {
@@ -752,8 +857,8 @@ pub async fn get_g_variants(
             .await;
     }
 
-    let (local_exists, local_count) =
-        local_variant_result(&state, &q, q.requested_granularity.as_deref()).await?;
+    let (local_exists, local_count, info) =
+        local_variant_result(&state, &q, &pathogen, q.requested_granularity.as_deref()).await?;
 
     let params = ferrum_federation::BeaconQueryParams {
         assembly_id: q.assembly_id.clone(),
@@ -763,47 +868,36 @@ pub async fn get_g_variants(
         reference_bases: q.reference_bases.clone(),
         alternate_bases: q.alternate_bases.clone(),
         granularity: q.requested_granularity.clone(),
-        organism: q.organism.clone(),
-        amr_gene: q.amr_gene.clone(),
-        serotype: q.serotype.clone(),
-        min_qscore: q.min_qscore,
+        organism: pathogen.organism.clone(),
+        amr_gene: pathogen.amr_gene.clone(),
+        serotype: pathogen.serotype.clone(),
+        min_qscore: pathogen.min_qscore,
     };
 
-    Ok(Json(
-        crate::federation::maybe_federate_get(
-            &state,
-            params,
-            federate,
-            local_exists,
-            local_count,
-            requester,
-        )
-        .await,
-    ))
+    let mut resp = crate::federation::maybe_federate_get(
+        &state,
+        params,
+        federate,
+        local_exists,
+        local_count,
+        requester,
+    )
+    .await;
+    resp.info = info;
+    Ok(resp.into_response_with_legacy(pathogen.legacy))
 }
+
+type LocalResult = (Option<bool>, Option<i64>, Option<serde_json::Value>);
 
 async fn local_variant_result(
     state: &AppState,
     q: &GetVariantsQuery,
+    pathogen: &PathogenFilterParams,
     granularity: Option<&str>,
-) -> Result<(Option<bool>, Option<i64>)> {
-    let pathogen = PathogenFilterParams {
-        organism: q.organism.clone(),
-        amr_gene: q.amr_gene.clone(),
-        serotype: q.serotype.clone(),
-        min_qscore: q.min_qscore,
-    };
-    if crate::pathogen::has_pathogen_params(&pathogen) {
-        let resp = run_pathogen_query(
-            state,
-            pathogen.organism.as_deref(),
-            pathogen.amr_gene.as_deref(),
-            pathogen.serotype.as_deref(),
-            pathogen.min_qscore,
-            granularity,
-        )
-        .await?;
-        return Ok((resp.response.exists, resp.response.count));
+) -> Result<LocalResult> {
+    if crate::pathogen::has_pathogen_params(pathogen) {
+        let resp = run_pathogen_query(state, pathogen, granularity).await?;
+        return Ok((resp.response.exists, resp.response.count, resp.info));
     }
 
     let end = q.end.or(q.start);
@@ -839,7 +933,7 @@ async fn local_variant_result(
                     alternate.as_deref(),
                 )
                 .await?;
-            Ok((Some(exists), None))
+            Ok((Some(exists), None, None))
         }
         VariantGranularity::Count => {
             let count = state
@@ -853,7 +947,7 @@ async fn local_variant_result(
                     alternate.as_deref(),
                 )
                 .await?;
-            Ok((None, Some(count)))
+            Ok((None, Some(count), None))
         }
     }
 }
@@ -898,4 +992,40 @@ pub async fn query_biosamples() -> Json<serde_json::Value> {
         "meta": beacon_meta_base(),
         "response": { "biosamples": [] }
     }))
+}
+
+/// Beacon v2 `GET /filtering_terms`: the pathogen filters this Beacon understands.
+#[utoipa::path(get, path = "/filtering_terms", responses((status = 200)))]
+pub async fn get_filtering_terms(
+    State(state): State<Arc<AppState>>,
+) -> Result<Json<serde_json::Value>> {
+    let mut terms: Vec<serde_json::Value> = state
+        .repo
+        .pathogen_taxa()
+        .await?
+        .into_iter()
+        .map(|(taxon, organism)| {
+            serde_json::json!({
+                "type": "ontologyTerm",
+                "id": format!("NCBITaxon:{taxon}"),
+                "label": organism,
+            })
+        })
+        .collect();
+    terms.extend(crate::pathogen::ALPHANUMERIC_TERMS.iter().map(
+        |(id, label)| serde_json::json!({ "type": "alphanumeric", "id": id, "label": label }),
+    ));
+    Ok(Json(serde_json::json!({
+        "meta": beacon_meta_base(),
+        "response": {
+            "resources": [{
+                "id": "NCBITaxon",
+                "name": "NCBI organismal classification",
+                "url": "http://purl.obolibrary.org/obo/ncbitaxon.owl",
+                "namespacePrefix": "NCBITaxon",
+                "iriPrefix": "http://purl.obolibrary.org/obo/NCBITaxon_"
+            }],
+            "filteringTerms": terms
+        }
+    })))
 }

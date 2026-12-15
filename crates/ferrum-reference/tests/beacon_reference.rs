@@ -67,6 +67,8 @@ async fn test_pathogen_reference_beacon_integration() {
             .unwrap(),
     )
     .unwrap();
+    assert_eq!(v["info"]["referenceGenome"], "Pf3D7_v3");
+    // Kept in `meta` for one release (ADR-039).
     assert_eq!(v["meta"]["referenceGenome"], "Pf3D7_v3");
     assert_eq!(v["response"]["exists"], true);
 }
