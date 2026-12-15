@@ -2,7 +2,7 @@
   "openapi": "3.0.3",
   "info": {
     "title": "Ferrum",
-    "description": "Implementation map of the Ferrum gateway (utoipa dump). Source of truth for GA4GH DRS/WES/TES/TRS/Beacon/htsget is each standard’s published OpenAPI — see docs/GA4GH.md. This file records what this process exposes, including Ferrum-only paths. Not a replacement spec. Not official GA4GH certification. Auth is a deployment choice. Behavioral proof against the published specs is HelixTest.",
+    "description": "Implementation map of the Ferrum gateway (utoipa dump): the GA4GH documents and the Ferrum API document merged. Source of truth for GA4GH DRS/WES/TES/TRS/Beacon/htsget is each standard’s published OpenAPI — see docs/GA4GH.md. Paths under /ga4gh/ carry only what the specification defines; Ferrum-only paths are under /api/v1/ (ADR-042). Not a replacement spec. Not official GA4GH certification. Auth is a deployment choice. Behavioral proof against the published specs is HelixTest.",
     "contact": {
       "name": "Synaptic Four",
       "email": "contact@synapticfour.com"
@@ -36,6 +36,470 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "/api/v1/drs/ingest/batch": {
+      "post": {
+        "tags": [
+          "ingest"
+        ],
+        "summary": "Bulk register URLs (and optionally paths) as DRS objects.",
+        "operationId": "ingest_batch",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IngestBatchRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IngestBatchResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/drs/ingest/file": {
+      "post": {
+        "tags": [
+          "ingest"
+        ],
+        "summary": "Multipart file upload; computes checksums, stores file, creates DRS object. Optional encrypt=true.",
+        "operationId": "ingest_file",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IngestFileResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/drs/ingest/url": {
+      "post": {
+        "tags": [
+          "ingest"
+        ],
+        "summary": "Register external URL as DRS object (no local copy).",
+        "operationId": "ingest_url",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IngestUrlRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IngestUrlResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/drs/objects": {
+      "get": {
+        "tags": [
+          "handlers"
+        ],
+        "summary": "List objects (admin) with pagination and filters.",
+        "operationId": "list_objects",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/DrsObject"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "handlers"
+        ],
+        "summary": "Create object (admin).",
+        "operationId": "post_object",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateObjectRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreatedResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/drs/objects/{object_id}": {
+      "put": {
+        "tags": [
+          "handlers"
+        ],
+        "summary": "Update object (admin).",
+        "operationId": "put_object",
+        "parameters": [
+          {
+            "name": "object_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateObjectRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UpdatedResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "handlers"
+        ],
+        "summary": "Delete object (admin).",
+        "operationId": "delete_object",
+        "parameters": [
+          {
+            "name": "object_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeletedResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found"
+          }
+        }
+      }
+    },
+    "/api/v1/drs/objects/{object_id}/contents": {
+      "get": {
+        "tags": [
+          "handlers"
+        ],
+        "summary": "GET /objects/{object_id}/contents — list direct bundle contents with cursor pagination.",
+        "operationId": "list_bundle_contents",
+        "parameters": [
+          {
+            "name": "page_token",
+            "in": "query",
+            "description": "Opaque cursor (base64) for pagination.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "nullable": true
+            }
+          },
+          {
+            "name": "page_size",
+            "in": "query",
+            "description": "Max items per page.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "nullable": true,
+              "minimum": 0
+            }
+          },
+          {
+            "name": "object_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Bundle contents page",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BundleContentsPage"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found"
+          }
+        }
+      }
+    },
+    "/api/v1/drs/objects/{object_id}/provenance": {
+      "get": {
+        "tags": [
+          "handlers"
+        ],
+        "summary": "GET /objects/{object_id}/provenance — lineage graph (upstream/downstream/both).",
+        "operationId": "get_object_provenance",
+        "parameters": [
+          {
+            "name": "direction",
+            "in": "query",
+            "description": "upstream | downstream | both",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "depth",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "nullable": true,
+              "minimum": 0
+            }
+          },
+          {
+            "name": "object_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Provenance graph"
+          },
+          "404": {
+            "description": "Not found"
+          },
+          "503": {
+            "description": "Provenance not configured"
+          }
+        }
+      }
+    },
+    "/api/v1/drs/objects/{object_id}/stream": {
+      "get": {
+        "tags": [
+          "handlers"
+        ],
+        "summary": "GET /objects/{object_id}/stream — stream object bytes. Unencrypted objects pass through from",
+        "description": "storage; Crypt4GH at-rest objects are decrypted server-side when `crypt4gh_decrypt_stream` is\nenabled and `crypt4gh_key_dir` contains the node key (`{crypt4gh_master_key_id}.sec`).\n\nResponse is a **binary octet stream** (`Content-Type` from object `mime_type` or\n`application/octet-stream`), **not** JSON. Contrast with **`GET .../access/{access_id}`**, which\nreturns JSON with a **URL** to fetch bytes (and may use presigned URLs for S3/MinIO).\n\n**Ferrum extension header:** `X-Ferrum-DRS-Stream-Path: plaintext | crypt4gh_decrypt` identifies\nthe server path for benchmarks (not a GA4GH standard field). Structured logs: target\n`ferrum_drs::stream`, events `drs.stream.started` / `drs.stream.finished`.",
+        "operationId": "get_object_stream",
+        "parameters": [
+          {
+            "name": "object_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Binary body: object bytes (plaintext after Crypt4GH decrypt when applicable); not JSON. Response may include X-Ferrum-DRS-Stream-Path."
+          },
+          "404": {
+            "description": "Not found"
+          },
+          "501": {
+            "description": "Stream not supported for this storage backend"
+          }
+        }
+      }
+    },
+    "/api/v1/trs/internal/register": {
+      "post": {
+        "tags": [
+          "handlers"
+        ],
+        "summary": "Internal: register a tool (e.g. from WES when a workflow is submitted).",
+        "operationId": "register_tool",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RegisterToolRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Tool"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/wes/provenance/graph": {
+      "get": {
+        "tags": [
+          "handlers"
+        ],
+        "summary": "GET /provenance/graph — subgraph by root_id and root_type (drs_object | wes_run).",
+        "operationId": "get_provenance_graph",
+        "parameters": [
+          {
+            "name": "root_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "root_type",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "direction",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "depth",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "nullable": true,
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Provenance graph"
+          },
+          "503": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/v1/wes/runs/{run_id}/provenance": {
+      "get": {
+        "tags": [
+          "handlers"
+        ],
+        "summary": "GET /runs/{run_id}/provenance — lineage subgraph for this run (inputs + outputs).",
+        "operationId": "get_run_provenance",
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Provenance graph"
+          },
+          "404": {
+            "description": ""
+          },
+          "503": {
+            "description": "Provenance not configured"
           }
         }
       }
@@ -180,142 +644,6 @@
         }
       }
     },
-    "/ga4gh/drs/v1/ingest/batch": {
-      "post": {
-        "tags": [
-          "ingest"
-        ],
-        "summary": "Bulk register URLs (and optionally paths) as DRS objects.",
-        "operationId": "ingest_batch",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/IngestBatchRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/IngestBatchResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/ga4gh/drs/v1/ingest/file": {
-      "post": {
-        "tags": [
-          "ingest"
-        ],
-        "summary": "Multipart file upload; computes checksums, stores file, creates DRS object. Optional encrypt=true.",
-        "operationId": "ingest_file",
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/IngestFileResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/ga4gh/drs/v1/ingest/url": {
-      "post": {
-        "tags": [
-          "ingest"
-        ],
-        "summary": "Register external URL as DRS object (no local copy).",
-        "operationId": "ingest_url",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/IngestUrlRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/IngestUrlResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/ga4gh/drs/v1/objects": {
-      "get": {
-        "tags": [
-          "handlers"
-        ],
-        "summary": "List objects (admin) with pagination and filters.",
-        "operationId": "list_objects",
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/DrsObject"
-                  }
-                }
-              }
-            }
-          }
-        }
-      },
-      "post": {
-        "tags": [
-          "handlers"
-        ],
-        "summary": "Create object (admin).",
-        "operationId": "post_object",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/CreateObjectRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CreatedResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/ga4gh/drs/v1/objects/{object_id}": {
       "get": {
         "tags": [
@@ -328,80 +656,6 @@
             "description": "Authorizations not supported"
           }
         }
-      },
-      "put": {
-        "tags": [
-          "handlers"
-        ],
-        "summary": "Update object (admin).",
-        "operationId": "put_object",
-        "parameters": [
-          {
-            "name": "object_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/UpdateObjectRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/UpdatedResponse"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Not found"
-          }
-        }
-      },
-      "delete": {
-        "tags": [
-          "handlers"
-        ],
-        "summary": "Delete object (admin).",
-        "operationId": "delete_object",
-        "parameters": [
-          {
-            "name": "object_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/DeletedResponse"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Not found"
-          }
-        }
       }
     },
     "/ga4gh/drs/v1/objects/{object_id}/access/{access_id}": {
@@ -410,7 +664,7 @@
           "handlers"
         ],
         "summary": "Get access URL for an access_id (e.g. presigned URL).",
-        "description": "Returns **`application/json`** body [`AccessUrl`]: a **URL string** (`url`), optional `headers`,\noptional `expires_at` — **not** the object bytes. For raw octets use **`GET .../objects/{id}/stream`**\n(binary stream, see that operation).\n\n**Storage:** `access_url` in the database may be a JSON string or `{\"url\":\"…\"}`; both are accepted.\n\n**S3 / MinIO:** When a presigner is configured, `url` is replaced with a **presigned** HTTPS URL.\nIf presigning fails, the request returns an error (fail-closed).",
+        "description": "Returns **`application/json`** body [`AccessUrl`]: a **URL string** (`url`), optional `headers`,\noptional `expires_at` — **not** the object bytes. For raw octets Ferrum also offers **`GET /api/v1/drs/objects/{id}/stream`**\n(binary stream; Ferrum API, not part of DRS).\n\n**Storage:** `access_url` in the database may be a JSON string or `{\"url\":\"…\"}`; both are accepted.\n\n**S3 / MinIO:** When a presigner is configured, `url` is replaced with a **presigned** HTTPS URL.\nIf presigning fails, the request returns an error (fail-closed).",
         "operationId": "get_access",
         "parameters": [
           {
@@ -443,143 +697,6 @@
           },
           "404": {
             "description": "Not found"
-          }
-        }
-      }
-    },
-    "/ga4gh/drs/v1/objects/{object_id}/contents": {
-      "get": {
-        "tags": [
-          "handlers"
-        ],
-        "summary": "GET /objects/{object_id}/contents — list direct bundle contents with cursor pagination.",
-        "operationId": "list_bundle_contents",
-        "parameters": [
-          {
-            "name": "page_token",
-            "in": "query",
-            "description": "Opaque cursor (base64) for pagination.",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "nullable": true
-            }
-          },
-          {
-            "name": "page_size",
-            "in": "query",
-            "description": "Max items per page.",
-            "required": false,
-            "schema": {
-              "type": "integer",
-              "format": "int32",
-              "nullable": true,
-              "minimum": 0
-            }
-          },
-          {
-            "name": "object_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Bundle contents page",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/BundleContentsPage"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Not found"
-          }
-        }
-      }
-    },
-    "/ga4gh/drs/v1/objects/{object_id}/provenance": {
-      "get": {
-        "tags": [
-          "handlers"
-        ],
-        "summary": "GET /objects/{object_id}/provenance — lineage graph (upstream/downstream/both).",
-        "operationId": "get_object_provenance",
-        "parameters": [
-          {
-            "name": "direction",
-            "in": "query",
-            "description": "upstream | downstream | both",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "depth",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "integer",
-              "format": "int32",
-              "nullable": true,
-              "minimum": 0
-            }
-          },
-          {
-            "name": "object_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Provenance graph"
-          },
-          "404": {
-            "description": "Not found"
-          },
-          "503": {
-            "description": "Provenance not configured"
-          }
-        }
-      }
-    },
-    "/ga4gh/drs/v1/objects/{object_id}/stream": {
-      "get": {
-        "tags": [
-          "handlers"
-        ],
-        "summary": "GET /objects/{object_id}/stream — stream object bytes. Unencrypted objects pass through from",
-        "description": "storage; Crypt4GH at-rest objects are decrypted server-side when `crypt4gh_decrypt_stream` is\nenabled and `crypt4gh_key_dir` contains the node key (`{crypt4gh_master_key_id}.sec`).\n\nResponse is a **binary octet stream** (`Content-Type` from object `mime_type` or\n`application/octet-stream`), **not** JSON. Contrast with **`GET .../access/{access_id}`**, which\nreturns JSON with a **URL** to fetch bytes (and may use presigned URLs for S3/MinIO).\n\n**Ferrum extension header:** `X-Ferrum-DRS-Stream-Path: plaintext | crypt4gh_decrypt` identifies\nthe server path for benchmarks (not a GA4GH standard field). Structured logs: target\n`ferrum_drs::stream`, events `drs.stream.started` / `drs.stream.finished`.",
-        "operationId": "get_object_stream",
-        "parameters": [
-          {
-            "name": "object_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Binary body: object bytes (plaintext after Crypt4GH decrypt when applicable); not JSON. Response may include X-Ferrum-DRS-Stream-Path."
-          },
-          "404": {
-            "description": "Not found"
-          },
-          "501": {
-            "description": "Stream not supported for this storage backend"
           }
         }
       }
@@ -1060,37 +1177,6 @@
         }
       }
     },
-    "/ga4gh/trs/v2/internal/register": {
-      "post": {
-        "tags": [
-          "handlers"
-        ],
-        "summary": "Internal: register a tool (e.g. from WES when a workflow is submitted).",
-        "operationId": "register_tool",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/RegisterToolRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Tool"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/ga4gh/trs/v2/service-info": {
       "get": {
         "tags": [
@@ -1225,7 +1311,7 @@
         }
       }
     },
-    "/ga4gh/trs/v2/tools/{id}/versions/{version_id}/descriptor/{descriptor_type}": {
+    "/ga4gh/trs/v2/tools/{id}/versions/{version_id}/{descriptor_type}/descriptor": {
       "get": {
         "tags": [
           "handlers"
@@ -1269,60 +1355,6 @@
             }
           },
           "404": {
-            "description": ""
-          }
-        }
-      }
-    },
-    "/ga4gh/wes/v1/provenance/graph": {
-      "get": {
-        "tags": [
-          "handlers"
-        ],
-        "summary": "GET /provenance/graph — subgraph by root_id and root_type (drs_object | wes_run).",
-        "operationId": "get_provenance_graph",
-        "parameters": [
-          {
-            "name": "root_id",
-            "in": "query",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "root_type",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "direction",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "depth",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "integer",
-              "format": "int32",
-              "nullable": true,
-              "minimum": 0
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Provenance graph"
-          },
-          "503": {
             "description": ""
           }
         }
@@ -1471,36 +1503,6 @@
           },
           "404": {
             "description": ""
-          }
-        }
-      }
-    },
-    "/ga4gh/wes/v1/runs/{run_id}/provenance": {
-      "get": {
-        "tags": [
-          "handlers"
-        ],
-        "summary": "GET /runs/{run_id}/provenance — lineage subgraph for this run (inputs + outputs).",
-        "operationId": "get_run_provenance",
-        "parameters": [
-          {
-            "name": "run_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Provenance graph"
-          },
-          "404": {
-            "description": ""
-          },
-          "503": {
-            "description": "Provenance not configured"
           }
         }
       }
@@ -1783,24 +1785,6 @@
           },
           "next_page_token": {
             "type": "string",
-            "nullable": true
-          }
-        }
-      },
-      "BundleContentsQuery": {
-        "type": "object",
-        "description": "Query params for GET /objects/{object_id}/contents.\nReturns direct bundle members with cursor pagination.",
-        "properties": {
-          "page_size": {
-            "type": "integer",
-            "format": "int32",
-            "description": "Max items per page.",
-            "nullable": true,
-            "minimum": 0
-          },
-          "page_token": {
-            "type": "string",
-            "description": "Opaque cursor (base64) for pagination.",
             "nullable": true
           }
         }
@@ -2502,26 +2486,6 @@
           }
         }
       },
-      "EdgeType": {
-        "type": "string",
-        "description": "Edge type: input (run consumed object), output (run produced object), derived_from (object derived from another).",
-        "enum": [
-          "input",
-          "output",
-          "derived_from"
-        ]
-      },
-      "ExpandQuery": {
-        "type": "object",
-        "description": "Query params for GET /objects/{object_id}. expand=true returns bundle contents recursively.",
-        "properties": {
-          "expand": {
-            "type": "boolean",
-            "description": "If true, expand bundle contents (and nested bundles).",
-            "nullable": true
-          }
-        }
-      },
       "Filter": {
         "oneOf": [
           {
@@ -2773,64 +2737,6 @@
           }
         }
       },
-      "ListObjectsQuery": {
-        "type": "object",
-        "description": "List objects query (admin).",
-        "properties": {
-          "limit": {
-            "type": "integer",
-            "format": "int32",
-            "nullable": true,
-            "minimum": 0
-          },
-          "max_size": {
-            "type": "integer",
-            "format": "int64",
-            "nullable": true
-          },
-          "mime_type": {
-            "type": "string",
-            "nullable": true
-          },
-          "min_size": {
-            "type": "integer",
-            "format": "int64",
-            "nullable": true
-          },
-          "offset": {
-            "type": "integer",
-            "format": "int32",
-            "nullable": true,
-            "minimum": 0
-          },
-          "workspace_id": {
-            "type": "string",
-            "nullable": true
-          }
-        }
-      },
-      "ListRunsQuery": {
-        "type": "object",
-        "properties": {
-          "page_size": {
-            "type": "integer",
-            "format": "int64",
-            "nullable": true
-          },
-          "page_token": {
-            "type": "string",
-            "nullable": true
-          },
-          "state": {
-            "type": "string",
-            "nullable": true
-          },
-          "workspace_id": {
-            "type": "string",
-            "nullable": true
-          }
-        }
-      },
       "ListSamplesResponse": {
         "type": "object",
         "required": [
@@ -2847,38 +2753,6 @@
             "items": {
               "$ref": "#/components/schemas/CohortSample"
             }
-          }
-        }
-      },
-      "ListTasksQuery": {
-        "type": "object",
-        "properties": {
-          "page_size": {
-            "type": "integer",
-            "format": "int64",
-            "nullable": true
-          },
-          "page_token": {
-            "type": "string",
-            "nullable": true
-          },
-          "state": {
-            "type": "string",
-            "nullable": true
-          }
-        }
-      },
-      "ListToolsQuery": {
-        "type": "object",
-        "properties": {
-          "page_size": {
-            "type": "integer",
-            "format": "int64",
-            "nullable": true
-          },
-          "page_token": {
-            "type": "string",
-            "nullable": true
           }
         }
       },
@@ -2919,14 +2793,6 @@
             "nullable": true
           }
         }
-      },
-      "NodeType": {
-        "type": "string",
-        "description": "Node type in the provenance graph.",
-        "enum": [
-          "drs_object",
-          "wes_run"
-        ]
       },
       "OidcConfiguration": {
         "type": "object",
@@ -3030,205 +2896,6 @@
           },
           "required": {
             "type": "boolean"
-          }
-        }
-      },
-      "ProvenanceEdge": {
-        "type": "object",
-        "required": [
-          "id",
-          "from_type",
-          "from_id",
-          "to_type",
-          "to_id",
-          "edge_type"
-        ],
-        "properties": {
-          "created_at": {
-            "type": "string",
-            "format": "date-time",
-            "nullable": true
-          },
-          "edge_type": {
-            "$ref": "#/components/schemas/EdgeType"
-          },
-          "from_id": {
-            "type": "string"
-          },
-          "from_type": {
-            "$ref": "#/components/schemas/NodeType"
-          },
-          "id": {
-            "type": "string"
-          },
-          "metadata": {},
-          "to_id": {
-            "type": "string"
-          },
-          "to_type": {
-            "$ref": "#/components/schemas/NodeType"
-          }
-        }
-      },
-      "ProvenanceGraphQuery": {
-        "type": "object",
-        "description": "Query params for GET /provenance/graph",
-        "required": [
-          "root_id"
-        ],
-        "properties": {
-          "depth": {
-            "type": "integer",
-            "format": "int32",
-            "nullable": true,
-            "minimum": 0
-          },
-          "direction": {
-            "type": "string"
-          },
-          "root_id": {
-            "type": "string"
-          },
-          "root_type": {
-            "type": "string"
-          }
-        }
-      },
-      "ProvenanceGraphResponse": {
-        "type": "object",
-        "required": [
-          "nodes",
-          "edges",
-          "mermaid"
-        ],
-        "properties": {
-          "edges": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/ferrum_core.ProvenanceEdge"
-            }
-          },
-          "mermaid": {
-            "type": "string"
-          },
-          "nodes": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/ferrum_core.ProvenanceNode"
-            }
-          }
-        }
-      },
-      "ProvenanceNode": {
-        "oneOf": [
-          {
-            "type": "object",
-            "required": [
-              "id",
-              "size",
-              "type"
-            ],
-            "properties": {
-              "created_at": {
-                "type": "string",
-                "format": "date-time",
-                "nullable": true
-              },
-              "id": {
-                "type": "string"
-              },
-              "mime_type": {
-                "type": "string",
-                "nullable": true
-              },
-              "name": {
-                "type": "string",
-                "nullable": true
-              },
-              "size": {
-                "type": "integer",
-                "format": "int64"
-              },
-              "type": {
-                "type": "string",
-                "enum": [
-                  "drs_object"
-                ]
-              }
-            }
-          },
-          {
-            "type": "object",
-            "required": [
-              "id",
-              "type"
-            ],
-            "properties": {
-              "created_at": {
-                "type": "string",
-                "format": "date-time",
-                "nullable": true
-              },
-              "id": {
-                "type": "string"
-              },
-              "state": {
-                "type": "string",
-                "nullable": true
-              },
-              "type": {
-                "type": "string",
-                "enum": [
-                  "wes_run"
-                ]
-              },
-              "workflow_type": {
-                "type": "string",
-                "nullable": true
-              },
-              "workflow_url": {
-                "type": "string",
-                "nullable": true
-              }
-            }
-          }
-        ],
-        "discriminator": {
-          "propertyName": "type"
-        }
-      },
-      "ProvenanceQuery": {
-        "type": "object",
-        "description": "Query params for GET /objects/{object_id}/provenance",
-        "properties": {
-          "depth": {
-            "type": "integer",
-            "format": "int32",
-            "nullable": true,
-            "minimum": 0
-          },
-          "direction": {
-            "type": "string",
-            "description": "upstream | downstream | both"
-          }
-        }
-      },
-      "ProvenanceResponse": {
-        "type": "object",
-        "required": [
-          "object_id",
-          "direction",
-          "graph"
-        ],
-        "properties": {
-          "direction": {
-            "type": "string"
-          },
-          "graph": {
-            "$ref": "#/components/schemas/ProvenanceGraphResponse"
-          },
-          "object_id": {
-            "type": "string"
           }
         }
       },
@@ -3436,48 +3103,6 @@
           }
         }
       },
-      "RunProvenanceGraphResponse": {
-        "type": "object",
-        "required": [
-          "nodes",
-          "edges",
-          "mermaid",
-          "cytoscape"
-        ],
-        "properties": {
-          "cytoscape": {},
-          "edges": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/ferrum_core.ProvenanceEdge"
-            }
-          },
-          "mermaid": {
-            "type": "string"
-          },
-          "nodes": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/ferrum_core.ProvenanceNode"
-            }
-          }
-        }
-      },
-      "RunProvenanceResponse": {
-        "type": "object",
-        "required": [
-          "run_id",
-          "graph"
-        ],
-        "properties": {
-          "graph": {
-            "$ref": "#/components/schemas/RunProvenanceGraphResponse"
-          },
-          "run_id": {
-            "type": "string"
-          }
-        }
-      },
       "RunRequestRef": {
         "type": "object",
         "description": "Minimal request reference in RunLog.",
@@ -3574,42 +3199,6 @@
           }
         }
       },
-      "ServiceInfo": {
-        "type": "object",
-        "description": "GA4GH Service info.",
-        "required": [
-          "id",
-          "name",
-          "type",
-          "version"
-        ],
-        "properties": {
-          "description": {
-            "type": "string",
-            "nullable": true
-          },
-          "id": {
-            "type": "string"
-          },
-          "name": {
-            "type": "string"
-          },
-          "organization": {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/Organization"
-              }
-            ],
-            "nullable": true
-          },
-          "type": {
-            "$ref": "#/components/schemas/ServiceType"
-          },
-          "version": {
-            "type": "string"
-          }
-        }
-      },
       "ServiceType": {
         "type": "object",
         "required": [
@@ -3698,18 +3287,19 @@
       },
       "TaskListResponse": {
         "type": "object",
+        "description": "List tasks response.",
         "required": [
-          "task_logs"
+          "tasks"
         ],
         "properties": {
           "next_page_token": {
             "type": "string",
             "nullable": true
           },
-          "task_logs": {
+          "tasks": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/TaskLog"
+              "$ref": "#/components/schemas/TaskSummary"
             }
           }
         }
@@ -3989,24 +3579,6 @@
           }
         }
       },
-      "ToolListResponse": {
-        "type": "object",
-        "required": [
-          "tools"
-        ],
-        "properties": {
-          "next_page_token": {
-            "type": "string",
-            "nullable": true
-          },
-          "tools": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/Tool"
-            }
-          }
-        }
-      },
       "ToolVersion": {
         "type": "object",
         "required": [
@@ -4028,20 +3600,6 @@
           "url": {
             "type": "string",
             "description": "GA4GH TRS: URL to fetch this tool version (e.g. /ga4gh/trs/v2/tools/{id}/versions)."
-          }
-        }
-      },
-      "ToolVersionsResponse": {
-        "type": "object",
-        "required": [
-          "versions"
-        ],
-        "properties": {
-          "versions": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/ToolVersion"
-            }
           }
         }
       },
@@ -4208,32 +3766,6 @@
           }
         }
       },
-      "WesReferenceWarning": {
-        "type": "object",
-        "required": [
-          "code",
-          "message",
-          "reference_used",
-          "suggested_alternatives"
-        ],
-        "properties": {
-          "code": {
-            "type": "string"
-          },
-          "message": {
-            "type": "string"
-          },
-          "reference_used": {
-            "type": "string"
-          },
-          "suggested_alternatives": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          }
-        }
-      },
       "WesServiceInfo": {
         "type": "object",
         "description": "ServiceInfo (GA4GH) with workflow types and engines.",
@@ -4364,121 +3896,6 @@
           "type": {
             "type": "string"
           }
-        }
-      },
-      "ferrum_core.ProvenanceEdge": {
-        "type": "object",
-        "required": [
-          "id",
-          "from_type",
-          "from_id",
-          "to_type",
-          "to_id",
-          "edge_type"
-        ],
-        "properties": {
-          "created_at": {
-            "type": "string",
-            "format": "date-time",
-            "nullable": true
-          },
-          "edge_type": {
-            "$ref": "#/components/schemas/EdgeType"
-          },
-          "from_id": {
-            "type": "string"
-          },
-          "from_type": {
-            "$ref": "#/components/schemas/NodeType"
-          },
-          "id": {
-            "type": "string"
-          },
-          "metadata": {},
-          "to_id": {
-            "type": "string"
-          },
-          "to_type": {
-            "$ref": "#/components/schemas/NodeType"
-          }
-        }
-      },
-      "ferrum_core.ProvenanceNode": {
-        "oneOf": [
-          {
-            "type": "object",
-            "required": [
-              "id",
-              "size",
-              "type"
-            ],
-            "properties": {
-              "created_at": {
-                "type": "string",
-                "format": "date-time",
-                "nullable": true
-              },
-              "id": {
-                "type": "string"
-              },
-              "mime_type": {
-                "type": "string",
-                "nullable": true
-              },
-              "name": {
-                "type": "string",
-                "nullable": true
-              },
-              "size": {
-                "type": "integer",
-                "format": "int64"
-              },
-              "type": {
-                "type": "string",
-                "enum": [
-                  "drs_object"
-                ]
-              }
-            }
-          },
-          {
-            "type": "object",
-            "required": [
-              "id",
-              "type"
-            ],
-            "properties": {
-              "created_at": {
-                "type": "string",
-                "format": "date-time",
-                "nullable": true
-              },
-              "id": {
-                "type": "string"
-              },
-              "state": {
-                "type": "string",
-                "nullable": true
-              },
-              "type": {
-                "type": "string",
-                "enum": [
-                  "wes_run"
-                ]
-              },
-              "workflow_type": {
-                "type": "string",
-                "nullable": true
-              },
-              "workflow_url": {
-                "type": "string",
-                "nullable": true
-              }
-            }
-          }
-        ],
-        "discriminator": {
-          "propertyName": "type"
         }
       },
       "ferrum_core.ServiceInfo": {

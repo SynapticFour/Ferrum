@@ -1,0 +1,225 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "Ferrum — GA4GH DRS",
+    "description": "The GA4GH DRS operations Ferrum implements, at the gateway path /ga4gh/drs/v1. Only operations the specification defines are listed; Ferrum-only operations are in ferrum-api.openapi.json (ADR-042). The published specification is the source of truth: https://ga4gh.github.io/data-repository-service-schemas/. Not official GA4GH certification.",
+    "contact": {
+      "name": "Synaptic Four",
+      "email": "contact@synapticfour.com"
+    },
+    "license": {
+      "name": "Apache-2.0",
+      "url": "https://github.com/SynapticFour/Ferrum/blob/main/LICENSE"
+    },
+    "version": "0.3.26"
+  },
+  "servers": [
+    {
+      "url": "/",
+      "description": "Paths are absolute from the Ferrum gateway origin (default http://127.0.0.1:8080)."
+    }
+  ],
+  "paths": {
+    "/ga4gh/drs/v1/objects/{object_id}": {
+      "get": {
+        "tags": [
+          "handlers"
+        ],
+        "summary": "OPTIONS /objects/{object_id}: authorization discovery (DRS 1.4). Returns 204 when not supported.",
+        "operationId": "options_object",
+        "responses": {
+          "204": {
+            "description": "Authorizations not supported"
+          }
+        }
+      }
+    },
+    "/ga4gh/drs/v1/objects/{object_id}/access/{access_id}": {
+      "get": {
+        "tags": [
+          "handlers"
+        ],
+        "summary": "Get access URL for an access_id (e.g. presigned URL).",
+        "description": "Returns **`application/json`** body [`AccessUrl`]: a **URL string** (`url`), optional `headers`,\noptional `expires_at` — **not** the object bytes. For raw octets Ferrum also offers **`GET /api/v1/drs/objects/{id}/stream`**\n(binary stream; Ferrum API, not part of DRS).\n\n**Storage:** `access_url` in the database may be a JSON string or `{\"url\":\"…\"}`; both are accepted.\n\n**S3 / MinIO:** When a presigner is configured, `url` is replaced with a **presigned** HTTPS URL.\nIf presigning fails, the request returns an error (fail-closed).",
+        "operationId": "get_access",
+        "parameters": [
+          {
+            "name": "object_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "access_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "JSON AccessUrl (url, optional headers, optional expires_at); not object bytes",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccessUrl"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found"
+          }
+        }
+      }
+    },
+    "/ga4gh/drs/v1/service-info": {
+      "get": {
+        "tags": [
+          "handlers"
+        ],
+        "summary": "GA4GH service-info (DRS).",
+        "operationId": "get_service_info",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ferrum_core.ServiceInfo"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "AccessUrl": {
+        "type": "object",
+        "description": "Access URL response (GET /objects/{id}/access/{access_id}).",
+        "required": [
+          "url"
+        ],
+        "properties": {
+          "bytes_completed": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Bytes already transferred when resuming.",
+            "nullable": true
+          },
+          "expires_at": {
+            "type": "string",
+            "description": "Optional expiry timestamp (ISO 8601) for signed URLs.\nNot part of the base GA4GH schema, but useful for clients.",
+            "nullable": true
+          },
+          "headers": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "nullable": true
+          },
+          "resume_token": {
+            "type": "string",
+            "description": "Resume token for chunked / bandwidth-adaptive transfers.",
+            "nullable": true
+          },
+          "url": {
+            "type": "string"
+          }
+        }
+      },
+      "Organization": {
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string",
+            "nullable": true
+          }
+        }
+      },
+      "ServiceType": {
+        "type": "object",
+        "required": [
+          "group",
+          "artifact",
+          "version"
+        ],
+        "properties": {
+          "artifact": {
+            "type": "string"
+          },
+          "group": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          }
+        }
+      },
+      "ferrum_core.ServiceInfo": {
+        "type": "object",
+        "description": "GA4GH Service info.",
+        "required": [
+          "id",
+          "name",
+          "type",
+          "version"
+        ],
+        "properties": {
+          "description": {
+            "type": "string",
+            "nullable": true
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "organization": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Organization"
+              }
+            ],
+            "nullable": true
+          },
+          "type": {
+            "$ref": "#/components/schemas/ServiceType"
+          },
+          "version": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT",
+        "description": "GA4GH Passport (JWT) from the AAI broker. Optional for public reads."
+      }
+    }
+  },
+  "security": [
+    {
+      "bearerAuth": []
+    },
+    {}
+  ]
+}

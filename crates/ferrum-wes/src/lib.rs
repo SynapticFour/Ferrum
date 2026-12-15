@@ -90,6 +90,21 @@ use crate::types::*;
 )]
 pub struct WesApiDoc;
 
+/// Operations in [`WesApiDoc`] that are Ferrum-only (served under `/api/v1/wes`, ADR-042).
+/// Everything else in the document is defined by the GA4GH specification.
+pub const EXT_OPERATIONS: ferrum_core::openapi::ExtOperations = &[
+    ("get", "/runs/{run_id}/provenance"),
+    ("get", "/provenance/graph"),
+];
+
+/// The GA4GH part of [`WesApiDoc`], as served at `/ga4gh/.../openapi.json`.
+pub fn spec_openapi() -> utoipa::openapi::OpenApi {
+    ferrum_core::openapi::spec_only(
+        ferrum_core::openapi::publish_openapi(WesApiDoc::openapi()),
+        EXT_OPERATIONS,
+    )
+}
+
 /// Returns a router that responds 503 Service Unavailable for all WES routes (used when gateway has WES enabled but no DB/config).
 pub fn routers_unconfigured() -> ferrum_core::ServiceRouters {
     let unconfigured = || {
@@ -224,10 +239,7 @@ pub fn routers(
         .route("/runs/:run_id/tasks", get(list_tasks))
         .merge(
             SwaggerUi::new("/swagger-ui")
-                .url(
-                    "/openapi.json",
-                    ferrum_core::openapi::publish_openapi(WesApiDoc::openapi()),
-                )
+                .url("/openapi.json", spec_openapi())
                 .config(Config::new(["/ga4gh/wes/v1/openapi.json"])),
         )
         .with_state(state.clone());

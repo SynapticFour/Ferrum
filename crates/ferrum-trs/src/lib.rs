@@ -44,6 +44,18 @@ use crate::types::*;
 )]
 pub struct TrsApiDoc;
 
+/// Operations in [`TrsApiDoc`] that are Ferrum-only (served under `/api/v1/trs`, ADR-042).
+/// Everything else in the document is defined by the GA4GH specification.
+pub const EXT_OPERATIONS: ferrum_core::openapi::ExtOperations = &[("post", "/internal/register")];
+
+/// The GA4GH part of [`TrsApiDoc`], as served at `/ga4gh/.../openapi.json`.
+pub fn spec_openapi() -> utoipa::openapi::OpenApi {
+    ferrum_core::openapi::spec_only(
+        ferrum_core::openapi::publish_openapi(TrsApiDoc::openapi()),
+        EXT_OPERATIONS,
+    )
+}
+
 /// Returns a router that responds 503 for all TRS routes when not configured.
 pub fn routers_unconfigured() -> ferrum_core::ServiceRouters {
     let unconfigured = || {
@@ -76,10 +88,7 @@ pub fn routers(pool: sqlx::PgPool) -> ferrum_core::ServiceRouters {
         )
         .merge(
             SwaggerUi::new("/swagger-ui")
-                .url(
-                    "/openapi.json",
-                    ferrum_core::openapi::publish_openapi(TrsApiDoc::openapi()),
-                )
+                .url("/openapi.json", spec_openapi())
                 .config(Config::new(["/ga4gh/trs/v2/openapi.json"])),
         )
         .with_state(state.clone());

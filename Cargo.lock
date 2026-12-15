@@ -2316,6 +2316,7 @@ dependencies = [
  "ferrum-tes",
  "ferrum-trs",
  "ferrum-wes",
+ "serde_json",
  "utoipa",
 ]
 

@@ -60,6 +60,18 @@ pub struct HtsgetState {
 )]
 pub struct HtsgetApiDoc;
 
+/// Operations in [`HtsgetApiDoc`] that are Ferrum-only (served under `/api/v1/htsget`, ADR-042).
+/// Everything else in the document is defined by the GA4GH specification.
+pub const EXT_OPERATIONS: ferrum_core::openapi::ExtOperations = &[];
+
+/// The GA4GH part of [`HtsgetApiDoc`], as served at `/ga4gh/.../openapi.json`.
+pub fn spec_openapi() -> utoipa::openapi::OpenApi {
+    ferrum_core::openapi::spec_only(
+        ferrum_core::openapi::publish_openapi(HtsgetApiDoc::openapi()),
+        EXT_OPERATIONS,
+    )
+}
+
 /// htsget router. Mount at `/ga4gh/htsget/v1` in the gateway.
 pub fn router(state: Arc<HtsgetState>) -> Router {
     // Same order as ferrum-drs: merge SwaggerUi before `with_state` so nested ticket routes keep state.
@@ -76,10 +88,7 @@ pub fn router(state: Arc<HtsgetState>) -> Router {
         .route("/variants/:id", post(handlers::post_variants_ticket))
         .merge(
             SwaggerUi::new("/swagger-ui")
-                .url(
-                    "/openapi.json",
-                    ferrum_core::openapi::publish_openapi(HtsgetApiDoc::openapi()),
-                )
+                .url("/openapi.json", spec_openapi())
                 .config(Config::new(["/ga4gh/htsget/v1/openapi.json"])),
         )
         .with_state(state)

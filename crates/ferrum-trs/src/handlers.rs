@@ -90,7 +90,7 @@ pub async fn get_tool_versions(
     Ok(Json(versions))
 }
 
-#[utoipa::path(get, path = "/tools/{id}/versions/{version_id}/descriptor/{descriptor_type}", responses((status = 200, body = String), (status = 404)))]
+#[utoipa::path(get, path = "/tools/{id}/versions/{version_id}/{descriptor_type}/descriptor", responses((status = 200, body = String), (status = 404)))]
 pub async fn get_descriptor(
     State(state): State<Arc<AppState>>,
     Path((id, version_id, descriptor_type)): Path<(String, String, String)>,

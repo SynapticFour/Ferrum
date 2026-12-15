@@ -29,7 +29,7 @@ help:
 	@echo "  make up        Start demo stack (NON-PILOT, auth off; alias: make demo)"
 	@echo "  make prove     Zero-risk proof: cargo test (no Docker); includes OpenAPI drift check"
 	@echo "  make verify-release  Gate before a v* tag (fmt, clippy, tests, SPDX, cargo deny)"
-	@echo "  make openapi   Regenerate docs/openapi/ferrum.openapi.json from utoipa"
+	@echo "  make openapi   Regenerate docs/openapi/*.openapi.json from utoipa"
 	@echo "  make up-tes    Demo stack + Docker-backed TES (real container runs)"
 	@echo "  make seed-pilot  Optional: upload pilot BAM+VCF+ref bundle to S3 (stack must be running)"
 	@echo "  make smoke-pilot Local smoke after up-tes (health, Crypt4GH, lineage, cohort, CWL + optional germline WES)"
@@ -78,10 +78,10 @@ verify-release:
 
 # Committed implementation map (utoipa). GA4GH source of truth is each standard’s published OpenAPI (docs/GA4GH.md).
 openapi:
-	cargo run -p ferrum-openapi -- docs/openapi/ferrum.openapi.json
+	cargo run -p ferrum-openapi -- docs/openapi
 
 openapi-check:
-	cargo run -p ferrum-openapi -- --check docs/openapi/ferrum.openapi.json
+	cargo run -p ferrum-openapi -- --check docs/openapi
 
 spdx-check:
 	python3 scripts/spdx-rs.py . --license Apache-2.0 --check

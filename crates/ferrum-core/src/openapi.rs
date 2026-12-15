@@ -104,6 +104,78 @@ pub fn unresolved_schema_refs(spec: &OpenApi) -> Vec<String> {
     missing
 }
 
+/// Ferrum-only operations of a service, as `(method, path)` with the path as written in
+/// its utoipa annotations (relative to the service prefix). ADR-042.
+pub type ExtOperations = &'static [(&'static str, &'static str)];
+
+/// Split one service document into the GA4GH part and the Ferrum-only part (ADR-042).
+///
+/// Operations listed in `ext` move to the second document. Each document keeps only
+/// the component schemas its operations reach, so the GA4GH document does not list
+/// Ferrum-only types.
+pub fn split_spec_ext(spec: OpenApi, ext: ExtOperations) -> (OpenApi, OpenApi) {
+    use utoipa::openapi::PathItemType;
+    fn method(t: &PathItemType) -> &'static str {
+        match t {
+            PathItemType::Get => "get",
+            PathItemType::Post => "post",
+            PathItemType::Put => "put",
+            PathItemType::Delete => "delete",
+            PathItemType::Options => "options",
+            PathItemType::Head => "head",
+            PathItemType::Patch => "patch",
+            PathItemType::Trace => "trace",
+            PathItemType::Connect => "connect",
+        }
+    }
+    let mut spec_doc = spec.clone();
+    let mut ext_doc = spec;
+    for (path, item) in spec_doc.paths.paths.iter_mut() {
+        item.operations.retain(|t, _| {
+            !ext.iter()
+                .any(|(m, p)| *m == method(t) && *p == path.as_str())
+        });
+    }
+    for (path, item) in ext_doc.paths.paths.iter_mut() {
+        item.operations.retain(|t, _| {
+            ext.iter()
+                .any(|(m, p)| *m == method(t) && *p == path.as_str())
+        });
+    }
+    for doc in [&mut spec_doc, &mut ext_doc] {
+        doc.paths
+            .paths
+            .retain(|_, item| !item.operations.is_empty());
+        prune_unreferenced_schemas(doc);
+    }
+    (spec_doc, ext_doc)
+}
+
+/// The GA4GH part only (for the runtime `/ga4gh/<product>/<version>/openapi.json`).
+pub fn spec_only(spec: OpenApi, ext: ExtOperations) -> OpenApi {
+    split_spec_ext(spec, ext).0
+}
+
+/// Drop component schemas that no path reaches (transitively).
+fn prune_unreferenced_schemas(doc: &mut OpenApi) {
+    let paths = serde_json::to_value(&doc.paths).expect("serialize paths");
+    let Some(components) = doc.components.as_mut() else {
+        return;
+    };
+    let mut keep = std::collections::BTreeSet::new();
+    let mut queue = Vec::new();
+    collect_schema_refs(&paths, &mut queue);
+    while let Some(name) = queue.pop() {
+        if keep.insert(name.clone()) {
+            if let Some(schema) = components.schemas.get(&name) {
+                let value = serde_json::to_value(schema).expect("serialize schema");
+                collect_schema_refs(&value, &mut queue);
+            }
+        }
+    }
+    components.schemas.retain(|name, _| keep.contains(name));
+}
+
 fn collect_schema_refs(value: &serde_json::Value, out: &mut Vec<String>) {
     match value {
         serde_json::Value::Object(map) => {
@@ -124,6 +196,70 @@ fn collect_schema_refs(value: &serde_json::Value, out: &mut Vec<String>) {
             }
         }
         _ => {}
+    }
+}
+
+#[cfg(test)]
+mod split_tests {
+    use super::*;
+
+    #[test]
+    fn splits_operations_and_prunes_schemas() {
+        use utoipa::openapi::path::{OperationBuilder, PathItem, PathItemType};
+        use utoipa::openapi::{
+            ComponentsBuilder, ContentBuilder, ObjectBuilder, OpenApiBuilder, PathsBuilder, Ref,
+            ResponseBuilder,
+        };
+        let op = |schema: Option<&str>| {
+            let mut resp = ResponseBuilder::new().description("ok");
+            if let Some(name) = schema {
+                resp = resp.content(
+                    "application/json",
+                    ContentBuilder::new()
+                        .schema(Ref::from_schema_name(name))
+                        .build(),
+                );
+            }
+            OperationBuilder::new()
+                .response("200", resp.build())
+                .build()
+        };
+        let mut objects = PathItem::new(PathItemType::Get, op(Some("Obj")));
+        objects
+            .operations
+            .insert(PathItemType::Put, op(Some("Upd")));
+        let doc = OpenApiBuilder::new()
+            .paths(
+                PathsBuilder::new()
+                    .path("/objects/{id}", objects)
+                    .path("/ingest", PathItem::new(PathItemType::Post, op(None))),
+            )
+            .components(Some(
+                ComponentsBuilder::new()
+                    .schema(
+                        "Obj",
+                        ObjectBuilder::new().property("c", Ref::from_schema_name("Chk")),
+                    )
+                    .schema("Chk", ObjectBuilder::new())
+                    .schema("Upd", ObjectBuilder::new())
+                    .build(),
+            ))
+            .build();
+        let (spec, ext) = split_spec_ext(doc, &[("put", "/objects/{id}"), ("post", "/ingest")]);
+        let spec = serde_json::to_value(spec).unwrap();
+        let ext = serde_json::to_value(ext).unwrap();
+        assert!(spec["paths"]["/objects/{id}"]["get"].is_object());
+        assert!(spec["paths"]["/objects/{id}"].get("put").is_none());
+        assert!(spec["paths"].get("/ingest").is_none());
+        assert!(
+            spec["components"]["schemas"]["Chk"].is_object(),
+            "transitive ref kept"
+        );
+        assert!(spec["components"]["schemas"].get("Upd").is_none());
+        assert!(ext["paths"]["/objects/{id}"]["put"].is_object());
+        assert!(ext["paths"]["/objects/{id}"].get("get").is_none());
+        assert!(ext["paths"]["/ingest"]["post"].is_object());
+        assert!(ext["components"]["schemas"].get("Obj").is_none());
     }
 }
 
