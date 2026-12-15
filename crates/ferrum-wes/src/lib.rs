@@ -98,7 +98,7 @@ pub fn routers_unconfigured() -> ferrum_core::ServiceRouters {
     ferrum_core::ServiceRouters::unconfigured(unconfigured(), unconfigured())
 }
 
-/// Build the WES routers (ADR-039). `spec` (WES 1.1: service-info, runs, run log, status,
+/// Build the WES routers (ADR-042). `spec` (WES 1.1: service-info, runs, run log, status,
 /// cancel, tasks) is mounted at `/ga4gh/wes/v1`; `ext` (resume, log files, output files,
 /// provenance, RO-Crate export, metrics, cost, cache, stale-run reconcile) at `/api/v1/wes`.
 /// Requires a PostgreSQL pool and an optional work directory base for run workspaces.

@@ -660,7 +660,7 @@ pub fn app_edge_embed(
     )
 }
 
-/// ADR-039 migration release: Ferrum-only endpoints are also answered under their old
+/// ADR-042 migration release: Ferrum-only endpoints are also answered under their old
 /// GA4GH path, marked deprecated. The next release sets this to false and then removes it.
 pub const KEEP_EXTENSION_ALIASES: bool = true;
 

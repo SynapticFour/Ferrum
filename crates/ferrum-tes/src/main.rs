@@ -29,7 +29,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     let work_dir = std::env::var("TES_WORK_DIR")
         .ok()
         .map(std::path::PathBuf::from);
-    // Standalone: spec and Ferrum-only routes at the root (the gateway splits them, ADR-039).
+    // Standalone: spec and Ferrum-only routes at the root (the gateway splits them, ADR-042).
     let app = ferrum_tes::routers(pool, backend, work_dir).combined();
 
     let bind: SocketAddr = std::env::var("BIND")

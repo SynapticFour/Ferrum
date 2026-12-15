@@ -200,7 +200,7 @@ async fn test_sqlite_full_lifecycle() {
     let downloaded = stream_resp.bytes().await.expect("stream bytes");
     assert_eq!(downloaded.as_ref(), payload);
 
-    // ADR-039: the old GA4GH path still answers in the migration release, marked deprecated.
+    // ADR-042: the old GA4GH path still answers in the migration release, marked deprecated.
     let alias_resp = client
         .get(format!(
             "http://{addr}/ga4gh/drs/v1/objects/{object_id}/stream"

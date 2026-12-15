@@ -30,7 +30,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         .map(std::path::PathBuf::from);
     let tes_url = std::env::var("WES_TES_URL").ok();
     let trs_register_url = std::env::var("WES_TRS_REGISTER_URL").ok();
-    // Standalone: spec and Ferrum-only routes at the root (the gateway splits them, ADR-039).
+    // Standalone: spec and Ferrum-only routes at the root (the gateway splits them, ADR-042).
     let app = ferrum_wes::routers(
         pool,
         work_dir_base,

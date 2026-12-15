@@ -154,7 +154,7 @@ async fn ingest_batch_json(
     JsonResult(ingest::ingest_batch(state, req, auth).await)
 }
 
-/// Build the DRS routers (ADR-039). `spec` carries what DRS defines (service-info, object
+/// Build the DRS routers (ADR-042). `spec` carries what DRS defines (service-info, object
 /// metadata, access URLs) and is mounted at `/ga4gh/drs/v1`; `ext` carries Ferrum-only
 /// routes (object list and writes, byte stream, view, bundle contents, provenance, ingest)
 /// and is mounted at `/api/v1/drs`.

@@ -202,7 +202,7 @@ async fn query_one_peer(
     }
 }
 
-/// Beacon v2 filters for the pathogen constraints (ADR-039): `NCBITaxon:<id>` as an
+/// Beacon v2 filters for the pathogen constraints (ADR-042): `NCBITaxon:<id>` as an
 /// ontology filter, names and gene symbols as alphanumeric filters.
 pub fn pathogen_filters(params: &BeaconQueryParams) -> Vec<Value> {
     let mut filters = Vec::new();
@@ -231,7 +231,7 @@ pub fn pathogen_filters(params: &BeaconQueryParams) -> Vec<Value> {
 
 /// Build a minimal Beacon query envelope for federation fan-out.
 ///
-/// Pathogen constraints go out as Beacon v2 `filters`. During the ADR-039 migration
+/// Pathogen constraints go out as Beacon v2 `filters`. During the ADR-042 migration
 /// release they are also sent in the old `requestParameters` fields so peers that have
 /// not upgraded yet still answer; the next release sends filters only.
 pub fn query_envelope_from_params(params: &BeaconQueryParams) -> Value {

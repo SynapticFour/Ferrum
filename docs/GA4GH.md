@@ -22,7 +22,7 @@ These patterns match what many **reference stacks**, **Starter Kit** deployments
 
 ---
 
-## What is GA4GH and what Ferrum adds (ADR-039)
+## What is GA4GH and what Ferrum adds (ADR-042)
 
 Paths under **`/ga4gh/<product>/<version>/`** carry only what the released GA4GH specification defines. Every Ferrum-only endpoint lives under **`/api/v1/…`**. The tables below list both, in separate tables per product.
 
@@ -206,7 +206,7 @@ The router mounted at `/ga4gh/beacon/v2` registers these routes (`crates/ferrum-
 | GET | `/ga4gh/beacon/v2/info` | Beacon info. |
 | GET | `/ga4gh/beacon/v2/map` | Entry-type map. |
 | GET | `/ga4gh/beacon/v2/filtering_terms` | Filtering terms: one `ontologyTerm` per stored `NCBITaxon` id, plus the alphanumeric terms `organism`, `amrGene`, `serotype`, `qScore`; resource `NCBITaxon`. |
-| POST | `/ga4gh/beacon/v2/query` | Variant query (same handler as `POST /g_variants/query`). Not a framework path; moves in a later ADR-039 step. |
+| POST | `/ga4gh/beacon/v2/query` | Variant query (same handler as `POST /g_variants/query`). Not a framework path; moves in a later ADR-042 step. |
 | GET | `/ga4gh/beacon/v2/g_variants` | Variant query. |
 | POST | `/ga4gh/beacon/v2/g_variants/query` | Variant query. |
 | POST | `/ga4gh/beacon/v2/individuals/query` | Returns `response.individuals` as an empty array. |
@@ -220,7 +220,7 @@ The three access tiers (public, registered, controlled) are not implemented. The
 
 **Assemblies, chromosomes, and filters:** Coordinate queries accept human assemblies and human chromosomes only. The assembly whitelist is `GRCh37`, `GRCh38`, `hg19`, `hg38`, and `T2T-CHM13v2.0`. Chromosomes are `1`–`22`, `X`, `Y`, and `M` (stored with a `chr` prefix). Entry-type ids on `/map` are `g_variants`, `individuals`, and `biosamples`. Those ids differ from the default model's `genomicVariant`, `individual`, and `biosample`.
 
-**Pathogen queries (ADR-039).** Pathogen annotations are queried with Beacon v2 filters on `g_variants`:
+**Pathogen queries (ADR-042).** Pathogen annotations are queried with Beacon v2 filters on `g_variants`:
 
 | Filter | Form | Example |
 |--------|------|---------|

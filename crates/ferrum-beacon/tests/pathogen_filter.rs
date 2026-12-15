@@ -182,7 +182,7 @@ async fn test_human_query_without_pathogen_fields_unchanged_negative() {
     assert_eq!(v["response"]["exists"], false);
 }
 
-// --- ADR-039: Beacon v2 spec filters -------------------------------------------------
+// --- ADR-042: Beacon v2 spec filters -------------------------------------------------
 
 async fn pool_with_taxon() -> FerrumPool {
     let pool = seeded_pool().await;
