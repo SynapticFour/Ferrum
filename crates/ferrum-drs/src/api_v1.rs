@@ -946,12 +946,16 @@ async fn store_uploaded_object(
 ) -> Result<(String, i64), IngestApiError> {
     let object_id = ulid::Ulid::new().to_string();
     let storage_key = format!("drs/{}", object_id);
+    // DRS needs a checksum from the start (G9): SHA-256 of the uploaded plaintext.
+    let sha256 = crate::ingest::streaming_sha256_hex(file_path)
+        .await
+        .map_err(|e| IngestApiError::validation(e.to_string()))?;
     let create = CreateObjectRequest {
         name: fields.name,
         description: fields.description,
         mime_type: mime_type.or(fields.mime_type),
         size,
-        checksums: vec![],
+        checksums: vec![crate::ingest::plaintext_sha256(sha256)],
         aliases: None,
         storage_backend: fields.storage_backend,
         storage_key: storage_key.clone(),
