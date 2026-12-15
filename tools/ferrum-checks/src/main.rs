@@ -94,6 +94,9 @@ struct Args {
         default_value = "test-object-1"
     )]
     passport_object: String,
+    /// Configured Outbreak Mode policy for the outbreak suite (activated, then deactivated).
+    #[arg(long, env = "FERRUM_OUTBREAK_POLICY")]
+    outbreak_policy: Option<String>,
 }
 
 #[derive(Subcommand, Debug)]
@@ -160,6 +163,7 @@ async fn main() {
         },
         infra,
         passport_object_id: args.passport_object,
+        outbreak_policy: args.outbreak_policy,
     };
     let results = run(&suites, &opts).await;
     match args.report {

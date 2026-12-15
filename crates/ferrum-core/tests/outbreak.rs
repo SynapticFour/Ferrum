@@ -163,3 +163,86 @@ fn test_gisaid_package_generation() {
     }
     assert!(found_fasta);
 }
+
+/// F12: the read API returns activations, approvals and the audit trail.
+#[tokio::test]
+async fn test_outbreak_read_api() {
+    let svc = sqlite_service(vec![mpox_policy()]).await;
+    svc.activate(&ActivateRequest {
+        policy: "mpox_who_emergency".into(),
+        activated_by: "ops@lab.org".into(),
+    })
+    .await
+    .expect("activate");
+    svc.audit_beacon_query(
+        "mpox_who_emergency",
+        "who-user",
+        "https://login.who.int",
+        "Monkeypox virus",
+        "organism filter",
+    )
+    .await
+    .expect("audit");
+
+    let active = svc.list_activations(true, 10).await.expect("activations");
+    assert_eq!(active.len(), 1);
+    assert_eq!(active[0].policy_name, "mpox_who_emergency");
+    assert!(active[0].active);
+    assert!(!active[0].activated_at.is_empty());
+
+    let audit = svc.list_audit(None, None, 10).await.expect("audit");
+    assert!(audit.len() >= 2, "activation and beacon query: {audit:?}");
+    assert!(audit.windows(2).all(|w| w[0].id > w[1].id), "newest first");
+    let older = svc
+        .list_audit(Some("mpox_who_emergency"), Some(audit[0].id), 10)
+        .await
+        .expect("page");
+    assert!(older.iter().all(|e| e.id < audit[0].id));
+    assert!(svc
+        .list_audit(Some("other_policy"), None, 10)
+        .await
+        .expect("filter")
+        .is_empty());
+
+    svc.deactivate(
+        &DeactivateRequest {
+            policy: "mpox_who_emergency".into(),
+            reason: "contained".into(),
+        },
+        "ops@lab.org",
+    )
+    .await
+    .expect("deactivate");
+    assert!(svc.list_activations(true, 10).await.unwrap().is_empty());
+    let all = svc.list_activations(false, 10).await.unwrap();
+    assert_eq!(all[0].deactivation_reason.as_deref(), Some("contained"));
+    assert!(svc
+        .list_download_approvals(None, 10)
+        .await
+        .unwrap()
+        .is_empty());
+}
+
+/// Recipient matching is by issuer host, not substring.
+#[tokio::test]
+async fn test_emergency_access_rejects_lookalike_issuers() {
+    let svc = sqlite_service(vec![mpox_policy()]).await;
+    svc.activate(&ActivateRequest {
+        policy: "mpox_who_emergency".into(),
+        activated_by: "ops@lab.org".into(),
+    })
+    .await
+    .expect("activate");
+    assert!(svc
+        .emergency_beacon_access("https://login.who.int/realms/emergency", "Monkeypox virus")
+        .await
+        .unwrap());
+    assert!(!svc
+        .emergency_beacon_access("https://who.int.attacker.example", "Monkeypox virus")
+        .await
+        .unwrap());
+    assert!(!svc
+        .emergency_beacon_access("https://attacker.example/?who.int", "Monkeypox virus")
+        .await
+        .unwrap());
+}

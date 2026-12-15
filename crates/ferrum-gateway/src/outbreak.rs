@@ -1,16 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Outbreak Mode HTTP API (`/api/v1/outbreak/*`).
 
-use axum::extract::{Extension, Path, State};
+use axum::extract::{Extension, Path, Query, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
-use axum::routing::post;
+use axum::routing::{get, post};
 use axum::{Json, Router};
 use ferrum_core::{
     ActivateRequest, ApproveDownloadRequest, AuthClaims, DeactivateRequest, OutbreakService,
     ResidencyAuditLog,
 };
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 
 #[derive(Clone)]
@@ -33,6 +33,11 @@ pub fn outbreak_router(
         .route("/activate", post(post_activate))
         .route("/deactivate", post(post_deactivate))
         .route("/approve-download/:drs_id", post(post_approve_download))
+        // Read API (F12): what is active, what was approved, what was done.
+        .route("/policies", get(get_policies))
+        .route("/activations", get(get_activations))
+        .route("/approvals", get(get_approvals))
+        .route("/audit", get(get_audit))
         .with_state(OutbreakRouterState {
             service,
             residency_audit,
@@ -146,6 +151,121 @@ async fn post_approve_download(
         "recipient": body.recipient,
         "approved": true,
     })))
+}
+
+#[derive(Deserialize)]
+struct ActivationsQuery {
+    #[serde(default)]
+    active: Option<bool>,
+    #[serde(default)]
+    limit: Option<i64>,
+}
+
+#[derive(Deserialize)]
+struct PolicyListQuery {
+    #[serde(default)]
+    policy: Option<String>,
+    #[serde(default)]
+    limit: Option<i64>,
+    #[serde(default)]
+    before_id: Option<i64>,
+}
+
+fn internal(e: impl std::fmt::Display) -> Response {
+    api_error(
+        StatusCode::INTERNAL_SERVER_ERROR,
+        "internal_error",
+        e.to_string(),
+    )
+}
+
+/// `GET /api/v1/outbreak/policies`: configured policies with their current activation.
+async fn get_policies(
+    State(state): State<OutbreakRouterState>,
+    auth: Option<Extension<AuthClaims>>,
+) -> Result<Json<serde_json::Value>, Response> {
+    require_activator(&auth)?;
+    let active = state
+        .service
+        .list_activations(true, 500)
+        .await
+        .map_err(internal)?;
+    let policies: Vec<serde_json::Value> = state
+        .service
+        .config()
+        .policies
+        .iter()
+        .map(|p| {
+            let activation = active.iter().find(|a| a.policy_name == p.name);
+            serde_json::json!({
+                "name": p.name,
+                "trigger_pathogen": p.trigger_pathogen,
+                "emergency_recipients": p.emergency_recipients,
+                "access_level": p.access_level,
+                "gisaid_auto_package": p.gisaid_auto_package,
+                "active": activation.is_some(),
+                "activation": activation,
+            })
+        })
+        .collect();
+    Ok(Json(serde_json::json!({
+        "enabled": state.service.is_enabled(),
+        "policies": policies,
+    })))
+}
+
+/// `GET /api/v1/outbreak/activations?active=true&limit=50`: activation history.
+async fn get_activations(
+    State(state): State<OutbreakRouterState>,
+    auth: Option<Extension<AuthClaims>>,
+    Query(q): Query<ActivationsQuery>,
+) -> Result<Json<serde_json::Value>, Response> {
+    require_activator(&auth)?;
+    let rows = state
+        .service
+        .list_activations(q.active.unwrap_or(false), q.limit.unwrap_or(50))
+        .await
+        .map_err(internal)?;
+    Ok(Json(serde_json::json!({ "activations": rows })))
+}
+
+/// `GET /api/v1/outbreak/approvals?policy=…&limit=50`: download approvals.
+async fn get_approvals(
+    State(state): State<OutbreakRouterState>,
+    auth: Option<Extension<AuthClaims>>,
+    Query(q): Query<PolicyListQuery>,
+) -> Result<Json<serde_json::Value>, Response> {
+    require_activator(&auth)?;
+    let rows = state
+        .service
+        .list_download_approvals(q.policy.as_deref(), q.limit.unwrap_or(50))
+        .await
+        .map_err(internal)?;
+    Ok(Json(serde_json::json!({ "approvals": rows })))
+}
+
+/// `GET /api/v1/outbreak/audit?policy=…&limit=50&before_id=…`: the append-only
+/// `outbreak_audit` trail, newest first. `next_before_id` pages further back.
+async fn get_audit(
+    State(state): State<OutbreakRouterState>,
+    auth: Option<Extension<AuthClaims>>,
+    Query(q): Query<PolicyListQuery>,
+) -> Result<Json<serde_json::Value>, Response> {
+    require_activator(&auth)?;
+    let limit = q.limit.unwrap_or(50);
+    let rows = state
+        .service
+        .list_audit(q.policy.as_deref(), q.before_id, limit)
+        .await
+        .map_err(internal)?;
+    let next = if rows.len() as i64 >= limit.clamp(1, 500) {
+        rows.last().map(|r| r.id)
+    } else {
+        None
+    };
+    Ok(Json(
+        serde_json::json!({ "entries": rows, "next_before_id": next }),
+    ))
 }
 
 #[allow(clippy::result_large_err)]
