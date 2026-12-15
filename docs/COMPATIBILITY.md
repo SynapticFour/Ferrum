@@ -4,7 +4,7 @@ Each product versions independently. This table is the **last combination we cla
 
 | Product | Role | Pin (suite 2026.12, 15 Dec 2026) |
 |---------|------|-------------------|
-| Ferrum | Data/compute | tag **v0.4.0** (`VERSIONS.lock` `FERRUM_VERSION`) |
+| Ferrum | Data/compute | tag **v0.4.1** (`VERSIONS.lock` `FERRUM_VERSION`) |
 | ga4gh-infra | Identity | tag **ga4gh-infra-v0.2.16** (`cd0d064`); Compose/GHCR stack images **`:0.2.16`** (crate version 0.2.16) |
 | Solum | Clinical library | tag **v0.1.3**; consumes ferrum-core from Ferrum **v0.3.25** (Solum `config/ci/ferrum-revision.txt`) |
 | Solum-Demo | Runnable clinical demo | Solum **v0.1.3** (`PINNED_VERSIONS.txt` `Solum-ref`) |
@@ -14,7 +14,7 @@ Each product versions independently. This table is the **last combination we cla
 | BRA | Researcher UI | tag **v0.2.16**; optional HTTP to Ferrum/Solum; no Ferrum crate pin |
 | crypt4gh-rs | Crypt4GH crate | tag **v0.4.1-s4.3** (`9d690c4`), `[patch.crates-io]` in Ferrum, Solum, Synaptic-Core (HelixTest no longer uses it from v0.2.0) |
 
-The tag `v0.4.0` pins Solum v0.1.3 (built on Ferrum v0.3.25), ga4gh-infra 0.2.16 and HelixTest v0.2.1. v0.4.0 moves Ferrum-only endpoints to `/api/v1` (ADR-042) and keeps the old paths as deprecated aliases for this release only. The full join is recorded in `synapticfour-business/product/suite/suite-manifest.toml` (suite 2026.12).
+The tag `v0.4.1` (like v0.4.0) pins Solum v0.1.3 (built on Ferrum v0.3.25), ga4gh-infra 0.2.16 and HelixTest v0.2.1. v0.4.0 moves Ferrum-only endpoints to `/api/v1` (ADR-042) and keeps the old paths as deprecated aliases for this release only. The full join is recorded in `synapticfour-business/product/suite/suite-manifest.toml` (suite 2026.12).
 
 Source of truth for Ferrum×infra×HelixTest×meta: this repo’s [`VERSIONS.lock`](../VERSIONS.lock). A product `main` may be ahead of this join.
 
