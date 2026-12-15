@@ -4,6 +4,9 @@ All notable changes to this project will be documented in this file. The format 
 
 ## [Unreleased]
 
+- **Pathogen annotations through the API.** New `POST /api/v1/ingest/pathogen-annotations` sets organism, AMR genes, serotype and virulence factors of a DRS object, for example after AMRFinderPlus or serotyping. Before, every HTTP route wrote these fields empty, so the Beacon filters `amrGene` and `serotype` could not match data added through the API. A second call updates the annotation in place. Same auth as the other ingest routes. Docs: `docs/INGEST-LAB-KIT.md`, `docs/AFRICA-DEPLOYMENT.md`.
+- **Fix: `POST /api/v1/ingest/ont-metrics` checked no role.** The docs said it needs the same auth as the other ingest routes; it now does (`ferrum:collector` or admin when ingest authentication is on). `ferrum pipeline qc` takes `--bearer` (or `FERRUM_BEARER`) for this. The docs named the body field `object_id`; the route reads `drs_object_id`, and the docs now say so.
+
 ## [0.3.26] - 2026-12-14
 
 Tag `v0.3.26`. Pins ga4gh-infra `ga4gh-infra-v0.2.16` (broker `prompt` and `/logout`) and Solum v0.1.3. Helm, `deploy/.env.example` and the demo compose keep the published v0.3.25 images until the image workflow publishes this tag.

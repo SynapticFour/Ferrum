@@ -32,10 +32,11 @@ pub async fn pipeline_qc(
     gateway: &str,
     allow_stub: bool,
     config: Option<&PathBuf>,
+    bearer: Option<&str>,
 ) -> Result<(), String> {
     let (cfg, _pool) = edge_pool(config).await?;
     let metrics = run_nanostat_or_stub(fastq, &cfg.pipeline, allow_stub)?;
-    post_ont_metrics(gateway, object_id, &metrics).await?;
+    post_ont_metrics(gateway, object_id, &metrics, bearer).await?;
     println!(
         "Posted QC metrics for {object_id}: mean_qscore={} read_count={} n50={}",
         metrics.mean_qscore, metrics.read_count, metrics.n50
@@ -113,6 +114,7 @@ async fn post_ont_metrics(
     gateway: &str,
     object_id: &str,
     metrics: &OntQualityMetrics,
+    bearer: Option<&str>,
 ) -> Result<(), String> {
     let url = format!(
         "{}/api/v1/ingest/ont-metrics",
@@ -122,13 +124,11 @@ async fn post_ont_metrics(
         "drs_object_id": object_id,
         "quality_metrics": metrics,
     });
-    let client = reqwest::Client::new();
-    let resp = client
-        .post(url)
-        .json(&body)
-        .send()
-        .await
-        .map_err(|e| e.to_string())?;
+    let mut req = reqwest::Client::new().post(url).json(&body);
+    if let Some(token) = bearer.filter(|t| !t.is_empty()) {
+        req = req.bearer_auth(token);
+    }
+    let resp = req.send().await.map_err(|e| e.to_string())?;
     if !resp.status().is_success() {
         return Err(format!(
             "ont-metrics HTTP {}: {}",

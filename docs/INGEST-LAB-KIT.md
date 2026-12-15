@@ -238,7 +238,7 @@ Update QC metrics on an existing ONT object (e.g. after an external Dorado/WDL w
 
 ```json
 {
-  "object_id": "<drs object id>",
+  "drs_object_id": "<drs object id>",
   "quality_metrics": {
     "mean_qscore": 12.1,
     "read_count": 15000,
@@ -253,6 +253,23 @@ Returns `200` with the updated object summary. Requires the same auth as other i
 **Note:** Ferrum does **not** run basecalling. Provide `fastq_file` or set `dorado_basecalled: true` only when basecalling was done outside Ferrum.
 
 A minimal end-to-end script (no auth header; use demo gateway) lives at [`scripts/demo_ingest_lab_kit.sh`](../scripts/demo_ingest_lab_kit.sh).
+
+### `POST /api/v1/ingest/pathogen-annotations`
+
+Set the pathogen annotation of an existing DRS object, for example after AMRFinderPlus or a serotyping tool has run. The Beacon pathogen filters `organism`, `amrGene`, `serotype` and `minQscore` read these fields. The ONT ingest routes only write `organism` and the Q-score; AMR genes, serotype and virulence factors come in through this route. Requires the same auth as other ingest routes.
+
+```json
+{
+  "drs_object_id": "<drs object id>",
+  "organism": "Vibrio cholerae",
+  "amr_genes": ["blaCTX-M-15", "catB9"],
+  "serotype": "O1 Ogawa",
+  "virulence_factors": ["ctxA", "tcpA"],
+  "ont_qscore_min": 12.5
+}
+```
+
+Only `drs_object_id` and `organism` are required; `dataset_id` is optional. Entries are trimmed, empty entries dropped and duplicates removed; at most 500 entries of up to 128 characters per list. The first call for an object creates the annotation (`201`, `"created": true`). A later call updates it in place (`200`, `"created": false`): organism, AMR genes, serotype and virulence factors are replaced; `ont_qscore_min` and `dataset_id` are kept when not sent. Unknown objects return `404`.
 
 ## Tests & coverage
 

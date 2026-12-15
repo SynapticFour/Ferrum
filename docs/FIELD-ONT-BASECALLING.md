@@ -34,6 +34,8 @@ After basecalling, attach QC via:
 ferrum pipeline qc --object-id <drs-id> --fastq sample.fastq --allow-stub
 ```
 
+When the gateway has ingest authentication on, pass a token with the `ferrum:collector` or admin role: `--bearer <token>` or `FERRUM_BEARER`.
+
 Or POST directly:
 
 ```http
