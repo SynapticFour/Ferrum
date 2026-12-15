@@ -4,6 +4,8 @@ All notable changes to this project will be documented in this file. The format 
 
 ## [Unreleased]
 
+- Helm (chart 0.4.1, tag `v0.4.1-full-infra`), `deploy/.env.example` and the demo compose use the published v0.4.1 images: gateway `v0.4.1-full-infra@sha256:3f0352acecb1ffd22a3e711c6c12d5961117332f1ccc49d6189aca03a50a62d7` and UI `v0.4.1@sha256:f39fcfac0389c3bb6bda3c79a8624b4352ff897dcc00c39f69371df283c0541c`, multi-arch indexes from image workflow 49624829243.
+
 ## [0.4.1] - 2026-12-15
 
 Tag `v0.4.1`. Beacon dataset access levels (F11), uploads and downloads that stream with memory independent of the file size, Beacon request bodies as in the spec, and Outbreak emergency recipients by verified affiliation. Bodies read into memory are capped at 64 MiB (was 1 GiB); file uploads are capped by `ingest.max_upload_bytes`. Migration `20261216000001_beacon_dataset_access` (existing datasets stay public). Pins as v0.4.0: ga4gh-infra 0.2.16, HelixTest v0.2.1, Solum v0.1.3. Helm, `deploy/.env.example` and the demo compose keep the published v0.4.0 images until the image workflow publishes this tag.
