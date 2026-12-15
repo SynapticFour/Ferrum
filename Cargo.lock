@@ -1903,7 +1903,7 @@ checksum = "da7c62ceae207dd37ea5b845da6a0696c799f85e97da1ab5b7910be3c1c80223"
 
 [[package]]
 name = "ferrum-beacon"
-version = "0.3.26"
+version = "0.4.0"
 dependencies = [
  "anyhow",
  "axum",
@@ -1927,7 +1927,7 @@ dependencies = [
 
 [[package]]
 name = "ferrum-bench"
-version = "0.3.26"
+version = "0.4.0"
 dependencies = [
  "criterion",
  "crypt4gh",
@@ -1937,7 +1937,7 @@ dependencies = [
 
 [[package]]
 name = "ferrum-checks"
-version = "0.3.26"
+version = "0.4.0"
 dependencies = [
  "axum",
  "base64 0.22.1",
@@ -1953,7 +1953,7 @@ dependencies = [
 
 [[package]]
 name = "ferrum-cli"
-version = "0.3.26"
+version = "0.4.0"
 dependencies = [
  "clap",
  "ferrum-beacon",
@@ -1982,7 +1982,7 @@ dependencies = [
 
 [[package]]
 name = "ferrum-cohorts"
-version = "0.3.26"
+version = "0.4.0"
 dependencies = [
  "anyhow",
  "axum",
@@ -2002,7 +2002,7 @@ dependencies = [
 
 [[package]]
 name = "ferrum-core"
-version = "0.3.26"
+version = "0.4.0"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -2043,7 +2043,7 @@ dependencies = [
 
 [[package]]
 name = "ferrum-crypt4gh"
-version = "0.3.26"
+version = "0.4.0"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -2078,7 +2078,7 @@ dependencies = [
 
 [[package]]
 name = "ferrum-discovery"
-version = "0.3.26"
+version = "0.4.0"
 dependencies = [
  "ferrum-core",
  "reqwest",
@@ -2092,7 +2092,7 @@ dependencies = [
 
 [[package]]
 name = "ferrum-drs"
-version = "0.3.26"
+version = "0.4.0"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -2135,7 +2135,7 @@ dependencies = [
 
 [[package]]
 name = "ferrum-embed"
-version = "0.3.26"
+version = "0.4.0"
 dependencies = [
  "async-trait",
  "axum",
@@ -2158,7 +2158,7 @@ dependencies = [
 
 [[package]]
 name = "ferrum-federation"
-version = "0.3.26"
+version = "0.4.0"
 dependencies = [
  "axum",
  "ferrum-beacon",
@@ -2178,7 +2178,7 @@ dependencies = [
 
 [[package]]
 name = "ferrum-gateway"
-version = "0.3.26"
+version = "0.4.0"
 dependencies = [
  "axum",
  "clap",
@@ -2219,7 +2219,7 @@ dependencies = [
 
 [[package]]
 name = "ferrum-htsget"
-version = "0.3.26"
+version = "0.4.0"
 dependencies = [
  "async-trait",
  "axum",
@@ -2259,7 +2259,7 @@ dependencies = [
 
 [[package]]
 name = "ferrum-mii-connect"
-version = "0.3.26"
+version = "0.4.0"
 dependencies = [
  "flate2",
  "reqwest",
@@ -2273,7 +2273,7 @@ dependencies = [
 
 [[package]]
 name = "ferrum-mobile"
-version = "0.3.26"
+version = "0.4.0"
 dependencies = [
  "ferrum-gateway",
  "tempfile",
@@ -2282,7 +2282,7 @@ dependencies = [
 
 [[package]]
 name = "ferrum-ont"
-version = "0.3.26"
+version = "0.4.0"
 dependencies = [
  "axum",
  "ferrum-beacon",
@@ -2304,7 +2304,7 @@ dependencies = [
 
 [[package]]
 name = "ferrum-openapi"
-version = "0.3.26"
+version = "0.4.0"
 dependencies = [
  "ferrum-beacon",
  "ferrum-cohorts",
@@ -2322,7 +2322,7 @@ dependencies = [
 
 [[package]]
 name = "ferrum-passports"
-version = "0.3.26"
+version = "0.4.0"
 dependencies = [
  "axum",
  "base64 0.22.1",
@@ -2351,7 +2351,7 @@ dependencies = [
 
 [[package]]
 name = "ferrum-reference"
-version = "0.3.26"
+version = "0.4.0"
 dependencies = [
  "anyhow",
  "axum",
@@ -2373,7 +2373,7 @@ dependencies = [
 
 [[package]]
 name = "ferrum-security-tests"
-version = "0.3.26"
+version = "0.4.0"
 dependencies = [
  "axum",
  "ferrum-core",
@@ -2389,7 +2389,7 @@ dependencies = [
 
 [[package]]
 name = "ferrum-storage"
-version = "0.3.26"
+version = "0.4.0"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -2405,7 +2405,7 @@ dependencies = [
 
 [[package]]
 name = "ferrum-tes"
-version = "0.3.26"
+version = "0.4.0"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -2431,7 +2431,7 @@ dependencies = [
 
 [[package]]
 name = "ferrum-trs"
-version = "0.3.26"
+version = "0.4.0"
 dependencies = [
  "axum",
  "ferrum-core",
@@ -2451,7 +2451,7 @@ dependencies = [
 
 [[package]]
 name = "ferrum-wes"
-version = "0.3.26"
+version = "0.4.0"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -2486,7 +2486,7 @@ dependencies = [
 
 [[package]]
 name = "ferrum-workspaces"
-version = "0.3.26"
+version = "0.4.0"
 dependencies = [
  "anyhow",
  "async-trait",
