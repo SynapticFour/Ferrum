@@ -639,7 +639,9 @@ async fn do_upload_chunk(
     {
         match field.name().unwrap_or("") {
             "workspace_id" => {
-                if let Ok(t) = field.text().await {
+                if let Ok(t) =
+                    crate::ingest::read_small_text(field, crate::ingest::FORM_TEXT_MAX).await
+                {
                     let t = t.trim().to_string();
                     if !t.is_empty() {
                         parsed.workspace_id = Some(t);
@@ -647,7 +649,9 @@ async fn do_upload_chunk(
                 }
             }
             "client_request_id" => {
-                if let Ok(t) = field.text().await {
+                if let Ok(t) =
+                    crate::ingest::read_small_text(field, crate::ingest::FORM_TEXT_MAX).await
+                {
                     let t = t.trim().to_string();
                     if !t.is_empty() {
                         parsed.client_request_id = Some(t);
@@ -662,7 +666,9 @@ async fn do_upload_chunk(
                 chunk_spooled = Some(spool_multipart_field(field, max_bytes, 0).await?);
             }
             "name" => {
-                if let Ok(t) = field.text().await {
+                if let Ok(t) =
+                    crate::ingest::read_small_text(field, crate::ingest::FORM_TEXT_MAX).await
+                {
                     let t = t.trim().to_string();
                     if !t.is_empty() {
                         parsed.explicit_name = Some(t);
@@ -670,17 +676,23 @@ async fn do_upload_chunk(
                 }
             }
             "encrypt" => {
-                if let Ok(v) = field.text().await {
+                if let Ok(v) =
+                    crate::ingest::read_small_text(field, crate::ingest::FORM_TEXT_MAX).await
+                {
                     parsed.encrypt = Some(v.eq_ignore_ascii_case("true") || v == "1");
                 }
             }
             "already_encrypted" => {
-                if let Ok(v) = field.text().await {
+                if let Ok(v) =
+                    crate::ingest::read_small_text(field, crate::ingest::FORM_TEXT_MAX).await
+                {
                     parsed.already_encrypted = Some(v.eq_ignore_ascii_case("true") || v == "1");
                 }
             }
             "crypt4gh_key_id" => {
-                if let Ok(v) = field.text().await {
+                if let Ok(v) =
+                    crate::ingest::read_small_text(field, crate::ingest::FORM_TEXT_MAX).await
+                {
                     let id = v.trim().to_string();
                     if !id.is_empty() {
                         parsed.crypt4gh_key_id = Some(id);
@@ -688,12 +700,16 @@ async fn do_upload_chunk(
                 }
             }
             "expected_sha256" => {
-                if let Ok(v) = field.text().await {
+                if let Ok(v) =
+                    crate::ingest::read_small_text(field, crate::ingest::FORM_TEXT_MAX).await
+                {
                     parsed.expected_sha256 = Some(v.trim().to_string());
                 }
             }
             "upload_token" | "resume_token" => {
-                if let Ok(v) = field.text().await {
+                if let Ok(v) =
+                    crate::ingest::read_small_text(field, crate::ingest::FORM_TEXT_MAX).await
+                {
                     let t = v.trim().to_string();
                     if !t.is_empty() {
                         parsed.upload_token = Some(t);
@@ -701,14 +717,18 @@ async fn do_upload_chunk(
                 }
             }
             "chunk_offset" => {
-                if let Ok(v) = field.text().await {
+                if let Ok(v) =
+                    crate::ingest::read_small_text(field, crate::ingest::FORM_TEXT_MAX).await
+                {
                     if let Ok(n) = v.trim().parse::<i64>() {
                         parsed.chunk_offset = Some(n);
                     }
                 }
             }
             "total_bytes" => {
-                if let Ok(v) = field.text().await {
+                if let Ok(v) =
+                    crate::ingest::read_small_text(field, crate::ingest::FORM_TEXT_MAX).await
+                {
                     if let Ok(n) = v.trim().parse::<i64>() {
                         parsed.total_bytes = Some(n);
                     }
@@ -757,7 +777,9 @@ async fn do_upload(
         let name_h = field.name().unwrap_or("").to_string();
         match name_h.as_str() {
             "workspace_id" => {
-                if let Ok(t) = field.text().await {
+                if let Ok(t) =
+                    crate::ingest::read_small_text(field, crate::ingest::FORM_TEXT_MAX).await
+                {
                     let t = t.trim().to_string();
                     if !t.is_empty() {
                         parsed.workspace_id = Some(t);
@@ -765,7 +787,9 @@ async fn do_upload(
                 }
             }
             "client_request_id" => {
-                if let Ok(t) = field.text().await {
+                if let Ok(t) =
+                    crate::ingest::read_small_text(field, crate::ingest::FORM_TEXT_MAX).await
+                {
                     let t = t.trim().to_string();
                     if !t.is_empty() {
                         parsed.client_request_id = Some(t);
@@ -781,7 +805,9 @@ async fn do_upload(
                 spooled = Some(chunk);
             }
             "name" => {
-                if let Ok(t) = field.text().await {
+                if let Ok(t) =
+                    crate::ingest::read_small_text(field, crate::ingest::FORM_TEXT_MAX).await
+                {
                     let t = t.trim().to_string();
                     if !t.is_empty() {
                         parsed.explicit_name = Some(t);
@@ -789,17 +815,23 @@ async fn do_upload(
                 }
             }
             "encrypt" => {
-                if let Ok(v) = field.text().await {
+                if let Ok(v) =
+                    crate::ingest::read_small_text(field, crate::ingest::FORM_TEXT_MAX).await
+                {
                     parsed.encrypt = Some(v.eq_ignore_ascii_case("true") || v == "1");
                 }
             }
             "already_encrypted" => {
-                if let Ok(v) = field.text().await {
+                if let Ok(v) =
+                    crate::ingest::read_small_text(field, crate::ingest::FORM_TEXT_MAX).await
+                {
                     parsed.already_encrypted = Some(v.eq_ignore_ascii_case("true") || v == "1");
                 }
             }
             "crypt4gh_key_id" => {
-                if let Ok(v) = field.text().await {
+                if let Ok(v) =
+                    crate::ingest::read_small_text(field, crate::ingest::FORM_TEXT_MAX).await
+                {
                     let id = v.trim().to_string();
                     if !id.is_empty() {
                         parsed.crypt4gh_key_id = Some(id);
@@ -807,7 +839,9 @@ async fn do_upload(
                 }
             }
             "expected_sha256" => {
-                if let Ok(v) = field.text().await {
+                if let Ok(v) =
+                    crate::ingest::read_small_text(field, crate::ingest::FORM_TEXT_MAX).await
+                {
                     parsed.expected_sha256 = Some(v.trim().to_string());
                 }
             }
@@ -1337,16 +1371,14 @@ async fn do_ont_ingest(
         match field.name().unwrap_or("") {
             "ont_metadata" => {
                 ont_metadata = Some(
-                    field
-                        .text()
+                    crate::ingest::read_small_text(field, crate::ingest::FORM_TEXT_MAX)
                         .await
                         .map_err(|e| IngestApiError::validation(e.to_string()))?,
                 );
             }
             "ferrum_meta" => {
                 ferrum_meta_raw = Some(
-                    field
-                        .text()
+                    crate::ingest::read_small_text(field, crate::ingest::FORM_TEXT_MAX)
                         .await
                         .map_err(|e| IngestApiError::validation(e.to_string()))?,
                 );
@@ -1554,9 +1586,17 @@ pub fn ingest_api_v1_router(state: Arc<AppState>) -> Router {
     Router::new()
         .route("/crypt4gh-public-key", get(get_crypt4gh_public_key))
         .route("/register", post(post_register))
-        .route("/upload", post(post_upload))
-        .route("/upload/chunk", post(post_upload_chunk))
-        .route("/ont", post(post_ont))
+        // Files are streamed to disk and capped by ingest.max_upload_bytes, so these
+        // routes carry no body limit of their own.
+        .route(
+            "/upload",
+            post(post_upload).layer(DefaultBodyLimit::disable()),
+        )
+        .route(
+            "/upload/chunk",
+            post(post_upload_chunk).layer(DefaultBodyLimit::disable()),
+        )
+        .route("/ont", post(post_ont).layer(DefaultBodyLimit::disable()))
         .route("/ont-metrics", post(post_ont_metrics))
         .route("/pathogen-annotations", post(post_pathogen_annotation))
         .route("/jobs", get(list_jobs))

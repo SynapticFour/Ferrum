@@ -155,9 +155,8 @@ async fn ingest_file(
         meta["collected_at"] =
             serde_json::Value::String(time::OffsetDateTime::now_utc().wire_rfc3339());
     }
-    let bytes = tokio::fs::read(path).await.map_err(|e| e.to_string())?;
-    let part = reqwest::multipart::Part::bytes(bytes)
-        .file_name(file_name.to_string())
+    let part = crate::upload_part::file_part(path, file_name)
+        .await?
         .mime_str("application/octet-stream")
         .map_err(|e| e.to_string())?;
     let mut form = reqwest::multipart::Form::new()

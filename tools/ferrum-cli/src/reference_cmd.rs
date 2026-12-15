@@ -49,8 +49,7 @@ pub async fn install_field_bundle(
         if !fasta_path.is_file() {
             return Err(format!("missing FASTA {}", fasta_path.display()));
         }
-        let bytes = std::fs::read(&fasta_path).map_err(|e| e.to_string())?;
-        let part = reqwest::multipart::Part::bytes(bytes).file_name(entry.file.clone());
+        let part = crate::upload_part::file_part(&fasta_path, &entry.file).await?;
         let form = reqwest::multipart::Form::new()
             .part("file", part)
             .text("name", entry.file.clone())

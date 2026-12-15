@@ -59,92 +59,181 @@ pub struct ParsedMultipartUpload {
     pub chunk_path: Option<tempfile::TempPath>,
 }
 
+/// Text fields of an ingest multipart form. Unknown names are ignored.
+fn apply_text_field(out: &mut ParsedMultipartUpload, name: &str, value: &str) {
+    let v = value.trim();
+    let flag = || v.eq_ignore_ascii_case("true") || v == "1";
+    let non_empty = || (!v.is_empty()).then(|| v.to_string());
+    match name {
+        "workspace_id" => out.workspace_id = non_empty().or(out.workspace_id.take()),
+        "client_request_id" => out.client_request_id = non_empty().or(out.client_request_id.take()),
+        "name" => out.explicit_name = non_empty().or(out.explicit_name.take()),
+        "encrypt" => out.encrypt = Some(flag()),
+        "already_encrypted" => out.already_encrypted = Some(flag()),
+        "expected_sha256" => out.expected_sha256 = Some(v.to_string()),
+        "crypt4gh_key_id" => out.crypt4gh_key_id = non_empty().or(out.crypt4gh_key_id.take()),
+        "upload_token" | "resume_token" => {
+            out.upload_token = non_empty().or(out.upload_token.take())
+        }
+        "chunk_offset" => {
+            if let Ok(n) = v.parse::<i64>() {
+                out.chunk_offset = Some(n);
+            }
+        }
+        "total_bytes" => {
+            if let Ok(n) = v.parse::<i64>() {
+                out.total_bytes = Some(n);
+            }
+        }
+        _ => {}
+    }
+}
+
+/// Largest text field accepted in an ingest form (metadata JSON included).
+pub const FORM_TEXT_MAX: usize = 1024 * 1024;
+
+/// Read a text field of a multipart form, refusing more than `max` bytes. Ingest routes
+/// have no global body limit (the file is streamed to disk), so text fields need their own.
+pub async fn read_small_text(
+    mut field: axum::extract::multipart::Field<'_>,
+    max: usize,
+) -> Result<String> {
+    let mut buf = Vec::new();
+    while let Some(chunk) = field.chunk().await.map_err(multipart_err)? {
+        if buf.len() + chunk.len() > max {
+            return Err(DrsError::Validation(format!(
+                "form field '{}' is larger than {max} bytes",
+                field.name().unwrap_or("")
+            )));
+        }
+        buf.extend_from_slice(&chunk);
+    }
+    String::from_utf8(buf).map_err(|_| DrsError::Validation("form field is not UTF-8".into()))
+}
+
+/// Parse an ingest form with the file in memory (`data`). Only for small payloads and
+/// tests: HTTP handlers use [`parse_multipart_upload_spooled`].
 pub async fn parse_multipart_upload(multipart: &mut Multipart) -> Result<ParsedMultipartUpload> {
     let mut out = ParsedMultipartUpload::default();
     while let Some(field) = multipart.next_field().await.map_err(multipart_err)? {
-        let name_h = field.name().unwrap_or("").to_string();
-        match name_h.as_str() {
-            "workspace_id" => {
-                if let Ok(t) = field.text().await {
-                    let t = t.trim().to_string();
-                    if !t.is_empty() {
-                        out.workspace_id = Some(t);
-                    }
-                }
+        let name = field.name().unwrap_or("").to_string();
+        if name == "file" {
+            out.file_name = field.file_name().map(str::to_string);
+            if let Some(mime) = field.content_type().map(|c| c.to_string()) {
+                out.mime_type = Some(mime);
             }
-            "client_request_id" => {
-                if let Ok(t) = field.text().await {
-                    let t = t.trim().to_string();
-                    if !t.is_empty() {
-                        out.client_request_id = Some(t);
-                    }
-                }
-            }
-            "file" => {
-                out.file_name = field.file_name().map(str::to_string);
-                if let Some(mime) = field.content_type().map(|c| c.to_string()) {
-                    out.mime_type = Some(mime);
-                }
-                let buf = field.bytes().await.map_err(multipart_err)?;
-                out.data = buf.to_vec();
-            }
-            "name" => {
-                if let Ok(t) = field.text().await {
-                    let t = t.trim().to_string();
-                    if !t.is_empty() {
-                        out.explicit_name = Some(t);
-                    }
-                }
-            }
-            "encrypt" => {
-                if let Ok(v) = field.text().await {
-                    out.encrypt = Some(v.eq_ignore_ascii_case("true") || v == "1");
-                }
-            }
-            "expected_sha256" => {
-                if let Ok(v) = field.text().await {
-                    out.expected_sha256 = Some(v.trim().to_string());
-                }
-            }
-            "crypt4gh_key_id" => {
-                if let Ok(v) = field.text().await {
-                    let id = v.trim().to_string();
-                    if !id.is_empty() {
-                        out.crypt4gh_key_id = Some(id);
-                    }
-                }
-            }
-            "already_encrypted" => {
-                if let Ok(v) = field.text().await {
-                    out.already_encrypted = Some(v.eq_ignore_ascii_case("true") || v == "1");
-                }
-            }
-            "upload_token" | "resume_token" => {
-                if let Ok(v) = field.text().await {
-                    let t = v.trim().to_string();
-                    if !t.is_empty() {
-                        out.upload_token = Some(t);
-                    }
-                }
-            }
-            "chunk_offset" => {
-                if let Ok(v) = field.text().await {
-                    if let Ok(n) = v.trim().parse::<i64>() {
-                        out.chunk_offset = Some(n);
-                    }
-                }
-            }
-            "total_bytes" => {
-                if let Ok(v) = field.text().await {
-                    if let Ok(n) = v.trim().parse::<i64>() {
-                        out.total_bytes = Some(n);
-                    }
-                }
-            }
-            _ => {}
+            let buf = field.bytes().await.map_err(multipart_err)?;
+            out.data = buf.to_vec();
+        } else if let Ok(t) = field.text().await {
+            apply_text_field(&mut out, &name, &t);
         }
     }
     Ok(out)
+}
+
+/// A file field written to a temporary file while it arrives.
+pub struct SpooledFile {
+    /// Deleted when dropped.
+    pub path: tempfile::TempPath,
+    pub size: u64,
+}
+
+/// Write an async byte stream to a temporary file in fixed-size pieces, so memory use
+/// does not grow with the payload. Fails once more than `max_bytes` arrived.
+pub async fn spool_stream_to_temp<S, E>(mut stream: S, max_bytes: u64) -> Result<SpooledFile>
+where
+    S: futures_util::Stream<Item = std::result::Result<bytes::Bytes, E>> + Unpin,
+    E: std::fmt::Display,
+{
+    use futures_util::StreamExt;
+    use tokio::io::AsyncWriteExt;
+    let temp = tempfile::NamedTempFile::new().map_err(|e| DrsError::Other(e.into()))?;
+    let (std_file, path) = temp.into_parts();
+    let mut file = tokio::io::BufWriter::new(tokio::fs::File::from_std(std_file));
+    let mut size: u64 = 0;
+    while let Some(chunk) = stream.next().await {
+        let chunk = chunk.map_err(|e| {
+            let detail = e.to_string();
+            DrsError::Validation(if detail.contains("failed to read stream") {
+                "upload stream interrupted before the full file was received; retry the upload"
+                    .into()
+            } else {
+                detail
+            })
+        })?;
+        size += chunk.len() as u64;
+        if size > max_bytes {
+            return Err(DrsError::Validation(format!(
+                "upload exceeds ingest.max_upload_bytes ({max_bytes})"
+            )));
+        }
+        file.write_all(&chunk)
+            .await
+            .map_err(|e| DrsError::Other(e.into()))?;
+    }
+    file.flush().await.map_err(|e| DrsError::Other(e.into()))?;
+    file.into_inner()
+        .sync_all()
+        .await
+        .map_err(|e| DrsError::Other(e.into()))?;
+    Ok(SpooledFile { path, size })
+}
+
+/// Copy a reader to a temporary file in fixed-size pieces, hashing (SHA-256) on the way.
+pub async fn spool_reader_to_temp(
+    mut reader: Box<dyn tokio::io::AsyncRead + Send + Unpin>,
+) -> Result<(SpooledFile, String)> {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    let temp = tempfile::NamedTempFile::new().map_err(|e| DrsError::Other(e.into()))?;
+    let (std_file, path) = temp.into_parts();
+    let mut file = tokio::io::BufWriter::new(tokio::fs::File::from_std(std_file));
+    let mut hasher = Sha256::new();
+    let mut buf = vec![0u8; 256 * 1024];
+    let mut size: u64 = 0;
+    loop {
+        let n = reader
+            .read(&mut buf)
+            .await
+            .map_err(|e| DrsError::Other(e.into()))?;
+        if n == 0 {
+            break;
+        }
+        hasher.update(&buf[..n]);
+        file.write_all(&buf[..n])
+            .await
+            .map_err(|e| DrsError::Other(e.into()))?;
+        size += n as u64;
+    }
+    file.flush().await.map_err(|e| DrsError::Other(e.into()))?;
+    file.into_inner()
+        .sync_all()
+        .await
+        .map_err(|e| DrsError::Other(e.into()))?;
+    Ok((SpooledFile { path, size }, hex::encode(hasher.finalize())))
+}
+
+/// Parse an ingest form and stream the `file` field to disk. Memory use is the same for a
+/// 5 MB and a 5 GB file.
+pub async fn parse_multipart_upload_spooled(
+    multipart: &mut Multipart,
+    max_bytes: u64,
+) -> Result<(ParsedMultipartUpload, Option<SpooledFile>)> {
+    let mut out = ParsedMultipartUpload::default();
+    let mut spooled = None;
+    while let Some(field) = multipart.next_field().await.map_err(multipart_err)? {
+        let name = field.name().unwrap_or("").to_string();
+        if name == "file" {
+            out.file_name = field.file_name().map(str::to_string);
+            if let Some(mime) = field.content_type().map(|c| c.to_string()) {
+                out.mime_type = Some(mime);
+            }
+            spooled = Some(spool_stream_to_temp(field, max_bytes).await?);
+        } else {
+            let t = read_small_text(field, FORM_TEXT_MAX).await?;
+            apply_text_field(&mut out, &name, &t);
+        }
+    }
+    Ok((out, spooled))
 }
 
 /// Returns Ok when the default server key is present for ingest encryption.
@@ -1043,9 +1132,26 @@ pub async fn ingest_file(
     mut multipart: Multipart,
     auth: Option<Extension<ferrum_core::AuthClaims>>,
 ) -> Result<Json<IngestFileResponse>> {
-    let parsed = parse_multipart_upload(&mut multipart).await?;
     let claims = auth.as_ref().map(|e| &e.0);
-    let res = process_upload_from_parts(state, claims, parsed).await?;
+    // Refuse before reading the body.
+    if claims.is_none() {
+        reject_anonymous_ingest(&state)?;
+    }
+    let max_bytes = state.ingest.effective_max_upload_bytes();
+    let (parsed, spooled) = parse_multipart_upload_spooled(&mut multipart, max_bytes).await?;
+    let spooled = spooled
+        .filter(|f| f.size > 0)
+        .ok_or_else(|| DrsError::Validation("no file in multipart".into()))?;
+    let res = process_upload_from_spooled(
+        state,
+        claims,
+        parsed,
+        spooled.path.to_path_buf(),
+        spooled.size,
+    )
+    .await?;
+    // The temporary file is removed here, after the object was stored.
+    drop(spooled);
     Ok(Json(res))
 }
 
@@ -1235,21 +1341,20 @@ pub async fn ingest_batch(
                     .storage
                     .as_ref()
                     .ok_or_else(|| DrsError::Validation("batch path requires storage".into()))?;
-                let mut reader = storage
+                // Copy through a temporary file in fixed-size pieces: memory use does not
+                // depend on the object size.
+                let reader = storage
                     .get(&path)
                     .await
                     .map_err(|e| DrsError::Other(e.into()))?;
-                let mut data = Vec::new();
-                tokio::io::AsyncReadExt::read_to_end(&mut *reader, &mut data)
-                    .await
-                    .map_err(|e| DrsError::Other(e.into()))?;
-                if data.is_empty() {
+                let (copy, sha256_hex) = spool_reader_to_temp(reader).await?;
+                if copy.size == 0 {
                     return Err(DrsError::Validation(format!(
                         "empty object at path: {}",
                         path
                     )));
                 }
-                let size = data.len() as i64;
+                let size = copy.size as i64;
                 let object_id = ulid::Ulid::new().to_string();
                 let storage_key = format!("drs/{}", object_id);
                 let create = CreateObjectRequest {
@@ -1257,8 +1362,8 @@ pub async fn ingest_batch(
                     description: None,
                     mime_type: None,
                     size,
-                    // SHA-256 now (bytes are in memory); SHA-512 and MD5 follow in the background.
-                    checksums: vec![plaintext_sha256(hex::encode(Sha256::digest(&data)))],
+                    // SHA-256 now (computed while copying); SHA-512 and MD5 follow in the background.
+                    checksums: vec![plaintext_sha256(sha256_hex)],
                     aliases: None,
                     storage_backend: state.object_storage_backend.clone(),
                     storage_key: storage_key.clone(),
@@ -1274,9 +1379,10 @@ pub async fn ingest_batch(
                     state.repo.as_ref(),
                     &create,
                     &object_id,
-                    StoredSource::Bytes(&data),
+                    StoredSource::File(&copy.path),
                 )
                 .await?;
+                drop(copy);
                 let id = object_id;
 
                 state.repo.set_checksum_status(&id, "pending").await?;
