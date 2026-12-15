@@ -47,7 +47,7 @@ async fn app() -> axum::Router {
         metadata_store_enabled: false,
         pipeline: ferrum_core::PipelineConfig::default(),
     };
-    ferrum_drs::router(state)
+    ferrum_drs::routers(state).combined()
 }
 
 fn json_req(method: &str, uri: &str, body: &'static str) -> Request<Body> {

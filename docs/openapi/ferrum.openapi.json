@@ -998,7 +998,9 @@
         "tags": [
           "handlers"
         ],
-        "operationId": "cancel_task",
+        "summary": "`POST /tasks/{id}:cancel` (TES 1.1). Axum routes it as `POST /tasks/:id` with the",
+        "description": "`:cancel` suffix in the parameter. Answers the spec's empty `CancelTaskResponse`.",
+        "operationId": "post_task_action",
         "parameters": [
           {
             "name": "id",
@@ -1012,14 +1014,7 @@
         ],
         "responses": {
           "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CreateTaskResponse"
-                }
-              }
-            }
+            "description": "CancelTaskResponse (empty object)"
           },
           "404": {
             "description": ""

@@ -25,7 +25,7 @@ use crate::types::{CreateObjectRequest, ListObjectsQuery};
 pub use api_v1::{ingest_api_v1_router, ingest_api_v1_router_unconfigured};
 use axum::{
     extract::{Extension, Multipart, Query, State},
-    routing::{get, post},
+    routing::{get, post, put},
     Json, Router,
 };
 use ferrum_core::openapi::BearerAuth;
@@ -154,12 +154,33 @@ async fn ingest_batch_json(
     JsonResult(ingest::ingest_batch(state, req, auth).await)
 }
 
-/// Build the DRS router. Mount at e.g. /ga4gh/drs/v1.
+/// Build the DRS routers (ADR-039). `spec` carries what DRS defines (service-info, object
+/// metadata, access URLs) and is mounted at `/ga4gh/drs/v1`; `ext` carries Ferrum-only
+/// routes (object list and writes, byte stream, view, bundle contents, provenance, ingest)
+/// and is mounted at `/api/v1/drs`.
 /// Requires AppState with repo (and optional storage for ingest).
-pub fn router(state: AppState) -> Router {
+pub fn routers(state: AppState) -> ferrum_core::ServiceRouters {
     let state = Arc::new(state);
-    Router::new()
+    let spec = Router::new()
         .route("/service-info", get(get_service_info))
+        .route(
+            "/objects/:object_id/access/:access_id",
+            get(|s, p, q, h, auth| async move { JsonResult(get_access(s, p, q, h, auth).await) }),
+        )
+        .route(
+            "/objects/:object_id",
+            get(get_object).options(options_object),
+        )
+        .merge(
+            SwaggerUi::new("/swagger-ui")
+                .url(
+                    "/openapi.json",
+                    ferrum_core::openapi::publish_openapi(DrsApiDoc::openapi()),
+                )
+                .config(Config::new(["/ga4gh/drs/v1/openapi.json"])),
+        )
+        .with_state(state.clone());
+    let ext = Router::new()
         .route("/objects", get(list_objects_json).post(post_object_json))
         // Register specific `/objects/:id/...` routes before `/objects/:object_id` so matchers stay unambiguous.
         .route(
@@ -179,36 +200,22 @@ pub fn router(state: AppState) -> Router {
             get(|s, p, q| async move { JsonResult(get_object_provenance(s, p, q).await) }),
         )
         .route(
-            "/objects/:object_id/access/:access_id",
-            get(|s, p, q, h, auth| async move { JsonResult(get_access(s, p, q, h, auth).await) }),
-        )
-        .route(
             "/objects/:object_id/view",
             get(|s, p, h, auth| async move { ViewResult(get_object_view(s, p, h, auth).await) }),
         )
         .route(
             "/objects/:object_id",
-            get(get_object)
-                .put(put_object_json)
-                .delete(delete_object_json)
-                .options(options_object),
+            put(put_object_json).delete(delete_object_json),
         )
         .route("/ingest/file", post(ingest_file_json))
         .route("/ingest/url", post(ingest_url_json))
         .route("/ingest/batch", post(ingest_batch_json))
-        .merge(
-            SwaggerUi::new("/swagger-ui")
-                .url(
-                    "/openapi.json",
-                    ferrum_core::openapi::publish_openapi(DrsApiDoc::openapi()),
-                )
-                .config(Config::new(["/ga4gh/drs/v1/openapi.json"])),
-        )
-        .with_state(state)
+        .with_state(state);
+    ferrum_core::ServiceRouters::new(spec, ext)
 }
 
 /// Router that returns 503 for all routes when DRS is enabled but not configured (no DB/storage).
-pub fn router_unconfigured() -> Router {
+pub fn routers_unconfigured() -> ferrum_core::ServiceRouters {
     use axum::response::IntoResponse;
     async fn unconfigured() -> impl IntoResponse {
         (
@@ -216,18 +223,22 @@ pub fn router_unconfigured() -> Router {
             "DRS not configured",
         )
     }
-    Router::new()
+    let spec = Router::new()
         .route("/service-info", get(unconfigured))
+        .route("/objects/:object_id", get(unconfigured))
+        .route("/objects/:object_id/access/:access_id", get(unconfigured))
+        .fallback(get(unconfigured));
+    let ext = Router::new()
         .route("/objects", get(unconfigured).post(unconfigured))
         .route(
             "/objects/:object_id",
-            get(unconfigured).put(unconfigured).delete(unconfigured),
+            put(unconfigured).delete(unconfigured),
         )
-        .route("/objects/:object_id/access/:access_id", get(unconfigured))
         .route("/objects/:object_id/view", get(unconfigured))
         .route("/objects/:object_id/stream", get(unconfigured))
         .route("/ingest/file", post(unconfigured))
         .route("/ingest/url", post(unconfigured))
         .route("/ingest/batch", post(unconfigured))
-        .fallback(get(unconfigured))
+        .fallback(get(unconfigured));
+    ferrum_core::ServiceRouters::unconfigured(spec, ext)
 }

@@ -23,6 +23,7 @@ use crate::executor::ExecutorBackend;
 use crate::executors::{PodmanExecutor, SlurmExecutor};
 use crate::handlers::{
     cancel_task, create_task, demo_echo_output, get_service_info, get_task, list_tasks,
+    post_task_action,
 };
 use crate::repo::TesRepo;
 use crate::state::AppState;
@@ -38,7 +39,7 @@ use crate::types::{
         handlers::create_task,
         handlers::list_tasks,
         handlers::get_task,
-        handlers::cancel_task,
+        handlers::post_task_action,
     ),
     components(schemas(
         TesServiceInfo,
@@ -81,30 +82,37 @@ pub fn make_executor(backend: &str, work_dir: Option<PathBuf>) -> ExecutorBacken
 }
 
 /// Returns a router that responds 503 for all TES routes (used when gateway has TES enabled but no DB).
-pub fn router_unconfigured() -> Router {
-    Router::new().fallback(|| async {
-        (
-            axum::http::StatusCode::SERVICE_UNAVAILABLE,
-            "TES not configured",
-        )
-    })
+pub fn routers_unconfigured() -> ferrum_core::ServiceRouters {
+    let unconfigured = || {
+        Router::new().fallback(|| async {
+            (
+                axum::http::StatusCode::SERVICE_UNAVAILABLE,
+                "TES not configured",
+            )
+        })
+    };
+    ferrum_core::ServiceRouters::unconfigured(unconfigured(), unconfigured())
 }
 
-/// Returns the TES router. Requires a PostgreSQL pool and optional backend ("podman" | "slurm").
-/// Mount at /ga4gh/tes/v1 in gateway.
-pub fn router(pool: sqlx::PgPool, backend: Option<String>, work_dir: Option<PathBuf>) -> Router {
+/// Returns the TES routers (ADR-039). `spec` (TES 1.1) is mounted at `/ga4gh/tes/v1`,
+/// including `POST /tasks/{id}:cancel`; `ext` (the demo echo output and the older
+/// `POST /tasks/{id}/cancel` form) at `/api/v1/tes`.
+/// Requires a PostgreSQL pool and optional backend ("podman" | "slurm").
+pub fn routers(
+    pool: sqlx::PgPool,
+    backend: Option<String>,
+    work_dir: Option<PathBuf>,
+) -> ferrum_core::ServiceRouters {
     let backend = backend.as_deref().unwrap_or("podman");
     let executor = make_executor(backend, work_dir);
     let repo = Arc::new(TesRepo::new(pool));
     let state = Arc::new(AppState { repo, executor });
-    Router::new()
+    let spec = Router::new()
         .route("/service-info", get(get_service_info))
-        .route("/demo/echo-output", get(demo_echo_output))
         .route("/tasks", get(list_tasks).post(create_task))
-        .route("/tasks/:id", get(get_task))
-        // TES 1.1 spec uses /tasks/{id}:cancel; Axum can't represent ":" as a second param,
-        // so we provide a pragmatic variant /tasks/{id}/cancel here.
-        .route("/tasks/:id/cancel", post(cancel_task))
+        // TES 1.1 cancels with `POST /tasks/{id}:cancel`. Axum cannot split `:cancel` off a
+        // path parameter, so the POST on `/tasks/:id` checks for that suffix.
+        .route("/tasks/:id", get(get_task).post(post_task_action))
         .merge(
             SwaggerUi::new("/swagger-ui")
                 .url(
@@ -113,5 +121,10 @@ pub fn router(pool: sqlx::PgPool, backend: Option<String>, work_dir: Option<Path
                 )
                 .config(Config::new(["/ga4gh/tes/v1/openapi.json"])),
         )
-        .with_state(state)
+        .with_state(state.clone());
+    let ext = Router::new()
+        .route("/demo/echo-output", get(demo_echo_output))
+        .route("/tasks/:id/cancel", post(cancel_task))
+        .with_state(state);
+    ferrum_core::ServiceRouters::new(spec, ext)
 }

@@ -2,6 +2,7 @@
 //! Ferrum core: config, database, errors, auth, GA4GH types, provenance.
 
 pub mod ads;
+pub mod api_paths;
 pub mod auth;
 pub mod clock;
 pub mod config;
@@ -43,6 +44,7 @@ pub mod types;
 pub mod workspace;
 
 pub use ads::{AdsIntrospectClient, AdsIntrospectError};
+pub use api_paths::{deprecated_alias, mount_service, ServiceRouters};
 pub use auth::{
     auth_layer, auth_middleware, auth_middleware_with_config, require_auth_enabled,
     require_auth_from_env_or, require_passport_for_bytes_from_env_or, set_require_auth_runtime,

@@ -980,7 +980,7 @@ pub struct EncryptionConfig {
     /// Key id / basename for [LocalKeyStore] (default file `node.sec`). Env: `FERRUM_ENCRYPTION__CRYPT4GH_MASTER_KEY_ID`.
     #[serde(default = "default_crypt4gh_master_key_id")]
     pub crypt4gh_master_key_id: String,
-    /// When true, `GET /ga4gh/drs/v1/objects/{id}/stream` decrypts Crypt4GH at-rest objects and streams **plaintext** to the client (no Crypt4GH client library needed).
+    /// When true, `GET /api/v1/drs/objects/{id}/stream` decrypts Crypt4GH at-rest objects and streams **plaintext** to the client (no Crypt4GH client library needed).
     #[serde(default = "default_true")]
     pub crypt4gh_decrypt_stream: bool,
     /// On first start, create the node key pair when the key directory holds neither

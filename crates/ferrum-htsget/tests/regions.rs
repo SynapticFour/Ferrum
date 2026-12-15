@@ -96,7 +96,7 @@ async fn fixture() -> Fixture {
     });
     let app = axum::Router::new()
         .route(
-            "/ga4gh/drs/v1/objects/:object_id/stream",
+            "/api/v1/drs/objects/:object_id/stream",
             axum::routing::get(get_object_stream),
         )
         .with_state(Arc::new(drs))

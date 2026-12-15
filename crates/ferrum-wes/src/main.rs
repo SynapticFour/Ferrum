@@ -30,7 +30,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         .map(std::path::PathBuf::from);
     let tes_url = std::env::var("WES_TES_URL").ok();
     let trs_register_url = std::env::var("WES_TRS_REGISTER_URL").ok();
-    let app = ferrum_wes::router(
+    // Standalone: spec and Ferrum-only routes at the root (the gateway splits them, ADR-039).
+    let app = ferrum_wes::routers(
         pool,
         work_dir_base,
         tes_url,
@@ -42,7 +43,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         vec![],
         None,
         None,
-    );
+    )
+    .combined();
 
     let bind: SocketAddr = std::env::var("BIND")
         .unwrap_or_else(|_| "0.0.0.0:8083".to_string())

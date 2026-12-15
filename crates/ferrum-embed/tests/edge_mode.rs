@@ -190,14 +190,42 @@ async fn test_sqlite_full_lifecycle() {
 
     let stream_resp = client
         .get(format!(
-            "http://{addr}/ga4gh/drs/v1/objects/{object_id}/stream"
+            "http://{addr}/api/v1/drs/objects/{object_id}/stream"
         ))
         .send()
         .await
         .expect("stream");
     assert!(stream_resp.status().is_success());
+    assert!(stream_resp.headers().get("deprecation").is_none());
     let downloaded = stream_resp.bytes().await.expect("stream bytes");
     assert_eq!(downloaded.as_ref(), payload);
+
+    // ADR-039: the old GA4GH path still answers in the migration release, marked deprecated.
+    let alias_resp = client
+        .get(format!(
+            "http://{addr}/ga4gh/drs/v1/objects/{object_id}/stream"
+        ))
+        .send()
+        .await
+        .expect("alias stream");
+    assert!(alias_resp.status().is_success());
+    assert!(alias_resp.headers().get("deprecation").is_some());
+    assert!(alias_resp.headers().get("sunset").is_some());
+    let link = alias_resp
+        .headers()
+        .get("link")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or_default()
+        .to_string();
+    assert!(
+        link.contains(&format!("/api/v1/drs/objects/{object_id}/stream"))
+            && link.contains("successor-version"),
+        "link header: {link}"
+    );
+    assert_eq!(
+        alias_resp.bytes().await.expect("alias bytes").as_ref(),
+        payload
+    );
 
     // Beacon v2 HTTP round-trip on the same SQLite-backed gateway.
     let FerrumPool::Sqlite(sqlite_pool) = &pool else {

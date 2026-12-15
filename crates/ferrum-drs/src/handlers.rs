@@ -285,7 +285,7 @@ pub async fn get_access(
     // A rewrap request stays on Ferrum /stream, where the header is applied.
     if rewrap_requested && encrypted_at_rest {
         url.url = format!(
-            "https://{}/ga4gh/drs/v1/objects/{canonical}/stream",
+            "https://{}/api/v1/drs/objects/{canonical}/stream",
             state.repo.hostname()
         );
     } else if let (Some((backend, key, _)), Some(presigner)) =
