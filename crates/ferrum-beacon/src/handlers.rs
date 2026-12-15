@@ -699,11 +699,11 @@ async fn beacon_meta_with_reference(
     let ref_id = if let Some(aid) = assembly_id {
         registry.get(aid).await.ok().flatten().map(|r| r.id)
     } else if let Some(org) = organism {
-        registry
-            .list()
-            .await
-            .ok()
-            .and_then(|all| all.into_iter().find(|r| r.organism == org).map(|r| r.id))
+        registry.list().await.ok().and_then(|all| {
+            all.into_iter()
+                .find(|r| ferrum_core::organisms_match(&r.organism, org))
+                .map(|r| r.id)
+        })
     } else {
         None
     };

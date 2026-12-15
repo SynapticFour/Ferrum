@@ -26,6 +26,7 @@ pub mod userinfo_visas;
 #[cfg(feature = "libdeflate")]
 pub use noodles_bgzf;
 pub mod ops;
+pub mod organism;
 pub mod outbreak;
 pub mod pipeline;
 pub mod power;
@@ -81,6 +82,9 @@ pub use health::{health_router, set_health_clock_config, set_health_data_path};
 pub use ops::{
     create_field_backup, resolve_sqlite_path, restore_field_backup, verify_local_checksums,
     BackupManifest, IntegrityReport, PlaintextOpener,
+};
+pub use organism::{
+    normalize_organism, organism_key, organisms_match, parse_taxon_id, OrganismFilter,
 };
 pub use outbreak::{
     build_gisaid_package, ActivateRequest, ApproveDownloadRequest, DeactivateRequest, GisaidEntry,

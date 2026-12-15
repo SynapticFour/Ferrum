@@ -265,11 +265,12 @@ Set the pathogen annotation of an existing DRS object, for example after AMRFind
   "amr_genes": ["blaCTX-M-15", "catB9"],
   "serotype": "O1 Ogawa",
   "virulence_factors": ["ctxA", "tcpA"],
-  "ont_qscore_min": 12.5
+  "ont_qscore_min": 12.5,
+  "taxon_id": 666
 }
 ```
 
-Only `drs_object_id` and `organism` are required; `dataset_id` is optional. Entries are trimmed, empty entries dropped and duplicates removed; at most 500 entries of up to 128 characters per list. The first call for an object creates the annotation (`201`, `"created": true`). A later call updates it in place (`200`, `"created": false`): organism, AMR genes, serotype and virulence factors are replaced; `ont_qscore_min` and `dataset_id` are kept when not sent. Unknown objects return `404`.
+Only `drs_object_id` and `organism` are required; `dataset_id` and `taxon_id` (NCBI Taxonomy ID, positive integer) are optional. The organism is stored with underscores as spaces and whitespace collapsed; case is kept. Entries are trimmed, empty entries dropped and duplicates removed; at most 500 entries of up to 128 characters per list. The first call for an object creates the annotation (`201`, `"created": true`). A later call updates it in place (`200`, `"created": false`): organism, AMR genes, serotype and virulence factors are replaced; `ont_qscore_min`, `dataset_id` and `taxon_id` are kept when not sent. Unknown objects return `404`.
 
 ## Tests & coverage
 

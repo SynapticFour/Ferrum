@@ -5,7 +5,7 @@
 use axum::body::Body;
 use axum::http::{Request, StatusCode};
 use ferrum_core::dialect::sql_pathogen_count;
-use ferrum_core::{DbDialect, FerrumPool};
+use ferrum_core::{DbDialect, FerrumPool, OrganismFilter};
 use ferrum_drs::api_v1::ingest_api_v1_router;
 use ferrum_drs::repo::DrsRepo;
 use ferrum_drs::types::CreateObjectRequest;
@@ -99,12 +99,16 @@ async fn beacon_count(
     serotype: Option<&str>,
     min_q: Option<f64>,
 ) -> i64 {
+    // Same binding as ferrum-beacon: a name is normalized, `NCBITaxon:N` becomes `$5`.
+    let filter = organism.and_then(OrganismFilter::parse);
+    let (organism, taxon) = OrganismFilter::binds(filter.as_ref());
     let sql = sql_pathogen_count(DbDialect::Sqlite);
     let (n,): (i64,) = sqlx::query_as(sqlx::AssertSqlSafe(sql))
         .bind(organism)
         .bind(amr)
         .bind(serotype)
         .bind(min_q)
+        .bind(taxon)
         .fetch_one(pool)
         .await
         .unwrap();
@@ -260,4 +264,77 @@ async fn annotation_and_ont_metrics_require_collector_when_ingest_auth_is_on() {
         .await
         .unwrap();
     assert_eq!(res.status(), StatusCode::FORBIDDEN);
+}
+
+#[tokio::test]
+async fn organism_spellings_and_taxon_id_find_the_same_annotation() {
+    let (app, pool, _repo) = setup(false).await;
+    let res = app
+        .clone()
+        .oneshot(post(
+            "/pathogen-annotations",
+            format!(
+                r#"{{"drs_object_id":"{OBJECT_ID}","organism":"Vibrio_cholerae","taxon_id":666}}"#
+            ),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(res.status(), StatusCode::CREATED);
+    let body = json_body(res).await;
+    assert_eq!(
+        body["organism"], "Vibrio cholerae",
+        "stored in normalized form"
+    );
+    assert_eq!(body["taxon_id"], 666);
+
+    for spelling in [
+        "Vibrio cholerae",
+        "Vibrio_cholerae",
+        "vibrio  CHOLERAE",
+        "NCBITaxon:666",
+        "taxid:666",
+    ] {
+        assert_eq!(
+            beacon_count(&pool, Some(spelling), None, None, None).await,
+            1,
+            "{spelling} must find the annotation"
+        );
+    }
+    assert_eq!(
+        beacon_count(&pool, Some("Vibrio"), None, None, None).await,
+        0
+    );
+    assert_eq!(
+        beacon_count(&pool, Some("NCBITaxon:1773"), None, None, None).await,
+        0
+    );
+
+    // Update without taxon_id keeps it.
+    let res = app
+        .clone()
+        .oneshot(post(
+            "/pathogen-annotations",
+            format!(
+                r#"{{"drs_object_id":"{OBJECT_ID}","organism":"Vibrio cholerae","amr_genes":["catB9"]}}"#
+            ),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(res.status(), StatusCode::OK);
+    assert_eq!(
+        beacon_count(&pool, Some("NCBITaxon:666"), Some("catB9"), None, None).await,
+        1
+    );
+
+    let res = app
+        .clone()
+        .oneshot(post(
+            "/pathogen-annotations",
+            format!(
+                r#"{{"drs_object_id":"{OBJECT_ID}","organism":"Vibrio cholerae","taxon_id":0}}"#
+            ),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(res.status(), StatusCode::BAD_REQUEST);
 }

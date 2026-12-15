@@ -27,7 +27,7 @@ gisaid_auto_package = true
 
 | Field | Meaning |
 |-------|---------|
-| `trigger_pathogen` | Organism name matched against Beacon pathogen filters and DRS tags |
+| `trigger_pathogen` | Organism name matched against Beacon pathogen filters and DRS tags. Same organism after normalization (case ignored, `_` as space); no partial matches |
 | `emergency_recipients` | Passport issuer domains or explicit recipient IDs |
 | `access_level` | `beacon_only` = yes/no Beacon queries bypass DAC; `full` tier still requires download approval |
 | `gisaid_auto_package` | Hint for operators to run the GISAID CLI (see below) |

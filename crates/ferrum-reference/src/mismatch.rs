@@ -81,7 +81,7 @@ pub async fn drs_object_suggests_african_origin(pool: &FerrumPool, drs_id: &str)
                 .await?
         }
     };
-    Ok(organism.as_deref() == Some("Homo_sapiens"))
+    Ok(organism.is_some_and(|o| ferrum_core::organisms_match(&o, "Homo sapiens")))
 }
 
 fn text_suggests_african_origin(text: Option<&str>) -> bool {

@@ -3,7 +3,7 @@ use crate::error::Result;
 use ferrum_core::{
     chromosomes_json, sql_beacon_variant_count_coord, sql_beacon_variant_count_exact,
     sql_beacon_variant_exists_coord, sql_beacon_variant_exists_exact, sql_beacon_variant_match_ids,
-    sql_pathogen_count, sql_pathogen_exists, DbDialect, FerrumPool,
+    sql_pathogen_count, sql_pathogen_exists, DbDialect, FerrumPool, OrganismFilter,
 };
 
 pub struct BeaconRepo {
@@ -271,24 +271,32 @@ impl BeaconRepo {
         serotype: Option<&str>,
         min_qscore: Option<f32>,
     ) -> Result<bool> {
+        // A name that normalizes to nothing matches no annotation.
+        let filter = organism.map(OrganismFilter::parse);
+        if matches!(filter, Some(None)) {
+            return Ok(false);
+        }
+        let (organism, taxon_id) = OrganismFilter::binds(filter.flatten().as_ref());
         let row: (bool,) = match &self.pool {
             FerrumPool::Postgres(p) => {
                 sqlx::query_as(sqlx::AssertSqlSafe(sql_pathogen_exists(
                     DbDialect::Postgres,
                 )))
-                .bind(organism)
+                .bind(organism.as_deref())
                 .bind(amr_gene)
                 .bind(serotype)
                 .bind(min_qscore)
+                .bind(taxon_id)
                 .fetch_one(p)
                 .await?
             }
             FerrumPool::Sqlite(p) => {
                 sqlx::query_as(sqlx::AssertSqlSafe(sql_pathogen_exists(DbDialect::Sqlite)))
-                    .bind(organism)
+                    .bind(organism.as_deref())
                     .bind(amr_gene)
                     .bind(serotype)
                     .bind(min_qscore)
+                    .bind(taxon_id)
                     .fetch_one(p)
                     .await?
             }
@@ -304,22 +312,30 @@ impl BeaconRepo {
         serotype: Option<&str>,
         min_qscore: Option<f32>,
     ) -> Result<i64> {
+        // A name that normalizes to nothing matches no annotation.
+        let filter = organism.map(OrganismFilter::parse);
+        if matches!(filter, Some(None)) {
+            return Ok(0);
+        }
+        let (organism, taxon_id) = OrganismFilter::binds(filter.flatten().as_ref());
         let row: (i64,) = match &self.pool {
             FerrumPool::Postgres(p) => {
                 sqlx::query_as(sqlx::AssertSqlSafe(sql_pathogen_count(DbDialect::Postgres)))
-                    .bind(organism)
+                    .bind(organism.as_deref())
                     .bind(amr_gene)
                     .bind(serotype)
                     .bind(min_qscore)
+                    .bind(taxon_id)
                     .fetch_one(p)
                     .await?
             }
             FerrumPool::Sqlite(p) => {
                 sqlx::query_as(sqlx::AssertSqlSafe(sql_pathogen_count(DbDialect::Sqlite)))
-                    .bind(organism)
+                    .bind(organism.as_deref())
                     .bind(amr_gene)
                     .bind(serotype)
                     .bind(min_qscore)
+                    .bind(taxon_id)
                     .fetch_one(p)
                     .await?
             }
@@ -382,6 +398,8 @@ impl BeaconRepo {
         drs_object_id: Option<&str>,
         dataset_id: Option<&str>,
     ) -> Result<()> {
+        let organism = ferrum_core::normalize_organism(organism);
+        let organism = organism.as_str();
         let amr_json = serde_json::to_value(amr_genes).unwrap_or(serde_json::json!([]));
         match &self.pool {
             FerrumPool::Postgres(p) => {
