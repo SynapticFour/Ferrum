@@ -2,8 +2,8 @@ apiVersion: v2
 name: ferrum
 description: On-premises GA4GH data/compute gateway (DRS, WES, TES, TRS, Beacon, htsget)
 type: application
-version: 0.3.25
-appVersion: "0.3.25"
+version: 0.4.0
+appVersion: "0.4.0"
 keywords:
   - ga4gh
   - bioinformatics
