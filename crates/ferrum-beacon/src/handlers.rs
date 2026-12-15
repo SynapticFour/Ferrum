@@ -120,13 +120,6 @@ fn parse_granularity(granularity: Option<&str>) -> Result<VariantGranularity> {
     }
 }
 
-#[derive(Debug, Serialize, ToSchema)]
-pub struct BeaconInfoResponse {
-    pub id: String,
-    pub name: String,
-    pub api_version: String,
-}
-
 #[derive(Debug, Deserialize, ToSchema)]
 pub struct VariantQueryRequest {
     pub assembly_id: Option<String>,
@@ -179,7 +172,7 @@ impl VariantQueryResponse {
         }
     }
 
-    fn info_mut(&mut self) -> &mut serde_json::Map<String, serde_json::Value> {
+    pub(crate) fn info_mut(&mut self) -> &mut serde_json::Map<String, serde_json::Value> {
         let info = self
             .info
             .get_or_insert_with(|| serde_json::Value::Object(Default::default()));
@@ -315,40 +308,142 @@ pub struct PathogenFilterParams {
     pub min_qscore: Option<f32>,
 }
 
+/// Beacon identifier (reverse domain), used in `meta.beaconId` and `/info`.
+pub const BEACON_ID: &str = "org.ga4gh.ferrum.beacon";
+const BEACON_API_VERSION: &str = "v2.0.0";
+const SPEC_LABEL: &str = "Beacon v2.0.0";
+
+/// `prod`, `test`, `dev` or `staging` (Beacon v2 `environment`); `FERRUM_BEACON_ENVIRONMENT`,
+/// default `prod`.
+fn beacon_environment() -> String {
+    match std::env::var("FERRUM_BEACON_ENVIRONMENT")
+        .unwrap_or_default()
+        .trim()
+        .to_ascii_lowercase()
+        .as_str()
+    {
+        e @ ("test" | "dev" | "staging") => e.to_string(),
+        _ => "prod".to_string(),
+    }
+}
+
+fn production_status() -> &'static str {
+    match beacon_environment().as_str() {
+        "dev" => "DEV",
+        "test" | "staging" => "TEST",
+        _ => "PROD",
+    }
+}
+
+/// Public origin for absolute URLs in `/map` (`FERRUM_PUBLIC_BASE_URL`); relative when unset.
+fn public_base() -> String {
+    std::env::var("FERRUM_PUBLIC_BASE_URL")
+        .map(|s| s.trim().trim_end_matches('/').to_string())
+        .unwrap_or_default()
+}
+
+/// `meta` of Beacon v2 informational responses.
+fn informational_meta() -> serde_json::Value {
+    serde_json::json!({
+        "beaconId": BEACON_ID,
+        "apiVersion": BEACON_API_VERSION,
+        "returnedSchemas": []
+    })
+}
+
+/// Entry types this Beacon serves (Beacon v2 default model).
+fn entry_types() -> serde_json::Value {
+    serde_json::json!({
+        "genomicVariant": {
+            "id": "genomicVariant",
+            "name": "Genomic Variants",
+            "description": "Genomic variants; pathogen annotations are queried here with Beacon filters (see /filtering_terms).",
+            "ontologyTermForThisType": { "id": "ENSGLOSSARY:0000092", "label": "Variant" },
+            "partOfSpecification": SPEC_LABEL,
+            "defaultSchema": {
+                "id": "ga4gh-beacon-variant-v2.0.0",
+                "name": "Default schema for a genomic variation",
+                "referenceToSchemaDefinition": "https://raw.githubusercontent.com/ga4gh-beacon/beacon-v2/main/models/json/beacon-v2-default-model/genomicVariations/defaultSchema.json",
+                "schemaVersion": "v2.0.0"
+            },
+            "nonFilteredQueriesAllowed": true
+        }
+    })
+}
+
+/// GA4GH service-info of the Beacon (`type` group `org.ga4gh`, artifact `beacon`).
 #[utoipa::path(get, path = "/service-info", responses((status = 200)))]
 pub async fn get_service_info() -> Json<serde_json::Value> {
     Json(serde_json::json!({
-        "meta": beacon_meta_base(),
         "id": "ferrum-beacon",
         "name": "Ferrum Beacon v2",
+        "type": { "group": "org.ga4gh", "artifact": "beacon", "version": BEACON_API_VERSION },
+        "organization": { "name": "Ferrum", "url": "https://github.com/SynapticFour/Ferrum" },
         "version": env!("CARGO_PKG_VERSION"),
+        "environment": beacon_environment(),
     }))
 }
 
-#[utoipa::path(get, path = "/info", responses((status = 200, body = BeaconInfoResponse)))]
+/// Beacon v2 `beaconInfoResponse` (root `/` and `/info`).
+#[utoipa::path(get, path = "/info", responses((status = 200)))]
 pub async fn get_info() -> Json<serde_json::Value> {
     Json(serde_json::json!({
-        "meta": beacon_meta_base(),
-        "id": "ferrum-beacon",
-        "name": "Ferrum Beacon",
-        "api_version": "v2.0",
+        "meta": informational_meta(),
+        "response": {
+            "id": BEACON_ID,
+            "name": "Ferrum Beacon",
+            "apiVersion": BEACON_API_VERSION,
+            "environment": beacon_environment(),
+            "organization": { "id": "ferrum", "name": "Ferrum", "welcomeUrl": "https://github.com/SynapticFour/Ferrum" },
+            "description": "GA4GH Beacon v2 of a Ferrum node.",
+            "version": env!("CARGO_PKG_VERSION")
+        }
     }))
 }
 
-#[utoipa::path(get, path = "/map", responses((status = 200)))]
-pub async fn get_map(State(_state): State<Arc<AppState>>) -> Result<Json<serde_json::Value>> {
-    let map = serde_json::json!({
-        "endpointSets": {},
-        "entryTypes": {
-            "g_variants": { "open": true, "id": "g_variants" },
-            "individuals": { "open": true, "id": "individuals" },
-            "biosamples": { "open": true, "id": "biosamples" }
+/// Beacon v2 `beaconConfigurationResponse`.
+#[utoipa::path(get, path = "/configuration", responses((status = 200)))]
+pub async fn get_configuration() -> Json<serde_json::Value> {
+    Json(serde_json::json!({
+        "meta": informational_meta(),
+        "response": {
+            "$schema": "https://raw.githubusercontent.com/ga4gh-beacon/beacon-v2/main/framework/json/configuration/beaconConfigurationSchema.json",
+            "maturityAttributes": { "productionStatus": production_status() },
+            "securityAttributes": { "defaultGranularity": "boolean", "securityLevels": ["PUBLIC"] },
+            "entryTypes": entry_types()
         }
-    });
-    Ok(Json(map))
+    }))
 }
 
-#[utoipa::path(post, path = "/g_variants/query", request_body = VariantQueryRequest, responses((status = 200, body = VariantQueryResponse)))]
+/// Beacon v2 `beaconEntryTypesResponse`.
+#[utoipa::path(get, path = "/entry_types", responses((status = 200)))]
+pub async fn get_entry_types() -> Json<serde_json::Value> {
+    Json(serde_json::json!({
+        "meta": informational_meta(),
+        "response": { "entryTypes": entry_types() }
+    }))
+}
+
+/// Beacon v2 `beaconMapResponse`.
+#[utoipa::path(get, path = "/map", responses((status = 200)))]
+pub async fn get_map() -> Json<serde_json::Value> {
+    let root = format!("{}/ga4gh/beacon/v2", public_base());
+    Json(serde_json::json!({
+        "meta": informational_meta(),
+        "response": {
+            "$schema": "https://raw.githubusercontent.com/ga4gh-beacon/beacon-v2/main/framework/json/configuration/beaconMapSchema.json",
+            "endpointSets": {
+                "genomicVariant": {
+                    "entryType": "genomicVariant",
+                    "rootUrl": format!("{root}/g_variants"),
+                    "filteringTermsUrl": format!("{root}/filtering_terms")
+                }
+            }
+        }
+    }))
+}
+
+#[utoipa::path(post, path = "/g_variants", request_body = VariantQueryRequest, responses((status = 200, body = VariantQueryResponse)))]
 pub async fn query_variants(
     State(state): State<Arc<AppState>>,
     auth: Option<Extension<ferrum_core::AuthClaims>>,
@@ -883,7 +978,9 @@ pub async fn get_g_variants(
         requester,
     )
     .await;
-    resp.info = info;
+    if let Some(serde_json::Value::Object(local)) = info {
+        resp.info_mut().extend(local);
+    }
     Ok(resp.into_response_with_legacy(pathogen.legacy))
 }
 
@@ -978,7 +1075,7 @@ mod tests {
     }
 }
 
-#[utoipa::path(post, path = "/individuals/query", responses((status = 200)))]
+#[utoipa::path(post, path = "/individuals", responses((status = 200)))]
 pub async fn query_individuals() -> Json<serde_json::Value> {
     Json(serde_json::json!({
         "meta": beacon_meta_base(),
@@ -986,7 +1083,7 @@ pub async fn query_individuals() -> Json<serde_json::Value> {
     }))
 }
 
-#[utoipa::path(post, path = "/biosamples/query", responses((status = 200)))]
+#[utoipa::path(post, path = "/biosamples", responses((status = 200)))]
 pub async fn query_biosamples() -> Json<serde_json::Value> {
     Json(serde_json::json!({
         "meta": beacon_meta_base(),

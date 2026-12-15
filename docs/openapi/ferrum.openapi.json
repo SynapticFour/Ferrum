@@ -40,12 +40,40 @@
         }
       }
     },
-    "/ga4gh/beacon/v2/biosamples/query": {
+    "/ga4gh/beacon/v2/biosamples": {
       "post": {
         "tags": [
           "handlers"
         ],
         "operationId": "query_biosamples",
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/ga4gh/beacon/v2/configuration": {
+      "get": {
+        "tags": [
+          "handlers"
+        ],
+        "summary": "Beacon v2 `beaconConfigurationResponse`.",
+        "operationId": "get_configuration",
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/ga4gh/beacon/v2/entry_types": {
+      "get": {
+        "tags": [
+          "handlers"
+        ],
+        "summary": "Beacon v2 `beaconEntryTypesResponse`.",
+        "operationId": "get_entry_types",
         "responses": {
           "200": {
             "description": ""
@@ -67,7 +95,7 @@
         }
       }
     },
-    "/ga4gh/beacon/v2/g_variants/query": {
+    "/ga4gh/beacon/v2/g_variants": {
       "post": {
         "tags": [
           "handlers"
@@ -97,7 +125,7 @@
         }
       }
     },
-    "/ga4gh/beacon/v2/individuals/query": {
+    "/ga4gh/beacon/v2/individuals": {
       "post": {
         "tags": [
           "handlers"
@@ -115,17 +143,11 @@
         "tags": [
           "handlers"
         ],
+        "summary": "Beacon v2 `beaconInfoResponse` (root `/` and `/info`).",
         "operationId": "get_info",
         "responses": {
           "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/BeaconInfoResponse"
-                }
-              }
-            }
+            "description": ""
           }
         }
       }
@@ -135,6 +157,7 @@
         "tags": [
           "handlers"
         ],
+        "summary": "Beacon v2 `beaconMapResponse`.",
         "operationId": "get_map",
         "responses": {
           "200": {
@@ -148,6 +171,7 @@
         "tags": [
           "handlers"
         ],
+        "summary": "GA4GH service-info of the Beacon (`type` group `org.ga4gh`, artifact `beacon`).",
         "operationId": "get_service_info",
         "responses": {
           "200": {
@@ -1741,25 +1765,6 @@
             "type": "integer",
             "format": "int64",
             "nullable": true
-          }
-        }
-      },
-      "BeaconInfoResponse": {
-        "type": "object",
-        "required": [
-          "id",
-          "name",
-          "api_version"
-        ],
-        "properties": {
-          "api_version": {
-            "type": "string"
-          },
-          "id": {
-            "type": "string"
-          },
-          "name": {
-            "type": "string"
           }
         }
       },

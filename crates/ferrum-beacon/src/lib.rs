@@ -27,13 +27,14 @@ use crate::repo::BeaconRepo;
         handlers::get_service_info,
         handlers::get_info,
         handlers::get_map,
+        handlers::get_configuration,
+        handlers::get_entry_types,
         handlers::get_filtering_terms,
         handlers::query_variants,
         handlers::query_individuals,
         handlers::query_biosamples,
     ),
     components(schemas(
-        handlers::BeaconInfoResponse,
         handlers::VariantQueryRequest,
         handlers::VariantQueryResponse,
         handlers::BeaconBooleanSummary,
@@ -42,22 +43,25 @@ use crate::repo::BeaconRepo;
 )]
 pub struct BeaconApiDoc;
 
-/// Returns a router that responds 503 when Beacon is not configured.
-pub fn router_unconfigured() -> Router {
-    Router::new().fallback(|| async {
-        (
-            axum::http::StatusCode::SERVICE_UNAVAILABLE,
-            "Beacon not configured",
-        )
-    })
+/// Returns routers that respond 503 when Beacon is not configured.
+pub fn routers_unconfigured() -> ferrum_core::ServiceRouters {
+    let unconfigured = || {
+        Router::new().fallback(|| async {
+            (
+                axum::http::StatusCode::SERVICE_UNAVAILABLE,
+                "Beacon not configured",
+            )
+        })
+    };
+    ferrum_core::ServiceRouters::unconfigured(unconfigured(), unconfigured())
 }
 
-/// Returns the Beacon v2 router. Requires a database pool. Mount at /ga4gh/beacon/v2 in gateway.
+/// Spec and Ferrum-only routes in one router at the root (standalone binary and tests).
 pub fn router(pool: ferrum_core::FerrumPool) -> Router {
     router_with_services(pool, None, None, None, None)
 }
 
-/// Beacon router with optional Outbreak Mode integration for emergency access audit.
+/// Same as [`router`], with Outbreak Mode integration for emergency access audit.
 pub fn router_with_outbreak(
     pool: ferrum_core::FerrumPool,
     outbreak: Option<std::sync::Arc<OutbreakService>>,
@@ -65,7 +69,7 @@ pub fn router_with_outbreak(
     router_with_services(pool, outbreak, None, None, None)
 }
 
-/// Beacon router with outbreak, federation, residency audit, and reference registry integration.
+/// Spec and Ferrum-only routes in one router at the root, with all integrations.
 pub fn router_with_services(
     pool: ferrum_core::FerrumPool,
     outbreak: Option<std::sync::Arc<OutbreakService>>,
@@ -73,6 +77,27 @@ pub fn router_with_services(
     residency_audit: Option<std::sync::Arc<ResidencyAuditLog>>,
     reference_registry: Option<std::sync::Arc<ferrum_reference::ReferenceRegistry>>,
 ) -> Router {
+    routers_with_services(
+        pool,
+        outbreak,
+        federation,
+        residency_audit,
+        reference_registry,
+    )
+    .combined()
+}
+
+/// Beacon routers (ADR-042). `spec` (Beacon v2 framework: root, info, service-info,
+/// configuration, entry_types, map, filtering_terms, GET/POST g_variants, POST individuals
+/// and biosamples) is mounted at `/ga4gh/beacon/v2`; `ext` (`POST /query` and the older
+/// `POST /g_variants/query`, `/individuals/query`, `/biosamples/query`) at `/api/v1/beacon`.
+pub fn routers_with_services(
+    pool: ferrum_core::FerrumPool,
+    outbreak: Option<std::sync::Arc<OutbreakService>>,
+    federation: Option<std::sync::Arc<FederationClient>>,
+    residency_audit: Option<std::sync::Arc<ResidencyAuditLog>>,
+    reference_registry: Option<std::sync::Arc<ferrum_reference::ReferenceRegistry>>,
+) -> ferrum_core::ServiceRouters {
     let state = Arc::new(handlers::AppState {
         repo: Arc::new(BeaconRepo::new(pool)),
         outbreak,
@@ -80,16 +105,21 @@ pub fn router_with_services(
         residency_audit,
         reference_registry,
     });
-    Router::new()
+    let spec = Router::new()
+        .route("/", get(handlers::get_info))
         .route("/service-info", get(handlers::get_service_info))
         .route("/info", get(handlers::get_info))
+        .route("/configuration", get(handlers::get_configuration))
+        .route("/entry_types", get(handlers::get_entry_types))
         .route("/map", get(handlers::get_map))
         .route("/filtering_terms", get(handlers::get_filtering_terms))
-        .route("/query", post(handlers::query_variants))
-        .route("/g_variants", get(handlers::get_g_variants))
-        .route("/g_variants/query", post(handlers::query_variants))
-        .route("/individuals/query", post(handlers::query_individuals))
-        .route("/biosamples/query", post(handlers::query_biosamples))
+        // Beacon v2: GET with query parameters, POST with a request body, same path.
+        .route(
+            "/g_variants",
+            get(handlers::get_g_variants).post(handlers::query_variants),
+        )
+        .route("/individuals", post(handlers::query_individuals))
+        .route("/biosamples", post(handlers::query_biosamples))
         .merge(
             SwaggerUi::new("/swagger-ui")
                 .url(
@@ -98,5 +128,13 @@ pub fn router_with_services(
                 )
                 .config(Config::new(["/ga4gh/beacon/v2/openapi.json"])),
         )
-        .with_state(state)
+        .with_state(state.clone());
+    // Not Beacon framework paths: the generic POST /query and the older `/…/query` forms.
+    let ext = Router::new()
+        .route("/query", post(handlers::query_variants))
+        .route("/g_variants/query", post(handlers::query_variants))
+        .route("/individuals/query", post(handlers::query_individuals))
+        .route("/biosamples/query", post(handlers::query_biosamples))
+        .with_state(state);
+    ferrum_core::ServiceRouters::new(spec, ext)
 }

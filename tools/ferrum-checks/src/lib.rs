@@ -285,7 +285,7 @@ async fn ont(ctx: &mut Ctx<'_>) {
     });
     let req = ctx
         .http
-        .post(ctx.url("/ga4gh/beacon/v2/g_variants/query"))
+        .post(ctx.url("/ga4gh/beacon/v2/g_variants"))
         .json(&body);
     match ctx.json(req).await {
         Ok((v, headers)) => {

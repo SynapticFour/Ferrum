@@ -388,17 +388,23 @@ pub fn app(
                     .clone()
                     .map(|pool| Arc::new(ferrum_reference::ReferenceRegistry::new(pool)))
             });
-        let beacon_router = match beacon_params {
-            Some(pool) => ferrum_beacon::router_with_services(
+        let beacon_routers = match beacon_params {
+            Some(pool) => ferrum_beacon::routers_with_services(
                 pool,
                 outbreak_service.clone(),
                 federation,
                 residency_audit.clone(),
                 reference_registry.clone(),
             ),
-            None => ferrum_beacon::router_unconfigured(),
+            None => ferrum_beacon::routers_unconfigured(),
         };
-        app = app.nest("/ga4gh/beacon/v2", beacon_router);
+        app = ferrum_core::mount_service(
+            app,
+            "/ga4gh/beacon/v2",
+            "/api/v1/beacon",
+            beacon_routers,
+            KEEP_EXTENSION_ALIASES,
+        );
         if let Some(svc) = outbreak_service {
             app = app.nest(
                 "/api/v1/outbreak",
@@ -603,7 +609,9 @@ pub fn app(
                             || path.starts_with("/api/v1/trs")
                         {
                             cfg!(feature = "full") && cfg.services.enable_trs
-                        } else if path.starts_with("/ga4gh/beacon/v2") {
+                        } else if path.starts_with("/ga4gh/beacon/v2")
+                            || path.starts_with("/api/v1/beacon")
+                        {
                             cfg.services.enable_beacon
                         } else if path.starts_with("/passports/v1") {
                             cfg!(feature = "full") && cfg.services.enable_passports

@@ -66,7 +66,7 @@ fn healthy_gateway() -> Router {
                 Json(json!({ "id": id, "ont_metrics": { "mean_qscore": 12.5 } }))
             }),
         )
-        .route("/ga4gh/beacon/v2/g_variants/query", post(beacon))
+        .route("/ga4gh/beacon/v2/g_variants", post(beacon))
 }
 
 #[tokio::test]
@@ -98,7 +98,7 @@ async fn too_few_references_and_deprecated_beacon_answer_fail() {
             get(|| async { Json(json!({ "id": "x" })) }),
         )
         .route(
-            "/ga4gh/beacon/v2/g_variants/query",
+            "/ga4gh/beacon/v2/g_variants",
             post(|| async {
                 let mut h = HeaderMap::new();
                 h.insert("deprecation", "@1".parse().unwrap());

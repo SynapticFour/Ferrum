@@ -51,7 +51,7 @@
       { "method": "GET", "path": "/cohorts/v1/phenotype-schema", "ui": "AddCohortSampleDialog" }
     ],
     "beacon": [
-      { "method": "POST", "path": "/ga4gh/beacon/v2/g_variants/query", "ui": "BeaconExplorer" }
+      { "method": "POST", "path": "/ga4gh/beacon/v2/g_variants", "ui": "BeaconExplorer" }
     ],
     "access": [
       { "method": "GET", "path": "/access/v1/status", "ui": "AccessManagement" },

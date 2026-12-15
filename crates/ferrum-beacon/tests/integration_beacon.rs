@@ -383,8 +383,8 @@ async fn beacon_routes_and_shapes() {
     let (status, json) = get_json(&app, "/info").await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(
-        json.get("id").and_then(|v| v.as_str()),
-        Some("ferrum-beacon")
+        json.pointer("/response/id").and_then(|v| v.as_str()),
+        Some("org.ga4gh.ferrum.beacon")
     );
 
     let (status, _) = get_json(&app, "/service-info").await;
@@ -392,7 +392,11 @@ async fn beacon_routes_and_shapes() {
 
     let (status, json) = get_json(&app, "/map").await;
     assert_eq!(status, StatusCode::OK);
-    assert!(json.get("entryTypes").is_some());
+    assert!(
+        json["response"]["endpointSets"]["genomicVariant"]["rootUrl"]
+            .as_str()
+            .is_some_and(|u| u.ends_with("/g_variants"))
+    );
 
     let (status, json) = post_json(&app, "/individuals/query", serde_json::json!({})).await;
     assert_eq!(status, StatusCode::OK);
@@ -746,14 +750,18 @@ async fn beacon_integration_matrix_min_20_checks() {
     let (status, json) = get_json(&app, "/info").await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(
-        json.get("id").and_then(|v| v.as_str()),
-        Some("ferrum-beacon")
+        json.pointer("/response/id").and_then(|v| v.as_str()),
+        Some("org.ga4gh.ferrum.beacon")
     );
 
     // 18) /map includes entryTypes.
     let (status, json) = get_json(&app, "/map").await;
     assert_eq!(status, StatusCode::OK);
-    assert!(json.get("entryTypes").is_some());
+    assert!(
+        json["response"]["endpointSets"]["genomicVariant"]["rootUrl"]
+            .as_str()
+            .is_some_and(|u| u.ends_with("/g_variants"))
+    );
 
     // 19) /individuals/query returns individuals array.
     let (status, json) = post_json(&app, "/individuals/query", serde_json::json!({})).await;
@@ -902,13 +910,17 @@ async fn test_beacon_schema_field() {
     seed_fixtures(&pool).await;
     let app = router(FerrumPool::Postgres(pool.clone()));
 
+    // service-info is GA4GH service-info (no Beacon meta); /info carries informational meta.
     let (status, json) = get_json(&app, "/service-info").await;
     assert_eq!(status, StatusCode::OK);
-    assert_beacon_meta_schema(&json);
+    assert_eq!(
+        json.pointer("/type/artifact").and_then(|v| v.as_str()),
+        Some("beacon")
+    );
 
     let (status, json) = get_json(&app, "/info").await;
     assert_eq!(status, StatusCode::OK);
-    assert_beacon_meta_schema(&json);
+    assert!(json.pointer("/meta/beaconId").is_some());
 
     let positive_params = serde_json::json!({
         "assemblyId": "GRCh38",
