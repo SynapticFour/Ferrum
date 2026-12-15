@@ -342,3 +342,38 @@ async fn service_info_has_no_custom_filtering_terms() {
     let (_, _, json) = call(app, get("/service-info")).await;
     assert!(json.get("filteringTerms").is_none());
 }
+
+/// Beacon v2 request bodies: `requestParameters` is optional, and `requestedGranularity`
+/// sits on `query`.
+#[tokio::test]
+async fn spec_request_body_without_request_parameters() {
+    let app = router(pool_with_taxon().await);
+    let body = serde_json::json!({
+        "meta": { "apiVersion": "v2.0.0" },
+        "query": {
+            "filters": [{ "id": "NCBITaxon:573" }],
+            "requestedGranularity": "count"
+        }
+    });
+    let req = Request::builder()
+        .method(Method::POST)
+        .uri("/g_variants")
+        .header("content-type", "application/json")
+        .body(axum::body::Body::from(serde_json::to_vec(&body).unwrap()))
+        .unwrap();
+    let (status, _, json) = call(app.clone(), req).await;
+    assert_eq!(status, StatusCode::OK, "{json}");
+    assert_eq!(json["responseSummary"]["numTotalResults"], 1);
+
+    // Filters only, default granularity (boolean).
+    let body = serde_json::json!({ "query": { "filters": [{ "id": "NCBITaxon:573" }] } });
+    let req = Request::builder()
+        .method(Method::POST)
+        .uri("/g_variants")
+        .header("content-type", "application/json")
+        .body(axum::body::Body::from(serde_json::to_vec(&body).unwrap()))
+        .unwrap();
+    let (status, _, json) = call(app, req).await;
+    assert_eq!(status, StatusCode::OK, "{json}");
+    assert_eq!(json["responseSummary"]["exists"], true);
+}

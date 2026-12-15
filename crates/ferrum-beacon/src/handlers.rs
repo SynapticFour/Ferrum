@@ -226,21 +226,27 @@ pub struct VariantQueryResult {
 // Learned from HelixTest: Beacon v2 `/query` payload is wrapped.
 // HelixTest sends:
 // { "meta": { "apiVersion": "v2.0.0" }, "query": { "requestParameters": {...} } }
+// Beacon v2 `beaconRequestBody`: `query` and everything in it is optional, and
+// `requestedGranularity` belongs to `query` (Ferrum also reads it from `requestParameters`).
 #[derive(Debug, Deserialize)]
 pub struct BeaconQueryEnvelope {
+    #[serde(default)]
     pub meta: serde_json::Value,
+    #[serde(default)]
     pub query: BeaconQuery,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Default, Deserialize)]
 pub struct BeaconQuery {
     #[serde(rename = "filters")]
     pub filters: Option<Vec<BeaconFilterExpr>>,
-    #[serde(rename = "requestParameters")]
+    #[serde(rename = "requestParameters", default)]
     pub request_parameters: BeaconRequestParameters,
+    #[serde(rename = "requestedGranularity", default)]
+    pub requested_granularity: Option<String>,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Default, Deserialize)]
 pub struct BeaconRequestParameters {
     #[serde(rename = "assemblyId")]
     pub assembly_id: Option<String>,
@@ -280,7 +286,10 @@ fn envelope_to_variant_query_with_filters(
 ) {
     let BeaconQueryEnvelope { query, .. } = envelope;
     let filters = query.filters.unwrap_or_default();
-    let p = query.request_parameters;
+    let mut p = query.request_parameters;
+    if query.requested_granularity.is_some() {
+        p.requested_granularity = query.requested_granularity;
+    }
     let pathogen = PathogenFilterParams {
         legacy: p.organism.is_some()
             || p.amr_gene.is_some()
