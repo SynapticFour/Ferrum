@@ -246,3 +246,88 @@ async fn test_emergency_access_rejects_lookalike_issuers() {
         .await
         .unwrap());
 }
+
+/// Emergency recipients by verified affiliation (`role@institution`), so one broker can
+/// carry several institutions. A subject string never matches a domain.
+#[tokio::test]
+async fn test_emergency_access_by_affiliation() {
+    use ferrum_core::RecipientIdentity as R;
+    let pool = sqlx::sqlite::SqlitePoolOptions::new()
+        .connect("sqlite::memory:")
+        .await
+        .unwrap();
+    sqlx::migrate!("../ferrum-embed/migrations")
+        .run(&pool)
+        .await
+        .unwrap();
+    let svc = ferrum_core::OutbreakService::new(
+        ferrum_core::FerrumPool::Sqlite(pool),
+        ferrum_core::OutbreakConfig {
+            enabled: true,
+            policies: vec![ferrum_core::OutbreakPolicy {
+                name: "cholera".into(),
+                trigger_pathogen: "Vibrio cholerae".into(),
+                emergency_recipients: vec!["ph-partner.example".into()],
+                access_level: "beacon_only".into(),
+                gisaid_auto_package: false,
+            }],
+        },
+    );
+    svc.activate(&ferrum_core::ActivateRequest {
+        policy: "cholera".into(),
+        activated_by: "ops".into(),
+    })
+    .await
+    .unwrap();
+    let broker = "https://broker.demo.example";
+
+    let partner = [
+        R::Issuer(broker),
+        R::Subject("u-1"),
+        R::Affiliation("member@ph-partner.example"),
+    ];
+    let m = svc
+        .emergency_access(&partner, "Vibrio cholerae")
+        .await
+        .unwrap();
+    assert_eq!(m.len(), 1);
+    assert_eq!(m[0].recipient, "ph-partner.example");
+    assert_eq!(m[0].identity, "member@ph-partner.example");
+    // Subdomain of the institution.
+    let sub = [R::Affiliation("staff@lab.ph-partner.example")];
+    assert_eq!(
+        svc.emergency_access(&sub, "Vibrio cholerae")
+            .await
+            .unwrap()
+            .len(),
+        1
+    );
+
+    // Same broker, other institution: no access.
+    let other = [
+        R::Issuer(broker),
+        R::Affiliation("researcher@university.example"),
+    ];
+    assert!(svc
+        .emergency_access(&other, "Vibrio cholerae")
+        .await
+        .unwrap()
+        .is_empty());
+    // A chosen subject or a look-alike institution does not match the domain.
+    let sneaky = [
+        R::Subject("eve@ph-partner.example"),
+        R::Affiliation("member@ph-partner.example.evil.example"),
+        R::Affiliation("@ph-partner.example"),
+    ];
+    assert!(svc
+        .emergency_access(&sneaky, "Vibrio cholerae")
+        .await
+        .unwrap()
+        .is_empty());
+    // Other organism: no access.
+    assert!(svc
+        .emergency_access(&partner, "Mycobacterium tuberculosis")
+        .await
+        .unwrap()
+        .is_empty());
+}

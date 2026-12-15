@@ -833,28 +833,24 @@ async fn pathogen_visibility(
             .map(|d| d.id.clone())
             .collect();
         let organism_name = resolve_organism_name(state, organism).await;
-        if let (Some(outbreak), Some(recipient), Some(organism)) = (
-            state.outbreak.as_ref(),
-            claims.recipient_identity(),
-            organism_name.as_deref(),
-        ) {
-            if outbreak
-                .emergency_beacon_access(recipient, organism)
+        if let (Some(outbreak), Some(organism)) =
+            (state.outbreak.as_ref(), organism_name.as_deref())
+        {
+            let matches = outbreak
+                .emergency_access(&claims.recipient_identities(), organism)
                 .await
-                .unwrap_or(false)
-            {
-                viewer.emergency = true;
-                for policy in outbreak.active_policies().await.unwrap_or_default() {
-                    let _ = outbreak
-                        .audit_beacon_query(
-                            &policy,
-                            claims.sub().unwrap_or("unknown"),
-                            recipient,
-                            organism,
-                            "pathogen_filter",
-                        )
-                        .await;
-                }
+                .unwrap_or_default();
+            viewer.emergency = !matches.is_empty();
+            for m in matches {
+                let _ = outbreak
+                    .audit_beacon_query(
+                        &m.policy,
+                        claims.sub().unwrap_or("unknown"),
+                        &m.identity,
+                        organism,
+                        "pathogen_filter",
+                    )
+                    .await;
             }
         }
     }

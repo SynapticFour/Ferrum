@@ -90,8 +90,8 @@ pub use organism::{
 };
 pub use outbreak::{
     build_gisaid_package, ActivateRequest, ActivationView, ApproveDownloadRequest,
-    DeactivateRequest, DownloadApprovalView, GisaidEntry, OutbreakAuditView, OutbreakService,
-    PathogenPackageRow,
+    DeactivateRequest, DownloadApprovalView, EmergencyMatch, GisaidEntry, OutbreakAuditView,
+    OutbreakService, PathogenPackageRow, RecipientIdentity,
 };
 pub use pipeline::{
     classify_htsget_file, is_htsget_supported, is_vcf_like, HtsgetFileKind, PipelineConfig,

@@ -171,6 +171,28 @@ impl AuthClaims {
         self.issuer().or_else(|| self.sub())
     }
 
+    /// Identities for matching Outbreak Mode `emergency_recipients`: issuer, subject, and
+    /// verified affiliations (`AffiliationAndRole` visa values and broker groups).
+    pub fn recipient_identities(&self) -> Vec<crate::outbreak::RecipientIdentity<'_>> {
+        use crate::outbreak::RecipientIdentity as R;
+        let mut ids = Vec::new();
+        if let Some(iss) = self.issuer() {
+            ids.push(R::Issuer(iss));
+        }
+        if let Some(sub) = self.sub() {
+            ids.push(R::Subject(sub));
+        }
+        if let AuthClaims::Passport { claims, visas, .. } = self {
+            for v in visas.iter().filter(|v| v.r#type == "AffiliationAndRole") {
+                ids.push(R::Affiliation(v.value.as_str()));
+            }
+            for g in claims.groups.iter().flatten() {
+                ids.push(R::Affiliation(g.as_str()));
+            }
+        }
+        ids
+    }
+
     /// True for the placeholder identity the auth layer injects when no token was sent and
     /// auth is not required. It is not a signed-in user (Beacon `registered` access, F11).
     pub fn is_injected_demo_user(&self) -> bool {

@@ -28,7 +28,7 @@ gisaid_auto_package = true
 | Field | Meaning |
 |-------|---------|
 | `trigger_pathogen` | Organism name matched against Beacon pathogen filters and DRS tags. Same organism after normalization (case ignored, `_` as space); no partial matches |
-| `emergency_recipients` | Passport issuer domains (`who.int` matches an issuer URL whose host is `who.int` or a subdomain of it) or exact recipient IDs (full issuer URL or `sub`; a trailing `/` is ignored). No substring matching. |
+| `emergency_recipients` | Institution domains or exact recipient IDs. A domain (`who.int`) matches the token issuer's host or a subdomain of it, and a verified affiliation `role@who.int` (an `AffiliationAndRole` visa or broker group), also `role@lab.who.int`. An exact ID matches an equal issuer URL, `sub` or affiliation (a trailing `/` is ignored on issuers). A `sub` never matches a domain, and there is no substring matching. |
 | `access_level` | `beacon_only` = yes/no Beacon queries bypass DAC; `full` tier still requires download approval |
 | `gisaid_auto_package` | Hint for operators to run the GISAID CLI (see below) |
 
@@ -37,7 +37,7 @@ gisaid_auto_package = true
 | Role | Visa / scope | Capability |
 |------|----------------|------------|
 | `outbreak_activator` | Passport visa `ferrum:outbreak_activator` | Activate/deactivate policies, approve downloads |
-| Emergency recipient | Passport issuer in `emergency_recipients` | Beacon yes/no queries for `trigger_pathogen` while policy active |
+| Emergency recipient | Issuer or verified affiliation in `emergency_recipients` | Beacon yes/no queries for `trigger_pathogen` while policy active |
 | Admin | `ferrum:admin` | Same as activator |
 
 ## HTTP API

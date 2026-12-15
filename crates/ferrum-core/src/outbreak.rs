@@ -275,6 +275,42 @@ impl OutbreakService {
     }
 
     /// Record a Beacon query under outbreak mode.
+    /// Emergency access for a requester with several identities (issuer, subject, verified
+    /// affiliations). One entry per active policy for `pathogen` whose recipients name the
+    /// requester; empty when none does.
+    pub async fn emergency_access(
+        &self,
+        identities: &[RecipientIdentity<'_>],
+        pathogen: &str,
+    ) -> Result<Vec<EmergencyMatch>> {
+        let mut out = Vec::new();
+        if !self.config.enabled {
+            return Ok(out);
+        }
+        for policy_name in self.active_policies().await? {
+            let Some(policy) = self.config.policy_by_name(&policy_name) else {
+                continue;
+            };
+            if !pathogen_matches(&policy.trigger_pathogen, pathogen) {
+                continue;
+            }
+            let hit = policy.emergency_recipients.iter().find_map(|r| {
+                identities
+                    .iter()
+                    .find(|id| identity_matches(r, **id))
+                    .map(|id| (r.clone(), id.as_str().to_string()))
+            });
+            if let Some((recipient, identity)) = hit {
+                out.push(EmergencyMatch {
+                    policy: policy_name,
+                    recipient,
+                    identity,
+                });
+            }
+        }
+        Ok(out)
+    }
+
     pub async fn audit_beacon_query(
         &self,
         policy_name: &str,
@@ -705,6 +741,80 @@ fn gisaid_field(meta: Option<&Value>, key: &str, fallback: &str) -> String {
 /// Same organism after normalization; no substring matching (see [`crate::organism`]).
 fn pathogen_matches(policy_pathogen: &str, query_pathogen: &str) -> bool {
     crate::organism::organisms_match(policy_pathogen, query_pathogen)
+}
+
+/// One identity of a requester, for matching `emergency_recipients`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RecipientIdentity<'a> {
+    /// Token issuer (`iss`). A domain entry matches its host or a subdomain.
+    Issuer(&'a str),
+    /// Subject (`sub`). Only an equal entry matches: anyone can choose a subject string.
+    Subject(&'a str),
+    /// A verified affiliation (`AffiliationAndRole` visa value or broker group), GA4GH form
+    /// `role@institution`. A domain entry matches the institution or a subdomain of it.
+    Affiliation(&'a str),
+}
+
+impl RecipientIdentity<'_> {
+    pub fn as_str(&self) -> &str {
+        match self {
+            Self::Issuer(s) | Self::Subject(s) | Self::Affiliation(s) => s,
+        }
+    }
+}
+
+/// Which policy let a requester in, through which configured recipient and identity.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EmergencyMatch {
+    pub policy: String,
+    /// The `emergency_recipients` entry that matched.
+    pub recipient: String,
+    /// The requester's identity that matched it.
+    pub identity: String,
+}
+
+fn identity_matches(configured: &str, identity: RecipientIdentity<'_>) -> bool {
+    match identity {
+        RecipientIdentity::Issuer(iss) => recipient_matches(configured, iss),
+        RecipientIdentity::Subject(sub) => {
+            let (c, s) = (configured.trim(), sub.trim());
+            !c.is_empty() && c == s
+        }
+        RecipientIdentity::Affiliation(aff) => {
+            let (c, a) = (configured.trim(), aff.trim());
+            if c.is_empty() || a.is_empty() {
+                return false;
+            }
+            if c == a {
+                return true;
+            }
+            match (as_domain(c), a.rsplit_once('@')) {
+                (Some(domain), Some((role, institution))) if !role.is_empty() => {
+                    let host = institution.trim_end_matches('.').to_ascii_lowercase();
+                    is_plain_host(&host) && host_in_domain(&host, &domain)
+                }
+                _ => false,
+            }
+        }
+    }
+}
+
+fn is_plain_host(s: &str) -> bool {
+    !s.is_empty()
+        && s.contains('.')
+        && s.chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '-')
+}
+
+/// `who.int` (lower-cased) when `configured` is a bare domain, else `None`.
+fn as_domain(configured: &str) -> Option<String> {
+    let c = configured.trim();
+    (!c.contains("://") && !c.contains('/') && is_plain_host(c))
+        .then(|| c.trim_end_matches('.').to_ascii_lowercase())
+}
+
+fn host_in_domain(host: &str, domain: &str) -> bool {
+    host == domain || host.ends_with(&format!(".{domain}"))
 }
 
 /// `configured` is an issuer domain (`who.int`) or an exact recipient identifier (issuer URL
