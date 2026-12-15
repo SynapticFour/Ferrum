@@ -4,6 +4,8 @@ All notable changes to this project will be documented in this file. The format 
 
 ## [Unreleased]
 
+- Helm (`values.yaml` tag, chart `version`/`appVersion`), `deploy/.env.example` and the demo compose use the published v0.4.0 images: gateway `v0.4.0-full-infra@sha256:65994db4aa80a6b420482026f8a47d1df8ed104812268867de437b112e76ae12` and UI `v0.4.0@sha256:727151a86c95b621d76cd7b1cb08577af4ebd615a6e0c412f43a92c085542aae`, multi-arch indexes from image workflow 49571296737.
+
 ## [0.4.0] - 2026-12-15
 
 Tag `v0.4.0`. GA4GH paths now carry only the specification (ADR-042): Ferrum-only endpoints moved to `/api/v1/...`. The old paths still answer in this release as deprecated aliases (`Deprecation`, `Sunset: Fri, 15 Jan 2027`, `Link: rel="successor-version"`) and are removed in the next release. Switch clients to the path in the `Link` header. Also: Beacon v2 framework endpoints and spec filters, Outbreak Mode read API, checksums at object creation, one OpenAPI document per GA4GH product. Two security fixes: emergency recipients and Outbreak organisms no longer match by substring; check `emergency_recipients` and outbreak policies that relied on partial strings. Pins ga4gh-infra `ga4gh-infra-v0.2.16`, HelixTest v0.2.1 (GA4GH-only checks) and Solum v0.1.3. Helm, `deploy/.env.example` and the demo compose keep the published v0.3.25 images until the image workflow publishes this tag.
