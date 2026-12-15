@@ -11,9 +11,10 @@ default = ["s3"]
 # S3-compatible backend (AWS SDK). Off in local-only builds (ferrum-mobile,
 # gateway without the `s3` feature): the SDK is a large share of the binary.
 s3 = ["dep:aws-config", "dep:aws-credential-types", "dep:aws-sdk-s3", "dep:aws-smithy-types"]
-opendal = ["dep:opendal"]
+opendal = ["dep:opendal", "dep:tokio-util"]
 
 [dev-dependencies]
+tempfile = "3"
 tokio.workspace = true
 
 [dependencies]
@@ -26,6 +27,7 @@ aws-sdk-s3 = { version = "1", optional = true, default-features = false, feature
 aws-smithy-types = { version = "1", optional = true }
 bytes = "1"
 tokio.workspace = true
+tokio-util = { version = "0.7", optional = true, features = ["compat"] }
 opendal = { version = "0.59", optional = true, default-features = false, features = [
     "services-s3",
     "services-fs",

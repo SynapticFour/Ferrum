@@ -1215,6 +1215,8 @@ dependencies = [
  "compression-core",
  "flate2",
  "memchr",
+ "zstd 0.14.4",
+ "zstd-safe 8.3.0",
 ]
 
 [[package]]
@@ -2096,6 +2098,7 @@ name = "ferrum-drs"
 version = "0.4.0"
 dependencies = [
  "anyhow",
+ "async-compression",
  "async-trait",
  "aws-config",
  "aws-sdk-s3",
@@ -2401,7 +2404,9 @@ dependencies = [
  "bytes",
  "ferrum-core",
  "opendal",
+ "tempfile",
  "tokio",
+ "tokio-util",
 ]
 
 [[package]]
@@ -2476,6 +2481,7 @@ dependencies = [
  "time",
  "tokio",
  "tokio-stream",
+ "tokio-util",
  "tower 0.4.13",
  "tracing",
  "tracing-subscriber",
