@@ -97,6 +97,29 @@ use utoipa_swagger_ui::{Config, SwaggerUi};
 )]
 pub struct DrsApiDoc;
 
+/// Operations in [`DrsApiDoc`] that are Ferrum-only (served under `/api/v1/drs`, ADR-042).
+/// Everything else in the document is defined by the GA4GH specification.
+pub const EXT_OPERATIONS: ferrum_core::openapi::ExtOperations = &[
+    ("get", "/objects"),
+    ("post", "/objects"),
+    ("put", "/objects/{object_id}"),
+    ("delete", "/objects/{object_id}"),
+    ("get", "/objects/{object_id}/stream"),
+    ("get", "/objects/{object_id}/contents"),
+    ("get", "/objects/{object_id}/provenance"),
+    ("post", "/ingest/file"),
+    ("post", "/ingest/url"),
+    ("post", "/ingest/batch"),
+];
+
+/// The GA4GH part of [`DrsApiDoc`], as served at `/ga4gh/.../openapi.json`.
+pub fn spec_openapi() -> utoipa::openapi::OpenApi {
+    ferrum_core::openapi::spec_only(
+        ferrum_core::openapi::publish_openapi(DrsApiDoc::openapi()),
+        EXT_OPERATIONS,
+    )
+}
+
 async fn list_objects_json(
     state: State<Arc<AppState>>,
     query: Query<ListObjectsQuery>,
@@ -173,10 +196,7 @@ pub fn routers(state: AppState) -> ferrum_core::ServiceRouters {
         )
         .merge(
             SwaggerUi::new("/swagger-ui")
-                .url(
-                    "/openapi.json",
-                    ferrum_core::openapi::publish_openapi(DrsApiDoc::openapi()),
-                )
+                .url("/openapi.json", spec_openapi())
                 .config(Config::new(["/ga4gh/drs/v1/openapi.json"])),
         )
         .with_state(state.clone());

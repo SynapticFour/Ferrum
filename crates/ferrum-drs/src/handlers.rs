@@ -230,8 +230,8 @@ pub async fn list_bundle_contents(
 /// Get access URL for an access_id (e.g. presigned URL).
 ///
 /// Returns **`application/json`** body [`AccessUrl`]: a **URL string** (`url`), optional `headers`,
-/// optional `expires_at` — **not** the object bytes. For raw octets use **`GET .../objects/{id}/stream`**
-/// (binary stream, see that operation).
+/// optional `expires_at` — **not** the object bytes. For raw octets Ferrum also offers **`GET /api/v1/drs/objects/{id}/stream`**
+/// (binary stream; Ferrum API, not part of DRS).
 ///
 /// **Storage:** `access_url` in the database may be a JSON string or `{"url":"…"}`; both are accepted.
 ///

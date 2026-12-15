@@ -1,0 +1,271 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "Ferrum — GA4GH Beacon v2",
+    "description": "The GA4GH Beacon v2 operations Ferrum implements, at the gateway path /ga4gh/beacon/v2. Only operations the specification defines are listed; Ferrum-only operations are in ferrum-api.openapi.json (ADR-042). The published specification is the source of truth: https://github.com/ga4gh-beacon/beacon-v2. Not official GA4GH certification.",
+    "contact": {
+      "name": "Synaptic Four",
+      "email": "contact@synapticfour.com"
+    },
+    "license": {
+      "name": "Apache-2.0",
+      "url": "https://github.com/SynapticFour/Ferrum/blob/main/LICENSE"
+    },
+    "version": "0.3.26"
+  },
+  "servers": [
+    {
+      "url": "/",
+      "description": "Paths are absolute from the Ferrum gateway origin (default http://127.0.0.1:8080)."
+    }
+  ],
+  "paths": {
+    "/ga4gh/beacon/v2/biosamples": {
+      "post": {
+        "tags": [
+          "handlers"
+        ],
+        "operationId": "query_biosamples",
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/ga4gh/beacon/v2/configuration": {
+      "get": {
+        "tags": [
+          "handlers"
+        ],
+        "summary": "Beacon v2 `beaconConfigurationResponse`.",
+        "operationId": "get_configuration",
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/ga4gh/beacon/v2/entry_types": {
+      "get": {
+        "tags": [
+          "handlers"
+        ],
+        "summary": "Beacon v2 `beaconEntryTypesResponse`.",
+        "operationId": "get_entry_types",
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/ga4gh/beacon/v2/filtering_terms": {
+      "get": {
+        "tags": [
+          "handlers"
+        ],
+        "summary": "Beacon v2 `GET /filtering_terms`: the pathogen filters this Beacon understands.",
+        "operationId": "get_filtering_terms",
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/ga4gh/beacon/v2/g_variants": {
+      "post": {
+        "tags": [
+          "handlers"
+        ],
+        "operationId": "query_variants",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VariantQueryRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VariantQueryResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/ga4gh/beacon/v2/individuals": {
+      "post": {
+        "tags": [
+          "handlers"
+        ],
+        "operationId": "query_individuals",
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/ga4gh/beacon/v2/info": {
+      "get": {
+        "tags": [
+          "handlers"
+        ],
+        "summary": "Beacon v2 `beaconInfoResponse` (root `/` and `/info`).",
+        "operationId": "get_info",
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/ga4gh/beacon/v2/map": {
+      "get": {
+        "tags": [
+          "handlers"
+        ],
+        "summary": "Beacon v2 `beaconMapResponse`.",
+        "operationId": "get_map",
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/ga4gh/beacon/v2/service-info": {
+      "get": {
+        "tags": [
+          "handlers"
+        ],
+        "summary": "GA4GH service-info of the Beacon (`type` group `org.ga4gh`, artifact `beacon`).",
+        "operationId": "get_service_info",
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "BeaconBooleanSummary": {
+        "type": "object",
+        "required": [
+          "exists"
+        ],
+        "properties": {
+          "exists": {
+            "type": "boolean"
+          },
+          "numTotalResults": {
+            "type": "integer",
+            "format": "int64",
+            "nullable": true
+          }
+        }
+      },
+      "VariantQueryRequest": {
+        "type": "object",
+        "properties": {
+          "alternate_bases": {
+            "type": "string",
+            "description": "Beacon v2 query: alternateBases for exact match (HelixTest uses it).",
+            "nullable": true
+          },
+          "assembly_id": {
+            "type": "string",
+            "nullable": true
+          },
+          "end": {
+            "type": "integer",
+            "format": "int64",
+            "nullable": true
+          },
+          "granularity": {
+            "type": "string",
+            "description": "Beacon v2 granularity selector.\nSupported here: `boolean` and `count`.\n`record` is rejected (Ferrum Beacon currently does not serve records).",
+            "nullable": true
+          },
+          "reference_bases": {
+            "type": "string",
+            "description": "Beacon v2 query: referenceBases for exact match (HelixTest uses it).",
+            "nullable": true
+          },
+          "reference_name": {
+            "type": "string",
+            "nullable": true
+          },
+          "start": {
+            "type": "integer",
+            "format": "int64",
+            "nullable": true
+          }
+        }
+      },
+      "VariantQueryResponse": {
+        "type": "object",
+        "required": [
+          "meta",
+          "responseSummary",
+          "response"
+        ],
+        "properties": {
+          "info": {
+            "description": "Beacon v2 `info` extension object (e.g. `referenceGenome`, deprecation notices).",
+            "nullable": true
+          },
+          "meta": {},
+          "response": {
+            "$ref": "#/components/schemas/VariantQueryResult"
+          },
+          "responseSummary": {
+            "$ref": "#/components/schemas/BeaconBooleanSummary"
+          }
+        }
+      },
+      "VariantQueryResult": {
+        "type": "object",
+        "properties": {
+          "count": {
+            "type": "integer",
+            "format": "int64",
+            "nullable": true
+          },
+          "exists": {
+            "type": "boolean",
+            "nullable": true
+          }
+        }
+      }
+    },
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT",
+        "description": "GA4GH Passport (JWT) from the AAI broker. Optional for public reads."
+      }
+    }
+  },
+  "security": [
+    {
+      "bearerAuth": []
+    },
+    {}
+  ]
+}

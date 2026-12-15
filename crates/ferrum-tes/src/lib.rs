@@ -57,6 +57,18 @@ use crate::types::{
 )]
 pub struct TesApiDoc;
 
+/// Operations in [`TesApiDoc`] that are Ferrum-only (served under `/api/v1/tes`, ADR-042).
+/// Everything else in the document is defined by the GA4GH specification.
+pub const EXT_OPERATIONS: ferrum_core::openapi::ExtOperations = &[];
+
+/// The GA4GH part of [`TesApiDoc`], as served at `/ga4gh/.../openapi.json`.
+pub fn spec_openapi() -> utoipa::openapi::OpenApi {
+    ferrum_core::openapi::spec_only(
+        ferrum_core::openapi::publish_openapi(TesApiDoc::openapi()),
+        EXT_OPERATIONS,
+    )
+}
+
 /// Backend selector: "podman" | "slurm" | "docker" (if feature enabled).
 pub fn make_executor(backend: &str, work_dir: Option<PathBuf>) -> ExecutorBackend {
     let work_dir = work_dir.unwrap_or_else(|| std::env::temp_dir().join("tes-jobs"));
@@ -115,10 +127,7 @@ pub fn routers(
         .route("/tasks/:id", get(get_task).post(post_task_action))
         .merge(
             SwaggerUi::new("/swagger-ui")
-                .url(
-                    "/openapi.json",
-                    ferrum_core::openapi::publish_openapi(TesApiDoc::openapi()),
-                )
+                .url("/openapi.json", spec_openapi())
                 .config(Config::new(["/ga4gh/tes/v1/openapi.json"])),
         )
         .with_state(state.clone());

@@ -43,6 +43,18 @@ use crate::repo::BeaconRepo;
 )]
 pub struct BeaconApiDoc;
 
+/// Operations in [`BeaconApiDoc`] that are Ferrum-only (served under `/api/v1/beacon`, ADR-042).
+/// Everything else in the document is defined by the GA4GH specification.
+pub const EXT_OPERATIONS: ferrum_core::openapi::ExtOperations = &[];
+
+/// The GA4GH part of [`BeaconApiDoc`], as served at `/ga4gh/.../openapi.json`.
+pub fn spec_openapi() -> utoipa::openapi::OpenApi {
+    ferrum_core::openapi::spec_only(
+        ferrum_core::openapi::publish_openapi(BeaconApiDoc::openapi()),
+        EXT_OPERATIONS,
+    )
+}
+
 /// Returns routers that respond 503 when Beacon is not configured.
 pub fn routers_unconfigured() -> ferrum_core::ServiceRouters {
     let unconfigured = || {
@@ -122,10 +134,7 @@ pub fn routers_with_services(
         .route("/biosamples", post(handlers::query_biosamples))
         .merge(
             SwaggerUi::new("/swagger-ui")
-                .url(
-                    "/openapi.json",
-                    ferrum_core::openapi::publish_openapi(BeaconApiDoc::openapi()),
-                )
+                .url("/openapi.json", spec_openapi())
                 .config(Config::new(["/ga4gh/beacon/v2/openapi.json"])),
         )
         .with_state(state.clone());

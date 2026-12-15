@@ -23,3 +23,6 @@ ferrum-tes = { path = "../../crates/ferrum-tes" }
 ferrum-trs = { path = "../../crates/ferrum-trs" }
 ferrum-wes = { path = "../../crates/ferrum-wes" }
 utoipa = "4"
+
+[dev-dependencies]
+serde_json = "1"

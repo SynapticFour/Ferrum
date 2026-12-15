@@ -1,0 +1,334 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "Ferrum — GA4GH htsget",
+    "description": "The GA4GH htsget operations Ferrum implements, at the gateway path /ga4gh/htsget/v1. Only operations the specification defines are listed; Ferrum-only operations are in ferrum-api.openapi.json (ADR-042). The published specification is the source of truth: https://samtools.github.io/hts-specs/htsget.html. Not official GA4GH certification.",
+    "contact": {
+      "name": "Synaptic Four",
+      "email": "contact@synapticfour.com"
+    },
+    "license": {
+      "name": "Apache-2.0",
+      "url": "https://github.com/SynapticFour/Ferrum/blob/main/LICENSE"
+    },
+    "version": "0.3.26"
+  },
+  "servers": [
+    {
+      "url": "/",
+      "description": "Paths are absolute from the Ferrum gateway origin (default http://127.0.0.1:8080)."
+    }
+  ],
+  "paths": {
+    "/ga4gh/htsget/v1/reads/service-info": {
+      "get": {
+        "tags": [
+          "handlers"
+        ],
+        "operationId": "reads_service_info",
+        "responses": {
+          "200": {
+            "description": "htsget reads service-info"
+          }
+        }
+      }
+    },
+    "/ga4gh/htsget/v1/reads/{id}": {
+      "get": {
+        "tags": [
+          "handlers"
+        ],
+        "operationId": "get_reads_ticket",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "DRS object id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "format",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "nullable": true
+            }
+          },
+          {
+            "name": "class",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "nullable": true
+            }
+          },
+          {
+            "name": "referenceName",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "nullable": true
+            }
+          },
+          {
+            "name": "start",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "nullable": true,
+              "minimum": 0
+            }
+          },
+          {
+            "name": "end",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "nullable": true,
+              "minimum": 0
+            }
+          },
+          {
+            "name": "fields",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "nullable": true
+            }
+          },
+          {
+            "name": "tags",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "nullable": true
+            }
+          },
+          {
+            "name": "notags",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "nullable": true
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "htsget ticket; urls point at DRS /stream (with Range headers for regions) or are data: URLs"
+          },
+          "400": {
+            "description": "InvalidInput, InvalidRange or UnsupportedFormat"
+          },
+          "404": {
+            "description": "NotFound (object, reference, or index for a region request)"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "handlers"
+        ],
+        "operationId": "post_reads_ticket",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "DRS object id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "htsget ticket; urls point at DRS /stream (with Range headers for regions) or are data: URLs"
+          },
+          "400": {
+            "description": "InvalidInput, InvalidRange or UnsupportedFormat"
+          },
+          "404": {
+            "description": "NotFound (object, reference, or index for a region request)"
+          }
+        }
+      }
+    },
+    "/ga4gh/htsget/v1/variants/service-info": {
+      "get": {
+        "tags": [
+          "handlers"
+        ],
+        "operationId": "variants_service_info",
+        "responses": {
+          "200": {
+            "description": "htsget variants service-info"
+          }
+        }
+      }
+    },
+    "/ga4gh/htsget/v1/variants/{id}": {
+      "get": {
+        "tags": [
+          "handlers"
+        ],
+        "operationId": "get_variants_ticket",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "DRS object id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "format",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "nullable": true
+            }
+          },
+          {
+            "name": "class",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "nullable": true
+            }
+          },
+          {
+            "name": "referenceName",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "nullable": true
+            }
+          },
+          {
+            "name": "start",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "nullable": true,
+              "minimum": 0
+            }
+          },
+          {
+            "name": "end",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "nullable": true,
+              "minimum": 0
+            }
+          },
+          {
+            "name": "fields",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "nullable": true
+            }
+          },
+          {
+            "name": "tags",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "nullable": true
+            }
+          },
+          {
+            "name": "notags",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "nullable": true
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "htsget ticket; urls point at DRS /stream (with Range headers for regions) or are data: URLs"
+          },
+          "400": {
+            "description": "InvalidInput, InvalidRange or UnsupportedFormat"
+          },
+          "404": {
+            "description": "NotFound (object, reference, or index for a region request)"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "handlers"
+        ],
+        "operationId": "post_variants_ticket",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "DRS object id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "htsget ticket; urls point at DRS /stream (with Range headers for regions) or are data: URLs"
+          },
+          "400": {
+            "description": "InvalidInput, InvalidRange or UnsupportedFormat"
+          },
+          "404": {
+            "description": "NotFound (object, reference, or index for a region request)"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT",
+        "description": "GA4GH Passport (JWT) from the AAI broker. Optional for public reads."
+      }
+    }
+  },
+  "security": [
+    {
+      "bearerAuth": []
+    },
+    {}
+  ]
+}
