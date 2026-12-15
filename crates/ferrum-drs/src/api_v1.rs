@@ -1105,6 +1105,10 @@ pub struct PathogenAnnotationRequest {
     pub ont_qscore_min: Option<f32>,
     #[serde(default)]
     pub dataset_id: Option<String>,
+    /// NCBI Taxonomy ID (e.g. `666` for *Vibrio cholerae*). Beacon `organism` filters of the
+    /// form `NCBITaxon:666` match it.
+    #[serde(default)]
+    pub taxon_id: Option<i64>,
 }
 
 const PATHOGEN_MAX_TERMS: usize = 500;
@@ -1146,7 +1150,8 @@ struct PathogenAnnotationFields {
 fn validate_pathogen_annotation(
     body: &PathogenAnnotationRequest,
 ) -> Result<PathogenAnnotationFields, IngestApiError> {
-    let organism = body.organism.trim();
+    let organism = ferrum_core::normalize_organism(&body.organism);
+    let organism = organism.as_str();
     if organism.is_empty() {
         return Err(IngestApiError::validation("organism is required"));
     }
@@ -1154,6 +1159,11 @@ fn validate_pathogen_annotation(
         return Err(IngestApiError::validation(format!(
             "organism longer than {PATHOGEN_MAX_TERM_LEN} characters"
         )));
+    }
+    if body.taxon_id.is_some_and(|t| t <= 0) {
+        return Err(IngestApiError::validation(
+            "taxon_id must be a positive NCBI Taxonomy ID",
+        ));
     }
     if let Some(q) = body.ont_qscore_min {
         if !q.is_finite() || !(0.0..=100.0).contains(&q) {
@@ -1233,6 +1243,7 @@ async fn do_pathogen_annotation(
             &vf,
             body.ont_qscore_min,
             body.dataset_id.as_deref(),
+            body.taxon_id,
         )
         .await
         .map_err(IngestApiError::from_drs)?;
@@ -1248,6 +1259,7 @@ async fn do_pathogen_annotation(
             "drs_object_id": body.drs_object_id,
             "created": created,
             "organism": organism,
+            "taxon_id": body.taxon_id,
             "amr_genes": amr,
             "serotype": serotype,
             "virulence_factors": vf,

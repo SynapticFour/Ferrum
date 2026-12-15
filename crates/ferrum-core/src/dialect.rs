@@ -49,6 +49,9 @@ pub fn sql_insert_drs_object(d: DbDialect) -> String {
 }
 
 /// Count pathogen annotations matching optional filters.
+///
+/// Binds: `$1` organism (normalized, compared case-insensitively), `$2` AMR gene, `$3` serotype,
+/// `$4` minimum Q-score, `$5` NCBI Taxonomy ID. See [`crate::organism::OrganismFilter`].
 pub fn sql_pathogen_count(d: DbDialect) -> String {
     let count_expr = match d {
         DbDialect::Postgres => "COUNT(*)::bigint",
@@ -69,12 +72,17 @@ pub fn sql_pathogen_count(d: DbDialect) -> String {
         DbDialect::Sqlite => "($4 IS NULL OR ont_qscore_min >= $4)",
     };
     let organism_clause = match d {
-        DbDialect::Postgres => "$1::text IS NULL",
-        DbDialect::Sqlite => "$1 IS NULL",
+        DbDialect::Postgres => "($1::text IS NULL OR LOWER(organism) = LOWER($1))",
+        DbDialect::Sqlite => "($1 IS NULL OR LOWER(organism) = LOWER($1))",
+    };
+    let taxon_clause = match d {
+        DbDialect::Postgres => "($5::bigint IS NULL OR taxon_id = $5)",
+        DbDialect::Sqlite => "($5 IS NULL OR taxon_id = $5)",
     };
     format!(
         "SELECT {count_expr} FROM pathogen_annotations
-         WHERE ({organism_clause} OR organism = $1)
+         WHERE {organism_clause}
+           AND {taxon_clause}
            AND {amr_contains}
            AND {serotype_clause}
            AND {qscore_clause}"
@@ -98,13 +106,18 @@ pub fn sql_pathogen_exists(d: DbDialect) -> String {
         DbDialect::Sqlite => "($4 IS NULL OR ont_qscore_min >= $4)",
     };
     let organism_clause = match d {
-        DbDialect::Postgres => "$1::text IS NULL",
-        DbDialect::Sqlite => "$1 IS NULL",
+        DbDialect::Postgres => "($1::text IS NULL OR LOWER(organism) = LOWER($1))",
+        DbDialect::Sqlite => "($1 IS NULL OR LOWER(organism) = LOWER($1))",
+    };
+    let taxon_clause = match d {
+        DbDialect::Postgres => "($5::bigint IS NULL OR taxon_id = $5)",
+        DbDialect::Sqlite => "($5 IS NULL OR taxon_id = $5)",
     };
     format!(
         "SELECT EXISTS (
             SELECT 1 FROM pathogen_annotations
-            WHERE ({organism_clause} OR organism = $1)
+            WHERE {organism_clause}
+              AND {taxon_clause}
               AND {amr_contains}
               AND {serotype_clause}
               AND {qscore_clause}

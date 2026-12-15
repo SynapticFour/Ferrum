@@ -1644,6 +1644,8 @@ impl DrsRepo {
         ont_qscore_min: Option<f32>,
         dataset_id: Option<&str>,
     ) -> Result<String> {
+        let organism = ferrum_core::normalize_organism(organism);
+        let organism = organism.as_str();
         let id = ulid::Ulid::new().to_string();
         let amr_json = serde_json::to_value(amr_genes).unwrap_or(serde_json::json!([]));
         let vf_json = serde_json::to_value(virulence_factors).unwrap_or(serde_json::json!([]));
@@ -1670,7 +1672,7 @@ impl DrsRepo {
     /// Create or update the pathogen annotation of a DRS object.
     ///
     /// Updates the newest existing row for `drs_object_id` (organism, AMR genes, serotype and
-    /// virulence factors are replaced; Q-score and dataset are kept when not given), otherwise
+    /// virulence factors are replaced; Q-score, dataset and taxon ID are kept when not given), otherwise
     /// inserts a new row. Returns `(annotation_id, created)`.
     #[allow(clippy::too_many_arguments)]
     pub async fn upsert_pathogen_annotation(
@@ -1682,7 +1684,10 @@ impl DrsRepo {
         virulence_factors: &[String],
         ont_qscore_min: Option<f32>,
         dataset_id: Option<&str>,
+        taxon_id: Option<i64>,
     ) -> Result<(String, bool)> {
+        let organism = ferrum_core::normalize_organism(organism);
+        let organism = organism.as_str();
         let existing: Option<(String,)> = pool_query!(self, |p| {
             sqlx::query_as(
                 "SELECT id FROM pathogen_annotations WHERE drs_object_id = $1
@@ -1704,6 +1709,16 @@ impl DrsRepo {
                     dataset_id,
                 )
                 .await?;
+            if taxon_id.is_some() {
+                pool_query!(self, |p| {
+                    sqlx::query("UPDATE pathogen_annotations SET taxon_id = $2 WHERE id = $1")
+                        .bind(&id)
+                        .bind(taxon_id)
+                        .execute(p)
+                        .await?;
+                    Ok::<(), DrsError>(())
+                })?;
+            }
             return Ok((id, true));
         };
         let amr_json = serde_json::to_value(amr_genes).unwrap_or(serde_json::json!([]));
@@ -1713,7 +1728,8 @@ impl DrsRepo {
                 "UPDATE pathogen_annotations
                  SET organism = $2, amr_genes = $3, serotype = $4, virulence_factors = $5,
                      ont_qscore_min = COALESCE($6, ont_qscore_min),
-                     dataset_id = COALESCE($7, dataset_id)
+                     dataset_id = COALESCE($7, dataset_id),
+                     taxon_id = COALESCE($8, taxon_id)
                  WHERE id = $1",
             )
             .bind(&id)
@@ -1723,6 +1739,7 @@ impl DrsRepo {
             .bind(vf_json)
             .bind(ont_qscore_min)
             .bind(dataset_id)
+            .bind(taxon_id)
             .execute(p)
             .await?;
             Ok::<(), DrsError>(())

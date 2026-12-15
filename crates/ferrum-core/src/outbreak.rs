@@ -367,7 +367,13 @@ impl OutbreakService {
     }
 
     /// Fetch DRS object IDs tagged with pathogen for GISAID packaging.
+    ///
+    /// Matches the normalized organism name exactly, ignoring case (see [`crate::organism`]).
     pub async fn pathogen_drs_objects(&self, pathogen: &str) -> Result<Vec<PathogenPackageRow>> {
+        let pathogen = crate::organism::normalize_organism(pathogen);
+        if pathogen.is_empty() {
+            return Ok(Vec::new());
+        }
         match &self.pool {
             FerrumPool::Postgres(p) => {
                 let rows: Vec<(String, String, Option<String>, Option<Value>)> = sqlx::query_as(
@@ -375,10 +381,9 @@ impl OutbreakService {
                      FROM pathogen_annotations pa
                      JOIN storage_references sr ON sr.object_id = pa.drs_object_id
                      JOIN drs_objects d ON d.id = pa.drs_object_id
-                     WHERE pa.organism = $1 OR pa.organism ILIKE $2",
+                     WHERE LOWER(pa.organism) = LOWER($1)",
                 )
-                .bind(pathogen)
-                .bind(format!("%{pathogen}%"))
+                .bind(&pathogen)
                 .fetch_all(p)
                 .await?;
                 Ok(rows
@@ -399,10 +404,9 @@ impl OutbreakService {
                      FROM pathogen_annotations pa
                      JOIN storage_references sr ON sr.object_id = pa.drs_object_id
                      JOIN drs_objects d ON d.id = pa.drs_object_id
-                     WHERE pa.organism = $1 OR pa.organism LIKE $2",
+                     WHERE LOWER(pa.organism) = LOWER($1)",
                 )
-                .bind(pathogen)
-                .bind(format!("%{pathogen}%"))
+                .bind(&pathogen)
                 .fetch_all(p)
                 .await?;
                 Ok(rows
@@ -486,10 +490,9 @@ fn gisaid_field(meta: Option<&Value>, key: &str, fallback: &str) -> String {
         .to_string()
 }
 
+/// Same organism after normalization; no substring matching (see [`crate::organism`]).
 fn pathogen_matches(policy_pathogen: &str, query_pathogen: &str) -> bool {
-    policy_pathogen.eq_ignore_ascii_case(query_pathogen)
-        || query_pathogen.contains(policy_pathogen)
-        || policy_pathogen.contains(query_pathogen)
+    crate::organism::organisms_match(policy_pathogen, query_pathogen)
 }
 
 fn recipient_matches(configured: &str, issuer: &str) -> bool {

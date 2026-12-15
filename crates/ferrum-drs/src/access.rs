@@ -237,8 +237,7 @@ async fn enforce_outbreak_download(
     Ok(())
 }
 
+/// Same organism after normalization; no substring matching (see `ferrum_core::organism`).
 fn organism_matches(policy_pathogen: &str, object_pathogen: &str) -> bool {
-    policy_pathogen.eq_ignore_ascii_case(object_pathogen)
-        || object_pathogen.contains(policy_pathogen)
-        || policy_pathogen.contains(object_pathogen)
+    ferrum_core::organisms_match(policy_pathogen, object_pathogen)
 }
