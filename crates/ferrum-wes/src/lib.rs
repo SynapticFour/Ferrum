@@ -91,11 +91,16 @@ use crate::types::*;
 pub struct WesApiDoc;
 
 /// Returns a router that responds 503 Service Unavailable for all WES routes (used when gateway has WES enabled but no DB/config).
-pub fn router_unconfigured() -> Router {
-    Router::new().fallback(|| async { (StatusCode::SERVICE_UNAVAILABLE, "WES not configured") })
+pub fn routers_unconfigured() -> ferrum_core::ServiceRouters {
+    let unconfigured = || {
+        Router::new().fallback(|| async { (StatusCode::SERVICE_UNAVAILABLE, "WES not configured") })
+    };
+    ferrum_core::ServiceRouters::unconfigured(unconfigured(), unconfigured())
 }
 
-/// Build the WES router. Mount at e.g. /ga4gh/wes/v1.
+/// Build the WES routers (ADR-039). `spec` (WES 1.1: service-info, runs, run log, status,
+/// cancel, tasks) is mounted at `/ga4gh/wes/v1`; `ext` (resume, log files, output files,
+/// provenance, RO-Crate export, metrics, cost, cache, stale-run reconcile) at `/api/v1/wes`.
 /// Requires a PostgreSQL pool and an optional work directory base for run workspaces.
 /// If `tes_url` is Some, all runs are submitted to that GA4GH TES endpoint instead of local executors.
 /// If `trs_register_url` is Some (e.g. http://host/ga4gh/trs/v2), workflow submissions are auto-registered to TRS.
@@ -103,7 +108,7 @@ pub fn router_unconfigured() -> Router {
 /// If `pricing` is Some, metrics and cost endpoints are enabled.
 /// If `multiqc_config` and `drs_ingest_base_url` are both Some (and multiqc enabled), MultiQC runs after each completed run and ingests report into DRS.
 #[allow(clippy::too_many_arguments)]
-pub fn router(
+pub fn routers(
     pool: sqlx::PgPool,
     work_dir_base: Option<PathBuf>,
     tes_url: Option<String>,
@@ -116,7 +121,7 @@ pub fn router(
     ads_introspect: Option<Arc<ferrum_core::AdsIntrospectClient>>,
     solum_consent: Option<Arc<ferrum_core::SolumConsentClient>>,
     #[cfg(feature = "discovery")] federation_config: Option<Arc<ferrum_core::FerrumConfig>>,
-) -> Router {
+) -> ferrum_core::ServiceRouters {
     let checkpoint_store = Some(Arc::new(crate::checkpoint::CheckpointStore::new(
         pool.clone(),
         drs_ingest_base_url.clone(),
@@ -209,16 +214,26 @@ pub fn router(
         }
     });
 
-    let mut r = Router::new()
+    let spec = Router::new()
         .route("/service-info", get(get_service_info))
         .route("/runs", get(list_runs).post(post_runs))
-        .route("/runs/stale/reconcile", post(post_reconcile_stale_runs))
         // Axum path params use `:param` (not `{param}`).
         .route("/runs/:run_id", get(get_run_log))
         .route("/runs/:run_id/status", get(get_run_status))
         .route("/runs/:run_id/cancel", post(cancel_run))
-        .route("/runs/:run_id/resume", post(resume_run))
         .route("/runs/:run_id/tasks", get(list_tasks))
+        .merge(
+            SwaggerUi::new("/swagger-ui")
+                .url(
+                    "/openapi.json",
+                    ferrum_core::openapi::publish_openapi(WesApiDoc::openapi()),
+                )
+                .config(Config::new(["/ga4gh/wes/v1/openapi.json"])),
+        )
+        .with_state(state.clone());
+    let ext = Router::new()
+        .route("/runs/stale/reconcile", post(post_reconcile_stale_runs))
+        .route("/runs/:run_id/resume", post(resume_run))
         .route("/runs/:run_id/logs/stream", get(stream_logs))
         .route("/runs/:run_id/logs/stdout", get(get_stdout))
         .route("/runs/:run_id/logs/stderr", get(get_stderr))
@@ -228,23 +243,15 @@ pub fn router(
         )
         .route("/runs/:run_id/provenance", get(get_run_provenance))
         .route("/runs/:run_id/export/ro-crate", get(export_ro_crate))
-        .route("/provenance/graph", get(get_provenance_graph));
-    r = r
+        .route("/provenance/graph", get(get_provenance_graph))
         .route("/runs/:run_id/metrics", get(get_run_metrics))
         .route("/runs/:run_id/metrics/report", get(get_run_metrics_report))
         .route("/cost/estimate", axum::routing::post(post_cost_estimate))
         .route("/cost/summary", get(get_cost_summary))
         .route("/cache/stats", get(get_cache_stats))
-        .route("/cache", axum::routing::delete(handlers::evict_cache));
-    r.merge(
-        SwaggerUi::new("/swagger-ui")
-            .url(
-                "/openapi.json",
-                ferrum_core::openapi::publish_openapi(WesApiDoc::openapi()),
-            )
-            .config(Config::new(["/ga4gh/wes/v1/openapi.json"])),
-    )
-    .with_state(state)
+        .route("/cache", axum::routing::delete(handlers::evict_cache))
+        .with_state(state);
+    ferrum_core::ServiceRouters::new(spec, ext)
 }
 
 /// Background loop: every 30s sample active runs and record task metrics. Call once when metrics are enabled.

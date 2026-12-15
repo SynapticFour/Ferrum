@@ -245,7 +245,13 @@ pub fn app(
     if hot_reload || cfg.map(|c| c.services.enable_drs).unwrap_or(true) {
         match &drs_state {
             Some(state) => {
-                app = app.nest("/ga4gh/drs/v1", ferrum_drs::router(state.clone()));
+                app = ferrum_core::mount_service(
+                    app,
+                    "/ga4gh/drs/v1",
+                    "/api/v1/drs",
+                    ferrum_drs::routers(state.clone()),
+                    KEEP_EXTENSION_ALIASES,
+                );
                 app = app.nest(
                     "/api/v1/ingest",
                     ferrum_drs::ingest_api_v1_router(std::sync::Arc::new(state.clone())),
@@ -267,7 +273,13 @@ pub fn app(
                 }
             }
             None => {
-                app = app.nest("/ga4gh/drs/v1", ferrum_drs::router_unconfigured());
+                app = ferrum_core::mount_service(
+                    app,
+                    "/ga4gh/drs/v1",
+                    "/api/v1/drs",
+                    ferrum_drs::routers_unconfigured(),
+                    KEEP_EXTENSION_ALIASES,
+                );
                 app = app.nest(
                     "/api/v1/ingest",
                     ferrum_drs::ingest_api_v1_router_unconfigured(),
@@ -282,11 +294,17 @@ pub fn app(
     }
     #[cfg(feature = "full")]
     if hot_reload || cfg.map(|c| c.services.enable_trs).unwrap_or(true) {
-        let trs_router = match trs_params {
-            Some(pool) => ferrum_trs::router(pool),
-            None => ferrum_trs::router_unconfigured(),
+        let trs_routers = match trs_params {
+            Some(pool) => ferrum_trs::routers(pool),
+            None => ferrum_trs::routers_unconfigured(),
         };
-        app = app.nest("/ga4gh/trs/v2", trs_router);
+        app = ferrum_core::mount_service(
+            app,
+            "/ga4gh/trs/v2",
+            "/api/v1/trs",
+            trs_routers,
+            KEEP_EXTENSION_ALIASES,
+        );
     }
     #[cfg(feature = "full")]
     if hot_reload || cfg.map(|c| c.services.enable_wes).unwrap_or(true) {
@@ -303,7 +321,7 @@ pub fn app(
                 allowed_workflow_sources,
                 ads_introspect,
                 solum_consent,
-            )) => ferrum_wes::router(
+            )) => ferrum_wes::routers(
                 pool.clone(),
                 work_dir.clone(),
                 tes_url.clone(),
@@ -317,17 +335,29 @@ pub fn app(
                 solum_consent.clone(),
                 cfg.map(|c| std::sync::Arc::new(c.clone())),
             ),
-            None => ferrum_wes::router_unconfigured(),
+            None => ferrum_wes::routers_unconfigured(),
         };
-        app = app.nest("/ga4gh/wes/v1", wes_router);
+        app = ferrum_core::mount_service(
+            app,
+            "/ga4gh/wes/v1",
+            "/api/v1/wes",
+            wes_router,
+            KEEP_EXTENSION_ALIASES,
+        );
     }
     #[cfg(feature = "full")]
     if hot_reload || cfg.map(|c| c.services.enable_tes).unwrap_or(true) {
-        let tes_router = match tes_params {
-            Some((pool, backend, work_dir)) => ferrum_tes::router(pool, backend, work_dir),
-            None => ferrum_tes::router_unconfigured(),
+        let tes_routers = match tes_params {
+            Some((pool, backend, work_dir)) => ferrum_tes::routers(pool, backend, work_dir),
+            None => ferrum_tes::routers_unconfigured(),
         };
-        app = app.nest("/ga4gh/tes/v1", tes_router);
+        app = ferrum_core::mount_service(
+            app,
+            "/ga4gh/tes/v1",
+            "/api/v1/tes",
+            tes_routers,
+            KEEP_EXTENSION_ALIASES,
+        );
     }
     if hot_reload || cfg.map(|c| c.services.enable_beacon).unwrap_or(true) {
         let outbreak_service = cfg
@@ -401,7 +431,14 @@ pub fn app(
         app = app.nest("/passports/v1", passport_router);
     }
     if hot_reload || cfg.map(|c| c.services.enable_crypt4gh).unwrap_or(true) {
-        app = app.nest("/ga4gh/crypt4gh/v1", ferrum_crypt4gh::router());
+        // Crypt4GH is a GA4GH file format, not an API: the whole router is Ferrum-only.
+        app = ferrum_core::mount_service(
+            app,
+            "/ga4gh/crypt4gh/v1",
+            "/api/v1/crypt4gh",
+            ferrum_core::ServiceRouters::new(axum::Router::new(), ferrum_crypt4gh::router()),
+            KEEP_EXTENSION_ALIASES,
+        );
     }
     if hot_reload || cfg.map(|c| c.services.enable_htsget).unwrap_or(true) {
         let hts_router = match htsget_state {
@@ -549,21 +586,30 @@ pub fn app(
                         let path = req.uri().path();
 
                         if path.starts_with("/ga4gh/drs/v1")
+                            || path.starts_with("/api/v1/drs")
                             || path.starts_with("/api/v1/ingest")
                             || path.starts_with("/objects")
                         {
                             cfg.services.enable_drs
-                        } else if path.starts_with("/ga4gh/wes/v1") {
+                        } else if path.starts_with("/ga4gh/wes/v1")
+                            || path.starts_with("/api/v1/wes")
+                        {
                             cfg!(feature = "full") && cfg.services.enable_wes
-                        } else if path.starts_with("/ga4gh/tes/v1") {
+                        } else if path.starts_with("/ga4gh/tes/v1")
+                            || path.starts_with("/api/v1/tes")
+                        {
                             cfg!(feature = "full") && cfg.services.enable_tes
-                        } else if path.starts_with("/ga4gh/trs/v2") {
+                        } else if path.starts_with("/ga4gh/trs/v2")
+                            || path.starts_with("/api/v1/trs")
+                        {
                             cfg!(feature = "full") && cfg.services.enable_trs
                         } else if path.starts_with("/ga4gh/beacon/v2") {
                             cfg.services.enable_beacon
                         } else if path.starts_with("/passports/v1") {
                             cfg!(feature = "full") && cfg.services.enable_passports
-                        } else if path.starts_with("/ga4gh/crypt4gh/v1") {
+                        } else if path.starts_with("/ga4gh/crypt4gh/v1")
+                            || path.starts_with("/api/v1/crypt4gh")
+                        {
                             cfg.services.enable_crypt4gh
                         } else if path.starts_with("/ga4gh/htsget/v1") {
                             cfg.services.enable_htsget
@@ -614,12 +660,17 @@ pub fn app_edge_embed(
     )
 }
 
+/// ADR-039 migration release: Ferrum-only endpoints are also answered under their old
+/// GA4GH path, marked deprecated. The next release sets this to false and then removes it.
+pub const KEEP_EXTENSION_ALIASES: bool = true;
+
 async fn ui_placeholder() -> &'static str {
     "UI not built. Add frontend to services/ui and rebuild."
 }
 
 fn is_drs_stream_path(path: &str) -> bool {
     (path.starts_with("/ga4gh/drs/v1/objects/") && path.ends_with("/stream"))
+        || (path.starts_with("/api/v1/drs/objects/") && path.ends_with("/stream"))
         || (path.starts_with("/objects/") && path.ends_with("/stream"))
 }
 

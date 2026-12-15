@@ -184,7 +184,7 @@ pub async fn create_task(
             .await?;
         let empty_outputs = body.outputs.as_ref().map(|o| o.is_empty()).unwrap_or(true);
         if empty_outputs && ferrum_core::env_flag("FERRUM_TES_HELIXTEST_STUB") {
-            let url = format!("{}/ga4gh/tes/v1/demo/echo-output", public_base_url());
+            let url = format!("{}/api/v1/tes/demo/echo-output", public_base_url());
             let outputs = serde_json::json!([{
                 "path": "/test-data/workflows/outputs/tes_echo_out.txt",
                 "url": url,
@@ -323,7 +323,25 @@ pub async fn get_task(
     }))
 }
 
-#[utoipa::path(post, path = "/tasks/{id}:cancel", params(("id" = String, Path, description = "Task ID")), responses((status = 200, body = CreateTaskResponse), (status = 404)))]
+/// `POST /tasks/{id}:cancel` (TES 1.1). Axum routes it as `POST /tasks/:id` with the
+/// `:cancel` suffix in the parameter. Answers the spec's empty `CancelTaskResponse`.
+#[utoipa::path(post, path = "/tasks/{id}:cancel", params(("id" = String, Path, description = "Task ID")), responses((status = 200, description = "CancelTaskResponse (empty object)"), (status = 404)))]
+pub async fn post_task_action(
+    state: State<Arc<AppState>>,
+    auth: Option<Extension<ferrum_core::AuthClaims>>,
+    Path(id_action): Path<String>,
+) -> Result<Json<serde_json::Value>> {
+    let Some(id) = id_action.strip_suffix(":cancel") else {
+        return Err(TesError::NotFound(format!(
+            "unknown task action: {}",
+            id_action
+        )));
+    };
+    let _ = cancel_task(state, auth, Path(id.to_string())).await?;
+    Ok(Json(serde_json::json!({})))
+}
+
+/// `POST /tasks/{id}/cancel`: Ferrum-only older form of the TES cancel call (ADR-039).
 pub async fn cancel_task(
     State(app): State<Arc<AppState>>,
     auth: Option<Extension<ferrum_core::AuthClaims>>,

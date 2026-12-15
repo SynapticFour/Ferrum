@@ -22,26 +22,62 @@ These patterns match what many **reference stacks**, **Starter Kit** deployments
 
 ---
 
+## What is GA4GH and what Ferrum adds (ADR-039)
+
+Paths under **`/ga4gh/<product>/<version>/`** carry only what the released GA4GH specification defines. Every Ferrum-only endpoint lives under **`/api/v1/…`**. The tables below list both, in separate tables per product.
+
+**Migration.** The Ferrum-only endpoints below used to sit under the GA4GH paths. In this release the old paths still answer, as aliases with `Deprecation` (RFC 9745), `Sunset` (RFC 8594) and `Link: <new path>; rel="successor-version"` headers, and the gateway logs one warning per route. The next release removes them. Switch clients to the `/api/v1` path in the `Link` header.
+
+| Old path (deprecated alias) | New path |
+|-----------------------------|----------|
+| `/ga4gh/drs/v1/objects` (`GET` list, `POST` create) | `/api/v1/drs/objects` |
+| `/ga4gh/drs/v1/objects/{id}` (`PUT`, `DELETE`) | `/api/v1/drs/objects/{id}` |
+| `/ga4gh/drs/v1/objects/{id}/stream`, `/view`, `/contents`, `/provenance` | `/api/v1/drs/objects/{id}/…` |
+| `/ga4gh/drs/v1/ingest/file`, `/url`, `/batch` | `/api/v1/drs/ingest/…` |
+| `/ga4gh/wes/v1/runs/{id}/resume`, `/logs/stream`, `/logs/stdout`, `/logs/stderr`, `/outputs/files/{file_id}`, `/provenance`, `/export/ro-crate`, `/metrics`, `/metrics/report` | `/api/v1/wes/runs/{id}/…` |
+| `/ga4gh/wes/v1/runs/stale/reconcile`, `/provenance/graph`, `/cost/estimate`, `/cost/summary`, `/cache`, `/cache/stats` | `/api/v1/wes/…` |
+| `/ga4gh/tes/v1/tasks/{id}/cancel` | `/ga4gh/tes/v1/tasks/{id}:cancel` (TES 1.1) or `/api/v1/tes/tasks/{id}/cancel` |
+| `/ga4gh/tes/v1/demo/echo-output` | `/api/v1/tes/demo/echo-output` |
+| `/ga4gh/trs/v2/internal/register`, `/tools/{id}/versions/{v}/descriptor[/{type}]` | `/api/v1/trs/…` |
+| `/ga4gh/crypt4gh/v1/…` (Crypt4GH is a file format, not an API) | `/api/v1/crypt4gh/…` |
+
+DRS access URLs, htsget tickets and WES run logs now point at the new paths. WES tool auto-registration maps a TRS base of `…/ga4gh/trs/v2` to `…/api/v1/trs`.
+
+---
+
 ## DRS (Data Repository Service)
 
 - **Version:** 1.4
 - **Specification:** [ga4gh/data-repository-service-schemas](https://ga4gh.github.io/data-repository-service-schemas/)
 
+**GA4GH DRS**
+
 | Method | Path | Description | Auth required |
 |--------|------|-------------|----------------|
-| GET | `/ga4gh/drs/v1/objects/{object_id}` | Get object metadata | Optional (config) |
-| GET | `/ga4gh/drs/v1/objects/{object_id}/access/{access_id}` | **JSON** AccessUrl: download **URL** (+ optional headers); **not** object bytes | Yes (when auth enabled) |
-| GET | `/ga4gh/drs/v1/objects/{object_id}/stream` | **Binary** octet stream of object bytes; Crypt4GH at-rest objects decrypted server-side when configured | Optional (dataset rules apply) |
-| POST | `/ga4gh/drs/v1/objects` | Create object (admin) | Yes |
-| PUT | `/ga4gh/drs/v1/objects/{object_id}` | Update object (admin) | Yes |
-| DELETE | `/ga4gh/drs/v1/objects/{object_id}` | Delete object (admin) | Yes |
-| GET | `/ga4gh/drs/v1/objects` | List objects (paginated) | Optional |
 | GET | `/ga4gh/drs/v1/service-info` | Service info | No |
-| POST | `/ga4gh/drs/v1/ingest/file` | Multipart file upload | Yes |
-| POST | `/ga4gh/drs/v1/ingest/url` | Ingest from URL | Yes |
-| POST | `/ga4gh/drs/v1/ingest/batch` | Batch ingest | Yes |
+| GET | `/ga4gh/drs/v1/objects/{object_id}` | Get object metadata | Optional (config) |
+| OPTIONS | `/ga4gh/drs/v1/objects/{object_id}` | Authorization information | No |
+| GET | `/ga4gh/drs/v1/objects/{object_id}/access/{access_id}` | **JSON** AccessUrl: download **URL** (+ optional headers); **not** object bytes | Yes (when auth enabled) |
 
-When `FERRUM_AUTH__REQUIRE_AUTH=true` (or config `require_auth`, which defaults on), `POST`, `PUT`, and `DELETE` on `/objects`, and `POST` on `/ingest/file`, `/ingest/url`, and `/ingest/batch`, return **401** if the bearer token is missing. Omitting `workspace_id` does not skip that check (ADR-027). A token that is present still has to be a workspace editor or owner when `workspace_id` is set. `require_auth=false` is the explicit non-pilot switch. It is not the default.
+Not implemented from DRS 1.4: bulk retrieval (`POST /objects`), bulk authorization (`OPTIONS /objects`), Passport-in-body `POST /objects/{object_id}`.
+
+**Ferrum extensions** (`/api/v1/drs`)
+
+| Method | Path | Description | Auth required |
+|--------|------|-------------|----------------|
+| GET | `/api/v1/drs/objects` | List objects (paginated) | Optional |
+| POST | `/api/v1/drs/objects` | Create object (admin) | Yes |
+| PUT | `/api/v1/drs/objects/{object_id}` | Update object (admin) | Yes |
+| DELETE | `/api/v1/drs/objects/{object_id}` | Delete object (admin) | Yes |
+| GET | `/api/v1/drs/objects/{object_id}/stream` | **Binary** octet stream of object bytes; Crypt4GH at-rest objects decrypted server-side when configured | Optional (dataset rules apply) |
+| GET | `/api/v1/drs/objects/{object_id}/view` | Inline preview | Optional |
+| GET | `/api/v1/drs/objects/{object_id}/contents` | Bundle members | Optional |
+| GET | `/api/v1/drs/objects/{object_id}/provenance` | Provenance graph of the object | Optional |
+| POST | `/api/v1/drs/ingest/file` | Multipart file upload | Yes |
+| POST | `/api/v1/drs/ingest/url` | Ingest from URL | Yes |
+| POST | `/api/v1/drs/ingest/batch` | Batch ingest | Yes |
+
+When `FERRUM_AUTH__REQUIRE_AUTH=true` (or config `require_auth`, which defaults on), `POST`, `PUT`, and `DELETE` on `/api/v1/drs/objects`, and `POST` on `/ingest/file`, `/ingest/url`, and `/ingest/batch`, return **401** if the bearer token is missing. Omitting `workspace_id` does not skip that check (ADR-027). A token that is present still has to be a workspace editor or owner when `workspace_id` is set. `require_auth=false` is the explicit non-pilot switch. It is not the default.
 
 ### `require_passport_for_bytes` (ADR-030)
 
@@ -63,7 +99,7 @@ Stable routes on the **gateway** (same auth as DRS). Errors: JSON `{ "code", "me
 | POST | `/api/v1/ingest/upload` | Multipart upload; optional Crypt4GH; `client_request_id` for idempotency |
 | GET | `/api/v1/ingest/jobs/{job_id}` | Job status and result |
 
-**Ferrum extensions:** Ingest under `/ga4gh/drs/v1/ingest/*` and `/api/v1/ingest/*`; `GET .../stream` for plaintext delivery of Crypt4GH-encrypted blobs (see [CRYPT4GH.md](CRYPT4GH.md)); Crypt4GH header re-wrap via `X-Crypt4GH-Public-Key` where layered.
+**Also Ferrum:** Ingest under `/api/v1/drs/ingest/*` and `/api/v1/ingest/*`; `GET /api/v1/drs/objects/{id}/stream` for plaintext delivery of Crypt4GH-encrypted blobs (see [CRYPT4GH.md](CRYPT4GH.md)); Crypt4GH header re-wrap via `X-Crypt4GH-Public-Key` where layered.
 **Limitations:** Bundles use same storage model; no custom `access_id` types beyond `https`.
 
 ### DRS: `GET .../access/{access_id}` vs `GET .../stream`
@@ -86,17 +122,34 @@ Workflow engines started via **WES → TES** may run **nested** containers (`doc
 - **Version:** 1.1
 - **Specification:** [ga4gh/workflow-execution-service-schemas](https://ga4gh.github.io/workflow-execution-service-schemas/)
 
+**GA4GH WES**
+
 | Method | Path | Description | Auth required |
 |--------|------|-------------|----------------|
-| POST | `/ga4gh/wes/v1/runs` | Submit run | Yes |
-| GET | `/ga4gh/wes/v1/runs/{run_id}` | Get run status | Yes |
-| POST | `/ga4gh/wes/v1/runs/{run_id}/cancel` | Cancel run | Yes |
-| GET | `/ga4gh/wes/v1/runs` | List runs | Yes |
-| GET | `/ga4gh/wes/v1/runs/{run_id}/logs` | Get run logs | Yes |
-| GET | `/ga4gh/wes/v1/runs/{run_id}/logs/stream` | Stream logs (SSE) | Yes |
 | GET | `/ga4gh/wes/v1/service-info` | Service info | No |
+| GET | `/ga4gh/wes/v1/runs` | List runs | Yes |
+| POST | `/ga4gh/wes/v1/runs` | Submit run | Yes |
+| GET | `/ga4gh/wes/v1/runs/{run_id}` | Run log | Yes |
+| GET | `/ga4gh/wes/v1/runs/{run_id}/status` | Run status | Yes |
+| POST | `/ga4gh/wes/v1/runs/{run_id}/cancel` | Cancel run | Yes |
+| GET | `/ga4gh/wes/v1/runs/{run_id}/tasks` | List tasks | Yes |
 
-**Ferrum extensions:** SSE log streaming at `/runs/{run_id}/logs/stream`; DRS URI resolution for workflow inputs; Slurm backend via `workflow_engine_params` (`ferrum_backend=slurm`). LSF is not implemented.
+**Ferrum extensions** (`/api/v1/wes`)
+
+| Method | Path | Description |
+|--------|------|-------------|
+| POST | `/api/v1/wes/runs/{run_id}/resume` | Resume from checkpoint |
+| GET | `/api/v1/wes/runs/{run_id}/logs/stream` | Stream logs (SSE) |
+| GET | `/api/v1/wes/runs/{run_id}/logs/stdout`, `/logs/stderr` | Stored log files (the run log's `stdout`/`stderr` point here) |
+| GET | `/api/v1/wes/runs/{run_id}/outputs/files/{file_id}` | Output file download or preview |
+| GET | `/api/v1/wes/runs/{run_id}/provenance`, `/api/v1/wes/provenance/graph` | Provenance |
+| GET | `/api/v1/wes/runs/{run_id}/export/ro-crate` | RO-Crate export |
+| GET | `/api/v1/wes/runs/{run_id}/metrics`, `/metrics/report` | Resource metrics |
+| POST/GET | `/api/v1/wes/cost/estimate`, `/cost/summary` | Cost |
+| GET/DELETE | `/api/v1/wes/cache/stats`, `/cache` | Call cache |
+| POST | `/api/v1/wes/runs/stale/reconcile` | Reconcile stale runs (admin) |
+
+**Also Ferrum:** DRS URI resolution for workflow inputs; Slurm backend via `workflow_engine_params` (`ferrum_backend=slurm`). LSF is not implemented.
 **Limitations:** Engine-specific params depend on executor (Nextflow, CWL, WDL, Snakemake).
 **Workflow types:** See **[WES-WORKFLOW-ENGINES.md](WES-WORKFLOW-ENGINES.md)** (`nextflow` / `nxf` / **`NFL`**, WDL, CWL, Snakemake; TES default images).
 
@@ -112,10 +165,12 @@ Workflow engines started via **WES → TES** may run **nested** containers (`doc
 | POST | `/ga4gh/tes/v1/tasks` | Create task | Yes |
 | GET | `/ga4gh/tes/v1/tasks/{id}` | Get task | Yes |
 | GET | `/ga4gh/tes/v1/tasks` | List tasks | Yes |
-| POST | `/ga4gh/tes/v1/tasks/{id}/cancel` | Cancel task | Yes |
+| POST | `/ga4gh/tes/v1/tasks/{id}:cancel` | Cancel task (TES 1.1; answers `{}`) | Yes |
 | GET | `/ga4gh/tes/v1/service-info` | Service info | No |
 
-**Ferrum extensions:** HPC backend (Slurm) for task execution; Docker/Podman executors accept optional **`executors[].entrypoint`** (Docker Engine API semantics) for images with a fixed `ENTRYPOINT`. See [TES-DOCKER-BACKEND.md](TES-DOCKER-BACKEND.md).
+**Ferrum extensions** (`/api/v1/tes`): `POST /api/v1/tes/tasks/{id}/cancel` (older cancel form, answers `{"id": …}`), `GET /api/v1/tes/demo/echo-output` (demo only).
+
+**Also Ferrum:** HPC backend (Slurm) for task execution; Docker/Podman executors accept optional **`executors[].entrypoint`** (Docker Engine API semantics) for images with a fixed `ENTRYPOINT`. See [TES-DOCKER-BACKEND.md](TES-DOCKER-BACKEND.md).
 **Limitations:** Input/output mounting follows TES spec; DRS inputs resolved to URLs or paths by executor.
 
 ---
@@ -130,10 +185,10 @@ Workflow engines started via **WES → TES** may run **nested** containers (`doc
 | GET | `/ga4gh/trs/v2/tools` | List tools | No |
 | GET | `/ga4gh/trs/v2/tools/{id}` | Get tool | No |
 | GET | `/ga4gh/trs/v2/tools/{id}/versions` | List versions | No |
-| GET | `/ga4gh/trs/v2/tools/{id}/versions/{version_id}` | Get version descriptor | No |
+| GET | `/ga4gh/trs/v2/tools/{id}/versions/{version_id}/{type}/descriptor` | Get descriptor | No |
 | GET | `/ga4gh/trs/v2/service-info` | Service info | No |
 
-**Ferrum extensions:** None beyond standard.
+**Ferrum extensions** (`/api/v1/trs`): `POST /api/v1/trs/internal/register` (WES auto-registration), `GET /api/v1/trs/tools/{id}/versions/{version_id}/descriptor/{type}` and `…/descriptor?type=` (non-standard descriptor forms).
 **Limitations:** Tool registration is admin/DB-driven; no automatic sync from external registries.
 
 ---

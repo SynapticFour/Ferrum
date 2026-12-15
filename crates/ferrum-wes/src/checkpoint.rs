@@ -40,7 +40,7 @@ pub struct CheckpointInfo {
 /// Store for checkpoints and cross-run cache. Optionally uses DRS ingest for output storage.
 pub struct CheckpointStore {
     pool: PgPool,
-    /// Base URL for DRS ingest (e.g. https://host/ga4gh/drs/v1). When None, save_checkpoint will fail with "checkpoint storage not configured".
+    /// Base URL for DRS ingest (e.g. https://host/api/v1/drs). When None, save_checkpoint will fail with "checkpoint storage not configured".
     drs_ingest_base_url: Option<String>,
 }
 

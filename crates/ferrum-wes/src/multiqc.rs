@@ -15,7 +15,7 @@ const MIN_QC_FILES: usize = 2;
 /// Runs MultiQC for completed runs: scan work dir, run container, ingest report + data into DRS, update run outputs.
 pub struct MultiQCRunner {
     pub config: MultiQCConfig,
-    /// Base URL for DRS API (e.g. http://gateway:8080/ga4gh/drs/v1). Ingest at {base}/ingest/file.
+    /// Base URL for DRS API (e.g. http://gateway:8080/api/v1/drs). Ingest at {base}/ingest/file.
     pub drs_ingest_base_url: String,
     pub repo: Arc<WesRepo>,
     pub provenance_store: Option<Arc<ferrum_core::ProvenanceStore>>,

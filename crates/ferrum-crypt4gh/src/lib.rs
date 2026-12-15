@@ -36,8 +36,9 @@ pub struct Crypt4GhServiceInfo {
 #[openapi(paths(get_service_info), components(schemas(Crypt4GhServiceInfo)))]
 pub struct Crypt4GhApiDoc;
 
-/// Returns the Crypt4GH router (service-info + OpenAPI docs).
-/// Mount at e.g. /ga4gh/crypt4gh/v1.
+/// Returns the Crypt4GH router (service-info + OpenAPI docs). Crypt4GH is a GA4GH file
+/// format, not an API, so this router is Ferrum-only (ADR-039): mount it at
+/// `/api/v1/crypt4gh`. The gateway keeps `/ga4gh/crypt4gh/v1` as a deprecated alias.
 pub fn router() -> Router {
     Router::new()
         .route("/service-info", get(get_service_info))
@@ -47,7 +48,7 @@ pub fn router() -> Router {
                     "/openapi.json",
                     ferrum_core::openapi::publish_openapi(Crypt4GhApiDoc::openapi()),
                 )
-                .config(Config::new(["/ga4gh/crypt4gh/v1/openapi.json"])),
+                .config(Config::new(["/api/v1/crypt4gh/openapi.json"])),
         )
 }
 
@@ -71,13 +72,13 @@ mod swagger_nest_tests {
 
     #[tokio::test]
     async fn nested_swagger_ui_points_at_nested_openapi() {
-        let app = Router::new().nest("/ga4gh/crypt4gh/v1", router());
+        let app = Router::new().nest("/api/v1/crypt4gh", router());
 
         let openapi = app
             .clone()
             .oneshot(
                 Request::builder()
-                    .uri("/ga4gh/crypt4gh/v1/openapi.json")
+                    .uri("/api/v1/crypt4gh/openapi.json")
                     .body(Body::empty())
                     .unwrap(),
             )
@@ -88,7 +89,7 @@ mod swagger_nest_tests {
         let init = app
             .oneshot(
                 Request::builder()
-                    .uri("/ga4gh/crypt4gh/v1/swagger-ui/swagger-initializer.js")
+                    .uri("/api/v1/crypt4gh/swagger-ui/swagger-initializer.js")
                     .body(Body::empty())
                     .unwrap(),
             )
@@ -98,7 +99,7 @@ mod swagger_nest_tests {
         let bytes = init.into_body().collect().await.unwrap().to_bytes();
         let text = String::from_utf8_lossy(&bytes);
         assert!(
-            text.contains("/ga4gh/crypt4gh/v1/openapi.json"),
+            text.contains("/api/v1/crypt4gh/openapi.json"),
             "swagger-initializer must fetch the nested openapi path, got: {text}"
         );
         assert!(

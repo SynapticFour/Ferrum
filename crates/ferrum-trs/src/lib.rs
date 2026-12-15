@@ -45,21 +45,26 @@ use crate::types::*;
 pub struct TrsApiDoc;
 
 /// Returns a router that responds 503 for all TRS routes when not configured.
-pub fn router_unconfigured() -> Router {
-    Router::new().fallback(|| async {
-        (
-            axum::http::StatusCode::SERVICE_UNAVAILABLE,
-            "TRS not configured",
-        )
-    })
+pub fn routers_unconfigured() -> ferrum_core::ServiceRouters {
+    let unconfigured = || {
+        Router::new().fallback(|| async {
+            (
+                axum::http::StatusCode::SERVICE_UNAVAILABLE,
+                "TRS not configured",
+            )
+        })
+    };
+    ferrum_core::ServiceRouters::unconfigured(unconfigured(), unconfigured())
 }
 
-/// Returns the TRS router. Requires a PostgreSQL pool. Mount at /ga4gh/trs/v2 in gateway.
-pub fn router(pool: sqlx::PgPool) -> Router {
+/// Returns the TRS routers (ADR-039). `spec` (TRS 2.0) is mounted at `/ga4gh/trs/v2`;
+/// `ext` (tool registration and the non-standard descriptor URL forms) at `/api/v1/trs`.
+/// Requires a PostgreSQL pool.
+pub fn routers(pool: sqlx::PgPool) -> ferrum_core::ServiceRouters {
     let state = Arc::new(handlers::AppState {
         repo: Arc::new(TrsRepo::new(pool)),
     });
-    Router::new()
+    let spec = Router::new()
         .route("/service-info", get(get_service_info))
         .route("/tools", get(list_tools))
         .route("/tools/:id", get(get_tool))
@@ -69,7 +74,17 @@ pub fn router(pool: sqlx::PgPool) -> Router {
             "/tools/:id/versions/:version_id/:descriptor_type/descriptor",
             get(get_descriptor),
         )
-        // Non-standard alias (some clients): .../descriptor/{type}
+        .merge(
+            SwaggerUi::new("/swagger-ui")
+                .url(
+                    "/openapi.json",
+                    ferrum_core::openapi::publish_openapi(TrsApiDoc::openapi()),
+                )
+                .config(Config::new(["/ga4gh/trs/v2/openapi.json"])),
+        )
+        .with_state(state.clone());
+    let ext = Router::new()
+        // Non-standard descriptor forms some clients use.
         .route(
             "/tools/:id/versions/:version_id/descriptor/:descriptor_type",
             get(get_descriptor),
@@ -79,13 +94,6 @@ pub fn router(pool: sqlx::PgPool) -> Router {
             get(get_descriptor_query),
         )
         .route("/internal/register", axum::routing::post(register_tool))
-        .merge(
-            SwaggerUi::new("/swagger-ui")
-                .url(
-                    "/openapi.json",
-                    ferrum_core::openapi::publish_openapi(TrsApiDoc::openapi()),
-                )
-                .config(Config::new(["/ga4gh/trs/v2/openapi.json"])),
-        )
-        .with_state(state)
+        .with_state(state);
+    ferrum_core::ServiceRouters::new(spec, ext)
 }

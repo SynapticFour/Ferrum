@@ -623,7 +623,7 @@ pub async fn post_runs(
         // Skip when UI already registered inline content → TRS descriptor URL.
         let already_trs = wf_url.contains("/ga4gh/trs/v2/tools/") && wf_url.contains("/descriptor");
         if !already_trs {
-            let url = format!("{}/internal/register", base.trim_end_matches('/'));
+            let url = trs_register_endpoint(base);
             let client = reqwest::Client::new();
             let body = serde_json::json!({
                 "workflow_url": run.workflow_url,
@@ -851,8 +851,8 @@ pub async fn get_run_log(
             cmd: Some(cmd),
             start_time: st.map(|t| t.wire_rfc3339()),
             end_time: et.map(|t| t.wire_rfc3339()),
-            stdout,
-            stderr,
+            stdout: ext_log_url(stdout),
+            stderr: ext_log_url(stderr),
             exit_code,
         })
         .unwrap_or_else(|| Log {
@@ -2025,4 +2025,57 @@ async fn enforce_ads_resource_tags(
         ));
     }
     Ok(())
+}
+
+/// Run-log URLs are stored relative to the WES base (`/runs/{id}/logs/stdout`). The log
+/// files are Ferrum-only (ADR-039), so the response points at `/api/v1/wes/...`.
+pub(crate) fn ext_log_url(stored: Option<String>) -> Option<String> {
+    stored.map(|u| {
+        if u.starts_with("/runs/") {
+            format!("/api/v1/wes{u}")
+        } else {
+            u
+        }
+    })
+}
+
+/// Tool registration is a Ferrum-only TRS endpoint (ADR-039). A configured or discovered
+/// GA4GH TRS base (`…/ga4gh/trs/v2`) maps to the Ferrum path `…/api/v1/trs`.
+pub(crate) fn trs_register_endpoint(base: &str) -> String {
+    let base = base.trim_end_matches('/');
+    let ext_base = match base.strip_suffix("/ga4gh/trs/v2") {
+        Some(origin) => format!("{origin}/api/v1/trs"),
+        None => base.to_string(),
+    };
+    format!("{ext_base}/internal/register")
+}
+
+#[cfg(test)]
+mod ext_path_tests {
+    use super::{ext_log_url, trs_register_endpoint};
+
+    #[test]
+    fn log_urls_point_at_api_v1() {
+        assert_eq!(
+            ext_log_url(Some("/runs/r1/logs/stdout".into())).as_deref(),
+            Some("/api/v1/wes/runs/r1/logs/stdout")
+        );
+        assert_eq!(
+            ext_log_url(Some("https://tes.example/log".into())).as_deref(),
+            Some("https://tes.example/log")
+        );
+        assert_eq!(ext_log_url(None), None);
+    }
+
+    #[test]
+    fn trs_register_uses_ferrum_path() {
+        assert_eq!(
+            trs_register_endpoint("http://127.0.0.1:8080/ga4gh/trs/v2/"),
+            "http://127.0.0.1:8080/api/v1/trs/internal/register"
+        );
+        assert_eq!(
+            trs_register_endpoint("http://gw/api/v1/trs"),
+            "http://gw/api/v1/trs/internal/register"
+        );
+    }
 }
