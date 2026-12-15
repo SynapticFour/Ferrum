@@ -1601,7 +1601,7 @@ pub fn ingest_api_v1_router(state: Arc<AppState>) -> Router {
         .route("/pathogen-annotations", post(post_pathogen_annotation))
         .route("/jobs", get(list_jobs))
         .route("/jobs/:job_id", get(get_job))
-        .layer(DefaultBodyLimit::max(1024 * 1024 * 1024))
+        .layer(DefaultBodyLimit::max(64 * 1024 * 1024))
         .with_state(state)
 }
 

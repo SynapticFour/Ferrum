@@ -14,7 +14,6 @@ use axum::{
 };
 use ferrum_core::timefmt::{parse_rfc3339, WireTime};
 use futures_util::stream::StreamExt;
-use http_body_util::BodyExt;
 use std::convert::Infallible;
 use std::io::Write;
 use std::sync::Arc;
@@ -304,6 +303,9 @@ struct RunRequestJson {
     reference_genome: Option<String>,
 }
 
+/// Largest accepted `POST /runs` body.
+const MAX_RUN_REQUEST_BYTES: usize = 64 << 20;
+
 /// POST /runs (multipart or application/json: workflow_type, workflow_type_version, workflow_url, etc.)
 #[utoipa::path(post, path = "/runs", responses((status = 200, body = RunIdResponse)))]
 pub async fn post_runs(
@@ -313,12 +315,16 @@ pub async fn post_runs(
 ) -> Result<Json<RunIdResponse>> {
     reject_anonymous_when_auth_required(&auth)?;
     let headers = req.headers().clone();
-    let bytes = req
-        .into_body()
-        .collect()
+    // A run request is a few form fields or a small JSON document; workflow attachments are
+    // not stored. The cap keeps an oversized body from being collected into memory.
+    let bytes = axum::body::to_bytes(req.into_body(), MAX_RUN_REQUEST_BYTES)
         .await
-        .map_err(|e| WesError::Other(e.into()))?
-        .to_bytes();
+        .map_err(|_| {
+            WesError::Validation(format!(
+                "run request larger than {} MiB",
+                MAX_RUN_REQUEST_BYTES >> 20
+            ))
+        })?;
     #[cfg(feature = "discovery")]
     let raw_body = bytes.clone();
 
@@ -991,14 +997,7 @@ pub async fn get_stdout(
     let (_, work_dir) =
         row.ok_or_else(|| WesError::NotFound(format!("run or work_dir not found: {}", run_id)))?;
     let path = std::path::Path::new(&work_dir).join("stdout.txt");
-    let body = tokio::fs::read_to_string(&path)
-        .await
-        .map_err(WesError::Io)?;
-    Ok((
-        [("content-type", "text/plain; charset=utf-8")],
-        axum::body::Body::from(body),
-    )
-        .into_response())
+    stream_file(&path, "text/plain; charset=utf-8", None).await
 }
 
 /// GET /runs/{run_id}/logs/stderr — serve stored stderr file.
@@ -1017,14 +1016,7 @@ pub async fn get_stderr(
     let (_, work_dir) =
         row.ok_or_else(|| WesError::NotFound(format!("run or work_dir not found: {}", run_id)))?;
     let path = std::path::Path::new(&work_dir).join("stderr.txt");
-    let body = tokio::fs::read_to_string(&path)
-        .await
-        .map_err(WesError::Io)?;
-    Ok((
-        [("content-type", "text/plain; charset=utf-8")],
-        axum::body::Body::from(body),
-    )
-        .into_response())
+    stream_file(&path, "text/plain; charset=utf-8", None).await
 }
 
 #[derive(Debug, serde::Deserialize)]
@@ -1119,7 +1111,6 @@ pub async fn get_run_output_file(
         .file_name()
         .and_then(|s| s.to_str())
         .unwrap_or("download");
-    let bytes = tokio::fs::read(&canonical).await.map_err(WesError::Io)?;
     let inline = q.inline.unwrap_or(false) && is_previewable(name);
     let disposition = if inline {
         format!("inline; filename=\"{}\"", name)
@@ -1131,14 +1122,28 @@ pub async fn get_run_output_file(
     } else {
         "application/octet-stream"
     };
-    Ok((
-        [
-            ("content-type", ct),
-            ("content-disposition", disposition.as_str()),
-        ],
-        axum::body::Body::from(bytes),
-    )
-        .into_response())
+    stream_file(&canonical, ct, Some(&disposition)).await
+}
+
+/// Send a file in fixed-size pieces with its length: memory use does not depend on the
+/// file size.
+async fn stream_file(
+    path: &std::path::Path,
+    content_type: &str,
+    disposition: Option<&str>,
+) -> Result<axum::response::Response> {
+    let file = tokio::fs::File::open(path).await.map_err(WesError::Io)?;
+    let len = file.metadata().await.map_err(WesError::Io)?.len();
+    let mut res = axum::response::Response::builder()
+        .header("content-type", content_type)
+        .header("content-length", len);
+    if let Some(d) = disposition {
+        res = res.header("content-disposition", d);
+    }
+    res.body(axum::body::Body::from_stream(
+        tokio_util::io::ReaderStream::with_capacity(file, 64 * 1024),
+    ))
+    .map_err(|e| WesError::Other(e.into()))
 }
 
 #[derive(serde::Serialize, ToSchema)]

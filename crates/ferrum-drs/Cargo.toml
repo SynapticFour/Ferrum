@@ -37,7 +37,7 @@ hex = "0.4"
 md5 = "0.7"
 async-trait = "0.1"
 base64 = "0.22.1"
-zstd = "0.13"
+async-compression = { version = "0.4", features = ["tokio", "zstd"] }
 tempfile = "3"
 
 [features]
@@ -63,6 +63,7 @@ path = "src/main.rs"
 required-features = ["standalone"]
 
 [dev-dependencies]
+zstd = "0.13"
 crypt4gh = "0.4"
 tempfile = "3"
 axum = "0.7"

@@ -807,39 +807,46 @@ pub async fn get_object_stream(
     };
 
     if zstd_whole_object {
+        // Compressed while it is sent: memory use does not depend on the object size.
         let bw_t0 = Instant::now();
         let mut reader = reader;
-        let mut body = Vec::new();
-        reader
-            .read_to_end(&mut body)
-            .await
-            .map_err(|e| DrsError::Other(e.into()))?;
-        if skip_bytes as usize >= body.len() {
-            body.clear();
-        } else {
-            body.drain(0..skip_bytes as usize);
+        let skip = skip_bytes.max(stream_start);
+        if skip > 0 {
+            tokio::io::copy(&mut (&mut reader).take(skip), &mut tokio::io::sink())
+                .await
+                .map_err(|e| DrsError::Other(e.into()))?;
         }
-        if stream_start > skip_bytes {
-            let extra = (stream_start - skip_bytes) as usize;
-            if extra >= body.len() {
-                body.clear();
-            } else {
-                body.drain(0..extra);
-            }
-        }
-        if body.len() as u64 > max_send_bytes {
-            body.truncate(max_send_bytes as usize);
-        }
-        let compressed =
-            zstd::encode_all(body.as_slice(), 3).map_err(|e| DrsError::Other(e.into()))?;
-        if let Some(ref bw) = state.bandwidth {
-            if compressed.len() as u64 >= ferrum_storage::MIN_BANDWIDTH_SAMPLE_BYTES {
-                bw.record_transfer(
-                    compressed.len() as u64,
-                    bw_t0.elapsed().as_millis().max(1) as u64,
-                );
-            }
-        }
+        let encoder = async_compression::tokio::bufread::ZstdEncoder::with_quality(
+            tokio::io::BufReader::new(reader.take(max_send_bytes)),
+            async_compression::Level::Precise(3),
+        );
+        let sent = Arc::new(AtomicU64::new(0));
+        let bandwidth = state.bandwidth.clone();
+        let chunks = tokio_util::io::ReaderStream::with_capacity(encoder, 64 * 1024);
+        let body_stream = futures_util::stream::unfold(
+            (chunks, sent, bandwidth, bw_t0, false),
+            |(mut chunks, sent, bandwidth, t0, done)| async move {
+                if done {
+                    return None;
+                }
+                match futures_util::StreamExt::next(&mut chunks).await {
+                    Some(Ok(b)) => {
+                        sent.fetch_add(b.len() as u64, Ordering::Relaxed);
+                        Some((Ok(b), (chunks, sent, bandwidth, t0, false)))
+                    }
+                    Some(Err(e)) => Some((Err(e), (chunks, sent, bandwidth, t0, true))),
+                    None => {
+                        let n = sent.load(Ordering::Relaxed);
+                        if let Some(bw) = bandwidth.as_ref() {
+                            if n >= ferrum_storage::MIN_BANDWIDTH_SAMPLE_BYTES {
+                                bw.record_transfer(n, t0.elapsed().as_millis().max(1) as u64);
+                            }
+                        }
+                        None
+                    }
+                }
+            },
+        );
         if let Some(ref token) = stream_query.resume_token {
             let _ = update_checkpoint_progress(state.repo.pool(), token, obj.size).await;
         }
@@ -862,7 +869,7 @@ pub async fn get_object_stream(
                 HeaderName::from_static("x-ferrum-drs-stream-path"),
                 HeaderValue::from_static("plaintext_zstd"),
             )
-            .body(Body::from(compressed))
+            .body(Body::from_stream(body_stream))
             .map_err(|e| DrsError::Other(e.into()));
     }
 

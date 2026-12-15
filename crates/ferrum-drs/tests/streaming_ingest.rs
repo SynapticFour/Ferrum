@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Uploads are streamed: memory use of `/ingest/file` does not grow with the file size.
+//! Uploads and downloads stream: memory use of `/ingest/file` and `/objects/{id}/stream`
+//! does not grow with the file size.
 //! Own test binary, so no other test shares the process's peak-memory counter.
 
 use ferrum_core::FerrumPool;
@@ -124,6 +125,7 @@ async fn upload_memory_does_not_grow_with_file_size() {
     for encrypt in [false, true] {
         let tmp = tempfile::tempdir().unwrap();
         let app = app(tmp.path(), encrypt).await;
+        let app_for_download = app.clone();
 
         // Warm up (allocator, SQLite, first request).
         upload(app.clone(), 1 << 20).await;
@@ -142,6 +144,30 @@ async fn upload_memory_does_not_grow_with_file_size() {
         assert!(
             grew < 64 << 20,
             "encrypt={encrypt}: peak memory grew by {} MiB for a {} MiB upload",
+            grew >> 20,
+            size >> 20
+        );
+
+        // Download it again, reading the body piece by piece as a client would.
+        let id = resp["id"].as_str().unwrap().to_string();
+        let before = peak_rss().unwrap();
+        let req = Request::builder()
+            .method(Method::GET)
+            .uri(format!("/objects/{id}/stream"))
+            .body(axum::body::Body::empty())
+            .unwrap();
+        let res = app_for_download.clone().oneshot(req).await.unwrap();
+        assert_eq!(res.status(), StatusCode::OK);
+        let mut body = res.into_body().into_data_stream();
+        let mut received: u64 = 0;
+        while let Some(chunk) = futures_util::StreamExt::next(&mut body).await {
+            received += chunk.unwrap().len() as u64;
+        }
+        assert_eq!(received, size as u64, "encrypt={encrypt}: downloaded size");
+        let grew = peak_rss().unwrap().saturating_sub(before);
+        assert!(
+            grew < 64 << 20,
+            "encrypt={encrypt}: peak memory grew by {} MiB for a {} MiB download",
             grew >> 20,
             size >> 20
         );

@@ -197,6 +197,11 @@ async fn test_low_bandwidth_compression() {
             .and_then(|v| v.to_str().ok()),
         Some("zstd")
     );
+    // The streamed zstd body decodes to the object.
+    let body = axum::body::to_bytes(resp.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    assert_eq!(zstd::decode_all(&body[..]).unwrap(), PAYLOAD);
 }
 
 #[tokio::test]

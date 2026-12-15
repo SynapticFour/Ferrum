@@ -527,9 +527,11 @@ pub fn app(
             .route("/ui/*path", get(ui_placeholder));
     }
 
-    // Multipart ingest/WES uploads: axum default is 2MB. Layer must come after all `.nest()` routes
-    // (an early `.layer()` only wraps routes registered before it — see axum Router docs).
-    app = app.layer(DefaultBodyLimit::max(1024 * 1024 * 1024));
+    // Bodies that are read into memory (JSON, small forms): axum's default is 2 MB. File
+    // uploads stream to disk and turn this limit off on their own routes (capped by
+    // ingest.max_upload_bytes). Layer must come after all `.nest()` routes (an early
+    // `.layer()` only wraps routes registered before it — see axum Router docs).
+    app = app.layer(DefaultBodyLimit::max(64 * 1024 * 1024));
 
     // Lesson 9: graceful shutdown for long-running transfers.
     // We reject new DRS stream requests with 503 and track in-flight streams until body drain ends.
