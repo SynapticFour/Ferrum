@@ -86,6 +86,21 @@ Track important architectural and operational decisions here.
 
 ---
 
+### 2026-12-15 - ADR-039: GA4GH paths carry only the specification
+
+- **Status:** Accepted.
+- **Context:** Ferrum is sold and evaluated as a GA4GH implementation, but several Ferrum-only features sit under `/ga4gh/…` and look like part of a standard: DRS `ingest/*`, `stream`, `view`, `contents`, `provenance` and object create/update/delete (`POST /objects` also collides with DRS bulk retrieval); `/ga4gh/crypt4gh/v1` (Crypt4GH is a GA4GH file format, not an API); WES `cache`, `cost`, `metrics`, `logs`, `resume`, `export`, `provenance` and `runs/stale/reconcile`; TES `demo/echo-output`; TRS `internal/register`; Beacon `/query` and the free request parameters `organism`, `amrGene`, `serotype` plus `meta.referenceGenome`. HelixTest `--mode ferrum-africa` checks Ferrum-only `/api/v1/*` endpoints, so a conformance tool also tests vendor features. Readers cannot tell what is GA4GH and what Ferrum added.
+- **Decision:**
+  1. Under `/ga4gh/<product>/<version>/…` Ferrum serves only what the released specification defines. Extensions there use only the extension points the specification provides: Beacon v2 filters with ontology CURIEs (`NCBITaxon:…` for organisms, ARO terms for resistance genes) listed at `/filtering_terms`, and the `info` object of Beacon responses; `service-info` fields the service-info spec allows.
+  2. Every Ferrum-only endpoint lives under `/api/v1/…`, grouped by product (`/api/v1/drs/…`, `/api/v1/wes/…`, `/api/v1/crypt4gh/…`, …) or by feature (`/api/v1/ingest`, `/api/v1/outbreak`, …).
+  3. Moves happen over two consecutive releases. Release N adds the `/api/v1` paths and keeps each old path as an alias that answers with `Deprecation: true`, `Sunset` and `Link: <new path>; rel="successor-version"` headers and logs one warning per path. Release N+1 removes the aliases. The Beacon parameters `organism`, `amrGene`, `serotype` follow the same schedule as aliases of the CURIE filters.
+  4. Documentation shows the boundary: one OpenAPI document per GA4GH product that matches the published spec, one separate OpenAPI document for the Ferrum API, and a "Spec / Ferrum extension" marker per endpoint in `docs/GA4GH.md`.
+  5. HelixTest and Helix check GA4GH specifications only. Checks of Ferrum-only endpoints move to `tools/ferrum-checks` in this repository. HelixTest keeps checks that call GA4GH endpoints under a deployment condition (for example offline edge mode), because they still test the specification.
+- **Consequences:** Spec conformance can be read off the path. Clients of the moved endpoints (Ferrum UI, CLI, Lab Kit scripts, s4-showcase, HelixTest `ferrum-africa`) must switch within one release. DRS writes stay Ferrum-only until a released DRS version defines them (DRS 1.6 upload support is a draft); Ferrum then implements the spec paths and retires its own. Pathogen queries use the same CURIEs that F10 stores as NCBI Taxonomy IDs.
+- **Alternatives considered:** Keep the paths and only mark extensions in documentation (rejected: the path is what clients and evaluators see); one vendor prefix inside each product path such as `/ga4gh/drs/v1/x-ferrum/…` (rejected: still under the GA4GH namespace); a separate repository for Ferrum checks (rejected: the checks version with the API they test).
+
+---
+
 ### 2026-11-28 - ADR-038: UserInfo Visas are reused for at most 60 seconds
 
 - **Status:** Accepted. Amends ADR-034 (cache TTL).
