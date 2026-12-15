@@ -166,7 +166,7 @@ async fn test_sqlite_full_lifecycle() {
     );
 
     let ingest_body: serde_json::Value = client
-        .post(format!("http://{addr}/ga4gh/drs/v1/ingest/file"))
+        .post(format!("http://{addr}/api/v1/drs/ingest/file"))
         .multipart(form)
         .send()
         .await
@@ -250,7 +250,7 @@ async fn test_sqlite_full_lifecycle() {
     let beacon_json: serde_json::Value = beacon_resp.json().await.expect("beacon json");
     assert_eq!(
         beacon_json
-            .pointer("/response/exists")
+            .pointer("/responseSummary/exists")
             .and_then(|x| x.as_bool()),
         Some(true),
         "beacon variant should exist: {beacon_json}"
@@ -273,7 +273,7 @@ async fn test_sqlite_full_lifecycle() {
     let miss_json: serde_json::Value = miss_resp.json().await.expect("beacon miss json");
     assert_eq!(
         miss_json
-            .pointer("/response/exists")
+            .pointer("/responseSummary/exists")
             .and_then(|x| x.as_bool()),
         Some(false)
     );
@@ -443,7 +443,7 @@ async fn test_laptop_mode_drs_list_objects() {
         .build()
         .unwrap();
     let resp = client
-        .get(format!("http://{addr}/ga4gh/drs/v1/objects"))
+        .get(format!("http://{addr}/api/v1/drs/objects"))
         .send()
         .await
         .expect("list");

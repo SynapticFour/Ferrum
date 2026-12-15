@@ -123,7 +123,7 @@ for f in illumina.bam:application/vnd.ga4gh.bam illumina.bam.bai:application/oct
          benchmark.vcf.gz:application/vnd.ga4gh.vcf benchmark.vcf.gz.tbi:application/octet-stream \
          benchmark.bcf:application/vnd.ga4gh.bcf benchmark.bcf.csi:application/octet-stream; do
   n="${f%%:*}"; t="${f#*:}"
-  id="$(curl -sf -F "file=@$WORK/data/$n;type=$t;filename=$n" "http://127.0.0.1:$PORT/ga4gh/drs/v1/ingest/file" | python3 -c 'import json,sys; print(json.load(sys.stdin)["id"])')"
+  id="$(curl -sf -F "file=@$WORK/data/$n;type=$t;filename=$n" "http://127.0.0.1:$PORT/api/v1/drs/ingest/file" | python3 -c 'import json,sys; print(json.load(sys.stdin)["id"])')"
   echo "$n $id" >> "$RUN/ids.txt"
 done
 echo "  $(wc -l < "$RUN/ids.txt" | tr -d ' ') Objekte hochgeladen"

@@ -39,7 +39,7 @@ if [[ -z "${FERRUM_PASSPORT_JWT:-}" ]]; then
 fi
 
 echo "==> Ingesting DRS objects"
-REF_ID=$(curl -fsS -X POST "$BASE_URL/ga4gh/drs/v1/ingest/file" \
+REF_ID=$(curl -fsS -X POST "$BASE_URL/api/v1/drs/ingest/file" \
   -H "Authorization: Bearer ${FERRUM_PASSPORT_JWT}" \
   -F "file=@$DATA/ref_slice.fa" -F "name=ref_slice.fa" | python3 -c "import sys,json; print(json.load(sys.stdin)['id'])")
 echo "  ref_slice.fa → $REF_ID"

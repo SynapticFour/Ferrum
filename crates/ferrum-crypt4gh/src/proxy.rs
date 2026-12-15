@@ -59,7 +59,7 @@ pub struct Crypt4GHProxyService<S> {
     config: Arc<Crypt4GHProxyConfig>,
 }
 
-/// Extract `{id}` from `/ga4gh/drs/v1/objects/{id}/stream` (or `/objects/{id}`).
+/// Extract `{id}` from `/api/v1/drs/objects/{id}/stream`, `/ga4gh/drs/v1/objects/{id}` (or `/objects/{id}`).
 pub fn object_id_from_drs_path(path: &str) -> Option<String> {
     let parts: Vec<&str> = path.split('/').filter(|s| !s.is_empty()).collect();
     let idx = parts.iter().position(|p| *p == "objects")?;
@@ -286,7 +286,7 @@ mod tests {
     #[test]
     fn object_id_from_stream_path() {
         assert_eq!(
-            object_id_from_drs_path("/ga4gh/drs/v1/objects/abc123/stream").as_deref(),
+            object_id_from_drs_path("/api/v1/drs/objects/abc123/stream").as_deref(),
             Some("abc123")
         );
         assert_eq!(

@@ -27,7 +27,7 @@ export const CURATED_WORKFLOWS: CuratedWorkflow[] = [
     id: 'demo-wdl-hello',
     nameKey: 'workflows.curated.wdlHello',
     descriptionKey: 'workflows.curated.wdlHelloDesc',
-    workflowUrl: '/ga4gh/trs/v2/tools/demo-wdl-hello/versions/demo-wdl-hello-1.0/descriptor/WDL',
+    workflowUrl: '/ga4gh/trs/v2/tools/demo-wdl-hello/versions/demo-wdl-hello-1.0/WDL/descriptor',
     workflowType: 'WDL',
     workflowTypeVersion: '1.0',
     paramPrefix: '',
@@ -37,7 +37,7 @@ export const CURATED_WORKFLOWS: CuratedWorkflow[] = [
     id: 'demo-cwl-sort',
     nameKey: 'workflows.curated.cwlSort',
     descriptionKey: 'workflows.curated.cwlSortDesc',
-    workflowUrl: '/ga4gh/trs/v2/tools/demo-cwl-sort/versions/demo-cwl-sort-1.0/descriptor/CWL',
+    workflowUrl: '/ga4gh/trs/v2/tools/demo-cwl-sort/versions/demo-cwl-sort-1.0/CWL/descriptor',
     workflowType: 'CWL',
     workflowTypeVersion: '1.0',
     paramPrefix: '',
@@ -48,7 +48,7 @@ export const CURATED_WORKFLOWS: CuratedWorkflow[] = [
     nameKey: 'workflows.curated.nextflowQc',
     descriptionKey: 'workflows.curated.nextflowQcDesc',
     workflowUrl:
-      '/ga4gh/trs/v2/tools/demo-nextflow-qc/versions/demo-nextflow-qc-1.0/descriptor/NFL',
+      '/ga4gh/trs/v2/tools/demo-nextflow-qc/versions/demo-nextflow-qc-1.0/NFL/descriptor',
     workflowType: 'Nextflow',
     workflowTypeVersion: 'DSL2',
     paramPrefix: '',
@@ -58,7 +58,7 @@ export const CURATED_WORKFLOWS: CuratedWorkflow[] = [
     id: 'demo-snakemake-hello',
     nameKey: 'workflows.curated.snakemakeHello',
     descriptionKey: 'workflows.curated.snakemakeHelloDesc',
-    workflowUrl: '/ga4gh/trs/v2/tools/demo-snakemake-hello/versions/demo-snakemake-hello-1.0/descriptor/SMK',
+    workflowUrl: '/ga4gh/trs/v2/tools/demo-snakemake-hello/versions/demo-snakemake-hello-1.0/SMK/descriptor',
     workflowType: 'Snakemake',
     workflowTypeVersion: '7',
     paramPrefix: '',
@@ -94,5 +94,5 @@ export function trsDescriptorUrl(
   descriptorType = 'WDL',
 ): string {
   const origin = typeof window !== 'undefined' ? window.location.origin : '';
-  return `${origin}/ga4gh/trs/v2/tools/${encodeURIComponent(toolId)}/versions/${encodeURIComponent(versionId)}/descriptor/${descriptorType}`;
+  return `${origin}/ga4gh/trs/v2/tools/${encodeURIComponent(toolId)}/versions/${encodeURIComponent(versionId)}/${descriptorType}/descriptor`;
 }

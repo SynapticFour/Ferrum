@@ -1,6 +1,6 @@
 # Crypt4GH: Transparent Encryption
 
-> Ferrum stores data encrypted at rest using the shared Crypt4GH library [SynapticFour/crypt4gh-rs](https://github.com/SynapticFour/crypt4gh-rs) (fork of EGA-archive/crypt4gh-rust, Apache-2.0; see its `NOTICE`), pinned in the workspace `[patch.crates-io]`. By default, downloads can be **re-wrapped** for the requester’s public key (Crypt4GH on the wire). Optionally, **`GET /ga4gh/drs/v1/objects/{id}/stream`** decrypts server-side and sends **plaintext** over TLS so clients without a Crypt4GH library still see the logical file (see below).
+> Ferrum stores data encrypted at rest using the shared Crypt4GH library [SynapticFour/crypt4gh-rs](https://github.com/SynapticFour/crypt4gh-rs) (fork of EGA-archive/crypt4gh-rust, Apache-2.0; see its `NOTICE`), pinned in the workspace `[patch.crates-io]`. By default, downloads can be **re-wrapped** for the requester’s public key (Crypt4GH on the wire). Optionally, **`GET /api/v1/drs/objects/{id}/stream`** decrypts server-side and sends **plaintext** over TLS so clients without a Crypt4GH library still see the logical file (see below).
 
 This document describes how Crypt4GH works, Ferrum’s header re-wrapping extension, the DRS **stream** endpoint, security invariants, key management, and client usage.
 
@@ -34,7 +34,7 @@ flowchart LR
 
 **Solution:** At ingest, Ferrum encrypts objects with a **node master key** as the sole recipient. On download, after authorization, Ferrum **re-wraps only the header** for the requester’s public key. The body is never re-encrypted.
 
-**Upload paths:** Multipart ingest (`POST /ga4gh/drs/v1/ingest/file` and **`POST /api/v1/ingest/upload`**) encrypts by default (`[ingest].default_encrypt_upload = true`, ADR-041); a client can send `encrypt=false` so the stored blob is Crypt4GH-encrypted to the node public key before `put_bytes`. Requires `crypt4gh_key_dir` and key files; see [INGEST-LAB-KIT.md](INGEST-LAB-KIT.md).
+**Upload paths:** Multipart ingest (`POST /api/v1/drs/ingest/file` and **`POST /api/v1/ingest/upload`**) encrypts by default (`[ingest].default_encrypt_upload = true`, ADR-041); a client can send `encrypt=false` so the stored blob is Crypt4GH-encrypted to the node public key before `put_bytes`. Requires `crypt4gh_key_dir` and key files; see [INGEST-LAB-KIT.md](INGEST-LAB-KIT.md).
 
 - **Ingest:** Client (or pipeline) sends plaintext or already-encrypted data; Ferrum encrypts with the node key and stores header + body.
 - **Download:** Client sends auth (e.g. Passport) and `X-Crypt4GH-Public-Key`. Ferrum decrypts the header with the node key, re-encrypts the header for the client’s key, and streams **new header + same body** to the client.
@@ -65,7 +65,7 @@ sequenceDiagram
 
 For tools and pipelines that expect a normal byte stream (e.g. plain BAM/VCF over HTTPS), Ferrum exposes:
 
-`GET /ga4gh/drs/v1/objects/{object_id}/stream`
+`GET /api/v1/drs/objects/{object_id}/stream`
 
 - **Unencrypted objects:** bytes are streamed from configured storage (`local`, `s3`, `minio`).
 - **Crypt4GH-encrypted objects** (`storage_references.is_encrypted = true`): without `X-Crypt4GH-Public-Key`, the gateway decrypts with the **node private key** from `encryption.crypt4gh_key_dir` (file `{crypt4gh_master_key_id}.sec`, default id `node`) and streams **decrypted** bytes. Analysis, WES, TES, whole-object htsget and the UI use this path. The response header is `X-Ferrum-DRS-Stream-Path: crypt4gh_decrypt`.

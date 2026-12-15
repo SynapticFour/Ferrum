@@ -59,7 +59,7 @@ export function useLiveRunLogs(runId: string, enabled: boolean) {
     (async () => {
       const jwt = useAuthStore.getState().passportJwt;
       try {
-        const res = await fetch(`/ga4gh/wes/v1/runs/${encodeURIComponent(runId)}/logs/stream`, {
+        const res = await fetch(`/api/v1/wes/runs/${encodeURIComponent(runId)}/logs/stream`, {
           headers: jwt ? { Authorization: `Bearer ${jwt}` } : {},
           signal: controller.signal,
         });

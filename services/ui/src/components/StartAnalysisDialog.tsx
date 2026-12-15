@@ -142,14 +142,14 @@ export function StartAnalysisDialog({
     queryKey: ['drs', 'workspace', workspaceId, 'analysis-wizard'],
     queryFn: () =>
       apiGet<DrsObject[]>(
-        `/ga4gh/drs/v1/objects?workspace_id=${encodeURIComponent(workspaceId)}&limit=200`,
+        `/api/v1/drs/objects?workspace_id=${encodeURIComponent(workspaceId)}&limit=200`,
       ),
     enabled: open,
   });
 
   const { data: drsObjects } = useQuery({
     queryKey: ['drs', 'objects', 'analysis-wizard'],
-    queryFn: () => apiGet<DrsObject[]>('/ga4gh/drs/v1/objects'),
+    queryFn: () => apiGet<DrsObject[]>('/api/v1/drs/objects'),
     enabled: open,
   });
   const drsLookup = useMemo(() => {

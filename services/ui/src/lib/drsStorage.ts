@@ -25,7 +25,7 @@ export function drsStorageKind(obj: DrsObject): DrsStorageKind {
 
   const url = accessUrl(obj);
   // Managed objects are served via Ferrum DRS stream/access endpoints.
-  if (url.includes('/ga4gh/drs/v1/objects/')) return 'managed';
+  if (url.includes('/ga4gh/drs/v1/objects/') || url.includes('/api/v1/drs/objects/')) return 'managed';
 
   const desc = (obj.description ?? '').toLowerCase();
   const name = (obj.name ?? '').toLowerCase();

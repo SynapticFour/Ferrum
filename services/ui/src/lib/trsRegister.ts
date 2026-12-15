@@ -35,7 +35,7 @@ export async function registerWorkflowInTrs(
     throw new Error('workflow_url or workflow_content required');
   }
 
-  const tool = await apiPost<TrsRegisteredTool>('/ga4gh/trs/v2/internal/register', {
+  const tool = await apiPost<TrsRegisteredTool>('/api/v1/trs/internal/register', {
     name: opts.name?.trim() || undefined,
     description: opts.description?.trim() || undefined,
     organization: 'Ferrum',

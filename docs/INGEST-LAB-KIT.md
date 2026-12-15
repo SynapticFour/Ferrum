@@ -14,7 +14,7 @@
 
 These routes are mounted on the **ferrum-gateway** when DRS is enabled (same auth stack as the rest of the gateway).
 
-Legacy GA4GH-adjacent ingest remains under `POST /ga4gh/drs/v1/ingest/*` with Ferrum’s classic `{ "error", "message" }` error shape. **`/api/v1/ingest/*` uses structured errors** for scripting:
+Legacy GA4GH-adjacent ingest remains under `POST /api/v1/drs/ingest/*` with Ferrum’s classic `{ "error", "message" }` error shape. **`/api/v1/ingest/*` uses structured errors** for scripting:
 
 ```json
 {
@@ -135,7 +135,7 @@ On validation failure after the job row is created, `status` becomes `failed` an
 
 ## `POST /api/v1/ingest/upload`
 
-**Multipart fields** (same as `POST /ga4gh/drs/v1/ingest/file` plus optional idempotency):
+**Multipart fields** (same as `POST /api/v1/drs/ingest/file` plus optional idempotency):
 
 | Field | Required | Description |
 |-------|----------|-------------|

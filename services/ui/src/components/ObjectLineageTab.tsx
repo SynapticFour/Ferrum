@@ -18,7 +18,7 @@ export function ObjectLineageTab({ objectId }: { objectId: string }) {
     queryKey: ['drs', 'provenance', objectId],
     queryFn: () =>
       apiGet<ProvenanceGraphResponse>(
-        `/ga4gh/drs/v1/objects/${encodeURIComponent(objectId)}/provenance?direction=both&depth=10`
+        `/api/v1/drs/objects/${encodeURIComponent(objectId)}/provenance?direction=both&depth=10`
       ),
   });
 

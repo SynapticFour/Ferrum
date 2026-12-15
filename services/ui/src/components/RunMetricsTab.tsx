@@ -72,7 +72,7 @@ export function RunMetricsTab({ runId }: { runId: string }) {
   const { data, isLoading, error } = useQuery({
     queryKey: ['wes', 'metrics', runId],
     queryFn: () =>
-      apiGet<RunMetricsResponse>(`/ga4gh/wes/v1/runs/${encodeURIComponent(runId)}/metrics`),
+      apiGet<RunMetricsResponse>(`/api/v1/wes/runs/${encodeURIComponent(runId)}/metrics`),
     enabled: !!runId,
   });
 

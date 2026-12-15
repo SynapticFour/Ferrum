@@ -12,7 +12,10 @@ import { isFlyPilot } from '@/lib/pilotContext';
 
 interface VariantQueryResponse {
   meta: Record<string, unknown>;
-  response: { exists?: boolean; count?: number };
+  /** Beacon v2 summary. */
+  responseSummary?: { exists?: boolean; numTotalResults?: number };
+  /** Older Ferrum shape, kept for one release (ADR-042). */
+  response?: { exists?: boolean; count?: number };
 }
 
 interface BeaconQuerySnapshot {
@@ -134,7 +137,7 @@ export function BeaconExplorer() {
     }
   }
 
-  const exists = result?.response?.exists;
+  const exists = result?.responseSummary?.exists ?? result?.response?.exists;
   const formChanged =
     lastQuery != null &&
     (assemblyId !== lastQuery.assemblyId ||

@@ -96,7 +96,7 @@ export function WorkflowCenter() {
   const cleanupMutation = useMutation({
     mutationFn: () =>
       apiPost<{ reconciled: number; run_ids: string[] }>(
-        '/ga4gh/wes/v1/runs/stale/reconcile?older_than_secs=0',
+        '/api/v1/wes/runs/stale/reconcile?older_than_secs=0',
         {},
       ),
     onSuccess: () => {

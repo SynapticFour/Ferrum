@@ -166,7 +166,7 @@ if [ "${ingested:-0}" -lt 3 ]; then
   exit 1
 fi
 
-objects_json="$(curl -sf "${BASE}/ga4gh/drs/v1/objects")"
+objects_json="$(curl -sf "${BASE}/api/v1/drs/objects")"
 python3 -c '
 import json, sys
 raw = sys.stdin.read()

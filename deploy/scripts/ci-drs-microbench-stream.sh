@@ -3,7 +3,7 @@
 # Run against a running gateway (e.g. CI after compose up). Exits non-zero on mismatch.
 set -e
 BASE="${GATEWAY_BASE:-http://localhost:8080}"
-URL="${BASE}/ga4gh/drs/v1/objects/microbench-plain-v1/stream"
+URL="${BASE}/api/v1/drs/objects/microbench-plain-v1/stream"
 EXPECTED_SHA256="26b7e40be0bcf3e6667020b3acf6e07faa17585b21b2936305dd6c9ad3860b15"
 EXPECTED_BYTES=4096
 

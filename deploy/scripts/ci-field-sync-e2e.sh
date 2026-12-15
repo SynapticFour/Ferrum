@@ -153,7 +153,7 @@ def header_len(b):
 assert edge_enc == 1 and hub_enc == 1, (edge_enc, hub_enc)
 assert hub_key_id == "node", hub_key_id
 assert edge_size == hub_size == len(payload), (edge_size, hub_size, len(payload))
-streamed = urllib.request.urlopen(f"{hub}/ga4gh/drs/v1/objects/{hub_id}/stream").read()
+streamed = urllib.request.urlopen(f"{hub}/api/v1/drs/objects/{hub_id}/stream").read()
 assert streamed == payload, "hub /stream must return the original bytes (not edge ciphertext)"
 edge_file = open(f"{tmp}/edge/objects/{edge_key}", "rb").read()
 hub_file = open(f"{tmp}/hub/objects/{hub_key}", "rb").read()

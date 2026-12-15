@@ -68,4 +68,4 @@ Tag pushes build `full`, `edge`, `edge-infra`, and `full-infra` for two architec
 
 `GET /health` returns `status` `ok` or `degraded`. Degraded means low disk space on the configured data path or clock skew past the NTP threshold. `GET /ready` returns `status` `ready` and does not check the database. This pass does not make `/ready` stricter.
 
-There is no Prometheus scrape route. WES run metrics (`GET /ga4gh/wes/v1/runs/{id}/metrics`) are per-run JSON on the full image. They are not a node exporter.
+There is no Prometheus scrape route. WES run metrics (`GET /api/v1/wes/runs/{id}/metrics`) are per-run JSON on the full image. They are not a node exporter.

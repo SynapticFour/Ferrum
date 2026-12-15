@@ -43,7 +43,7 @@ echo "seed-pilot-remote: verifying $BASE_URL (workspace=${PILOT_WORKSPACE_ID}, c
 echo "  remote deploys may use different DRS object names than local make seed-pilot."
 
 echo "seed-pilot-remote: verify DRS has objects"
-obj_count="$(curl_pilot "$BASE_URL/ga4gh/drs/v1/objects?limit=5" | python3 -c "import json,sys; print(len(json.load(sys.stdin)))")"
+obj_count="$(curl_pilot "$BASE_URL/api/v1/drs/objects?limit=5" | python3 -c "import json,sys; print(len(json.load(sys.stdin)))")"
 if [[ "$obj_count" -lt 1 ]]; then
   echo "seed-pilot-remote: FAIL — no DRS objects (seed the hosted deployment, or make seed-pilot locally)" >&2
   exit 1
@@ -51,7 +51,7 @@ fi
 echo "seed-pilot-remote: OK — DRS lists objects (count sample: $obj_count+)"
 
 # Optional: verify local pilot fixture names when present (make seed-pilot)
-if curl_pilot "$BASE_URL/ga4gh/drs/v1/objects?limit=500" | python3 -c "
+if curl_pilot "$BASE_URL/api/v1/drs/objects?limit=500" | python3 -c "
 import json, os, sys
 need = {
     'Pilot demo VCF (MinIO)',
@@ -68,7 +68,7 @@ sys.exit(1)
 fi
 
 # Fly pilot fixture names (pilot-deploy seed manifest)
-if curl_pilot "$BASE_URL/ga4gh/drs/v1/objects?limit=500" | python3 -c "
+if curl_pilot "$BASE_URL/api/v1/drs/objects?limit=500" | python3 -c "
 import json, sys
 need = {
     'na12878_slice.bam',

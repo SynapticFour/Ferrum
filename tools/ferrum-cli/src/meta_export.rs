@@ -120,7 +120,7 @@ pub async fn run_meta_export(opts: ExportOpts) -> Result<(), String> {
         starter_yaml(&profile)?.to_string()
     } else {
         let base = opts.base_url.trim_end_matches('/');
-        let url = format!("{base}/ga4gh/drs/v1/objects?limit=100");
+        let url = format!("{base}/api/v1/drs/objects?limit=100");
         let mut req = reqwest::Client::new().get(&url);
         if let Some(token) = opts.bearer.as_deref().filter(|t| !t.is_empty()) {
             req = req.bearer_auth(token);

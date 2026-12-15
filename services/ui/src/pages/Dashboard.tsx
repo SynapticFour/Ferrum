@@ -95,7 +95,7 @@ export function Dashboard() {
 
   const { data: costData } = useQuery({
     queryKey: ['wes', 'cost', 'summary', '30d'],
-    queryFn: () => apiGet<CostSummaryResponse>(`/ga4gh/wes/v1/cost/summary?${last30DaysParams()}`),
+    queryFn: () => apiGet<CostSummaryResponse>(`/api/v1/wes/cost/summary?${last30DaysParams()}`),
   });
 
   const { data: workspaces = [] } = useQuery({

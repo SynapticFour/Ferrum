@@ -152,7 +152,7 @@ export function RegisterToolDialog({ preset, onPresetApplied }: RegisterToolDial
         body.workflow_content = resolvedContent;
         if (resolvedUrl) body.workflow_url = resolvedUrl;
       }
-      return apiPost('/ga4gh/trs/v2/internal/register', body);
+      return apiPost('/api/v1/trs/internal/register', body);
     },
     onSuccess: () => {
       setPhase('success');

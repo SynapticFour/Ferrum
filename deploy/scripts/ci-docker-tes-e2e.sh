@@ -23,11 +23,11 @@ curl -sf "$BASE/health" >/dev/null || die "health check failed"
 
 echo "ci-docker-tes-e2e: DRS ingest"
 ingest_json="$(curl -sf -F "file=@${PAYLOAD};type=application/octet-stream" \
-  "$BASE/ga4gh/drs/v1/ingest/file")"
+  "$BASE/api/v1/drs/ingest/file")"
 object_id="$(printf '%s' "$ingest_json" | python3 -c 'import json,sys; print(json.load(sys.stdin)["id"])')"
 [[ -n "$object_id" ]] || die "missing object id: $ingest_json"
 
-curl -sf "$BASE/ga4gh/drs/v1/objects/${object_id}/stream" -o "${PAYLOAD}.dl"
+curl -sf "$BASE/api/v1/drs/objects/${object_id}/stream" -o "${PAYLOAD}.dl"
 cmp -s "$PAYLOAD" "${PAYLOAD}.dl" || die "stream byte mismatch"
 
 echo "ci-docker-tes-e2e: admin Crypt4GH ingest readiness"
@@ -59,7 +59,7 @@ done
 [[ "$c4gh_status" == "succeeded" ]] || die "Crypt4GH ingest job timed out"
 c4gh_obj="$(curl -sf "$BASE/api/v1/ingest/jobs/${c4gh_job}" | python3 -c "import sys,json; j=json.load(sys.stdin); print((j.get('result') or {}).get('object_ids',[''])[0])")"
 [[ -n "$c4gh_obj" ]] || die "Crypt4GH ingest missing object_id"
-curl -sf "$BASE/ga4gh/drs/v1/objects/${c4gh_obj}/stream" -o "$C4GH_DL"
+curl -sf "$BASE/api/v1/drs/objects/${c4gh_obj}/stream" -o "$C4GH_DL"
 cmp -s "$C4GH_PAYLOAD" "$C4GH_DL" || die "Crypt4GH stream byte mismatch"
 rm -f "$C4GH_PAYLOAD" "$C4GH_DL"
 

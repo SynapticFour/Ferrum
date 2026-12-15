@@ -44,7 +44,7 @@ export function InsightsPage() {
 
   const { data: objects } = useQuery({
     queryKey: ['insights', 'drs'],
-    queryFn: () => apiGet<DrsObject[]>('/ga4gh/drs/v1/objects?limit=500'),
+    queryFn: () => apiGet<DrsObject[]>('/api/v1/drs/objects?limit=500'),
     retry: false,
   });
 

@@ -32,7 +32,7 @@ export function Settings() {
   const [activeTab, setActiveTab] = useState<(typeof SETTINGS_TABS)[number]>(tabFromHash);
   const { data: cacheStats } = useQuery({
     queryKey: ['wes', 'cache', 'stats'],
-    queryFn: () => apiGet<CacheStats>('/ga4gh/wes/v1/cache/stats'),
+    queryFn: () => apiGet<CacheStats>('/api/v1/wes/cache/stats'),
     retry: false,
   });
 

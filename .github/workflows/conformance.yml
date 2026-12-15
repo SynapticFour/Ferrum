@@ -126,10 +126,10 @@ jobs:
             echo "Trying alternative URLs to see which route matches:"
             echo -n "  .../versions/1.0/CWL/descriptor -> "
             curl -s -o /dev/null -w "%{http_code}\n" ${{ env.GATEWAY_BASE }}/ga4gh/trs/v2/tools/demo-bam-to-vcf/versions/1.0/CWL/descriptor || echo "000"
-            echo -n "  .../descriptor/CWL (non-standard alias) -> "
-            curl -s -o /dev/null -w "%{http_code}\n" ${{ env.GATEWAY_BASE }}/ga4gh/trs/v2/tools/demo-bam-to-vcf/versions/demo-bam-to-vcf-1.0/descriptor/CWL || echo "000"
-            echo -n "  .../descriptor?type=CWL -> "
-            curl -s -o /dev/null -w "%{http_code}\n" ${{ env.GATEWAY_BASE }}/ga4gh/trs/v2/tools/demo-bam-to-vcf/versions/demo-bam-to-vcf-1.0/descriptor?type=CWL || echo "000"
+            echo -n "  /api/v1/trs .../descriptor/CWL (Ferrum form) -> "
+            curl -s -o /dev/null -w "%{http_code}\n" ${{ env.GATEWAY_BASE }}/api/v1/trs/tools/demo-bam-to-vcf/versions/demo-bam-to-vcf-1.0/descriptor/CWL || echo "000"
+            echo -n "  /api/v1/trs .../descriptor?type=CWL (Ferrum form) -> "
+            curl -s -o /dev/null -w "%{http_code}\n" ${{ env.GATEWAY_BASE }}/api/v1/trs/tools/demo-bam-to-vcf/versions/demo-bam-to-vcf-1.0/descriptor?type=CWL || echo "000"
             echo "=== E2E DRS object ==="
             curl -sv ${{ env.GATEWAY_BASE }}/ga4gh/drs/v1/objects/demo-bam-to-vcf-demo-bam-to-vcf-1.0-input 2>&1 | tail -30 || true
             exit 1

@@ -43,11 +43,11 @@ interface ListedFile {
 }
 
 function drsStreamUrl(objectId: string): string {
-  return `/ga4gh/drs/v1/objects/${encodeURIComponent(objectId)}/stream`;
+  return `/api/v1/drs/objects/${encodeURIComponent(objectId)}/stream`;
 }
 
 function workdirFileUrl(runId: string, fileId: string, inline = false): string {
-  const base = `/ga4gh/wes/v1/runs/${encodeURIComponent(runId)}/outputs/files/${encodeURIComponent(fileId)}`;
+  const base = `/api/v1/wes/runs/${encodeURIComponent(runId)}/outputs/files/${encodeURIComponent(fileId)}`;
   return inline ? `${base}?inline=true` : base;
 }
 
@@ -241,7 +241,7 @@ export function RunResultsTab({ runId }: { runId: string }) {
   const { data: prov } = useQuery({
     queryKey: ['wes', 'provenance', runId, 'results'],
     queryFn: () =>
-      apiGet<ProvenanceGraphResponse>(`/ga4gh/wes/v1/runs/${encodeURIComponent(runId)}/provenance`),
+      apiGet<ProvenanceGraphResponse>(`/api/v1/wes/runs/${encodeURIComponent(runId)}/provenance`),
   });
 
   const { data: previewText, isLoading: previewLoading } = useQuery({
@@ -289,7 +289,7 @@ export function RunResultsTab({ runId }: { runId: string }) {
 
   const handleRoCrate = () => {
     void downloadWithAuth(
-      `/ga4gh/wes/v1/runs/${encodeURIComponent(runId)}/export/ro-crate`,
+      `/api/v1/wes/runs/${encodeURIComponent(runId)}/export/ro-crate`,
       `run-${runId}.ro-crate.zip`,
     );
   };

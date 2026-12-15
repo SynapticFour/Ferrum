@@ -32,7 +32,7 @@ export function SampleSheetImportDialog({
 
   const { data: drsObjects } = useQuery({
     queryKey: ['drs', 'objects', 'sheet-import'],
-    queryFn: () => apiGet<DrsObject[]>('/ga4gh/drs/v1/objects'),
+    queryFn: () => apiGet<DrsObject[]>('/api/v1/drs/objects'),
     enabled: open,
   });
 
