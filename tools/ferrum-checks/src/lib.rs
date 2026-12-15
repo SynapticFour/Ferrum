@@ -9,6 +9,12 @@
 use serde::Serialize;
 use serde_json::{json, Value};
 
+pub mod crypt4gh;
+pub mod infra;
+
+pub use crate::crypt4gh::Crypt4ghOptions;
+pub use crate::infra::InfraOptions;
+
 /// Synthetic POD5-like stub (no ONT hardware required).
 pub const ONT_FIXTURE: &[u8] = include_bytes!("../fixtures/synthetic_ont_file.pod5.stub");
 /// Organism the `ont` suite ingests and then finds through the Beacon.
@@ -21,14 +27,18 @@ pub enum Suite {
     Ont,
     Outbreak,
     Federation,
+    Crypt4gh,
+    Infra,
 }
 
 impl Suite {
-    pub const ALL: [Suite; 4] = [
+    pub const ALL: [Suite; 6] = [
         Suite::References,
         Suite::Ont,
         Suite::Outbreak,
         Suite::Federation,
+        Suite::Crypt4gh,
+        Suite::Infra,
     ];
 
     pub fn name(self) -> &'static str {
@@ -37,6 +47,8 @@ impl Suite {
             Suite::Ont => "ont",
             Suite::Outbreak => "outbreak",
             Suite::Federation => "federation",
+            Suite::Crypt4gh => "crypt4gh",
+            Suite::Infra => "infra",
         }
     }
 }
@@ -80,6 +92,12 @@ pub struct Options {
     pub bearer: Option<String>,
     /// Minimum number of seeded reference genomes.
     pub min_references: usize,
+    /// `crypt4gh` suite inputs; the suite skips without them.
+    pub crypt4gh: Option<Crypt4ghOptions>,
+    /// `infra` suite inputs (ga4gh-infra broker); the suite skips without them.
+    pub infra: Option<InfraOptions>,
+    /// DRS object the `infra` suite reads with the broker Passport.
+    pub passport_object_id: String,
 }
 
 struct Ctx<'a> {
@@ -169,6 +187,8 @@ pub async fn run(suites: &[Suite], opts: &Options) -> Vec<CheckResult> {
             Suite::Ont => ont(&mut ctx).await,
             Suite::Outbreak => outbreak(&mut ctx).await,
             Suite::Federation => federation(&mut ctx).await,
+            Suite::Crypt4gh => crypt4gh_suite(&mut ctx).await,
+            Suite::Infra => infra_suite(&mut ctx).await,
         }
     }
     ctx.out
@@ -376,6 +396,138 @@ async fn federation(ctx: &mut Ctx<'_>) {
             format!("no responseSummary: {}", truncate(&v.to_string())),
         ),
         Err(e) => ctx.fail(remote, e),
+    }
+}
+
+async fn crypt4gh_suite(ctx: &mut Ctx<'_>) {
+    let Some(c) = ctx.opts.crypt4gh.clone() else {
+        ctx.skip(
+            "crypt4gh: re-wrap on DRS delivery",
+            "set --crypt4gh-key (CRYPT4GH_CLIENT_SECRET_KEY_PATH) and --crypt4gh-object",
+        );
+        return;
+    };
+    let rewrap =
+        "crypt4gh: DRS delivery re-wrapped for X-Crypt4GH-Public-Key decrypts with the client key";
+    let secret = match crate::crypt4gh::load_secret_key(&c) {
+        Ok(k) => k,
+        Err(e) => return ctx.fail(rewrap, e),
+    };
+    let pk = match crate::crypt4gh::public_key_b64(&c, &secret) {
+        Ok(k) => k,
+        Err(e) => return ctx.fail(rewrap, e),
+    };
+    let id = encode_segment(&c.object_id);
+    let req = ctx
+        .http
+        .get(ctx.url(&format!("/ga4gh/drs/v1/objects/{id}")));
+    let drs = match ctx.json(req).await {
+        Ok((v, _)) => v,
+        Err(e) => return ctx.fail(rewrap, format!("DRS object {}: {e}", c.object_id)),
+    };
+    let access = match crate::crypt4gh::pick_access_url(&drs) {
+        Ok(u) => u,
+        Err(e) => return ctx.fail(rewrap, e),
+    };
+    let ciphertext = match get_with_key(ctx, &access, &pk).await {
+        Ok(b) => b,
+        Err(e) => return ctx.fail(rewrap, e),
+    };
+    if !crate::crypt4gh::is_crypt4gh(&ciphertext) {
+        return ctx.fail(
+            rewrap,
+            format!("body is not Crypt4GH ({} bytes)", ciphertext.len()),
+        );
+    }
+    let plaintext = match crate::crypt4gh::decrypt(&ciphertext, &secret) {
+        Ok(p) => p,
+        Err(e) => return ctx.fail(rewrap, format!("{e} (wrong key or not re-wrapped)")),
+    };
+    let hash = crate::crypt4gh::sha256_hex(&plaintext);
+    match crate::crypt4gh::drs_sha256(&drs) {
+        Some(expected) if !expected.eq_ignore_ascii_case(&hash) => {
+            return ctx.fail(
+                rewrap,
+                format!("decrypted SHA-256 {hash} differs from the DRS checksum {expected}"),
+            )
+        }
+        _ => ctx.pass(rewrap),
+    }
+
+    let plain = "crypt4gh: node-decrypted stream matches the re-wrapped plaintext";
+    let plain_url = c
+        .plain_url
+        .clone()
+        .unwrap_or_else(|| ctx.url(&format!("/api/v1/drs/objects/{id}/stream")));
+    let resp = match ctx.auth(ctx.http.get(&plain_url)).send().await {
+        Ok(r) if r.status().is_success() => r,
+        Ok(r) => return ctx.fail(plain, format!("HTTP {} for {plain_url}", r.status())),
+        Err(e) => return ctx.fail(plain, e),
+    };
+    match crate::crypt4gh::body_capped(resp).await {
+        Ok(b) if crate::crypt4gh::is_crypt4gh(&b) => ctx.skip(
+            plain,
+            "the stream serves ciphertext (crypt4gh_decrypt_stream off); nothing to compare",
+        ),
+        Ok(b) if crate::crypt4gh::sha256_hex(&b) == hash => ctx.pass(plain),
+        Ok(b) => ctx.fail(
+            plain,
+            format!(
+                "SHA-256 {} of the plain stream differs from the re-wrapped plaintext {hash}",
+                crate::crypt4gh::sha256_hex(&b)
+            ),
+        ),
+        Err(e) => ctx.fail(plain, e),
+    }
+}
+
+/// GET with `X-Crypt4GH-Public-Key`; follows one DRS access JSON (`{"url": …}`).
+async fn get_with_key(ctx: &Ctx<'_>, url: &str, pk: &str) -> Result<Vec<u8>, String> {
+    let mut target = crate::crypt4gh::rebase_gateway_url(url, &ctx.opts.base);
+    for _ in 0..2 {
+        let resp = ctx
+            .auth(ctx.http.get(&target))
+            .header(crate::crypt4gh::HEADER, pk)
+            .send()
+            .await
+            .map_err(|e| e.to_string())?;
+        if !resp.status().is_success() {
+            return Err(format!("HTTP {} for {target}", resp.status()));
+        }
+        let body = crate::crypt4gh::body_capped(resp).await?;
+        match crate::crypt4gh::access_json_url(&body) {
+            Some(next) => target = crate::crypt4gh::rebase_gateway_url(&next, &ctx.opts.base),
+            None => return Ok(body),
+        }
+    }
+    Err(format!("access URL {url} did not lead to bytes"))
+}
+
+async fn infra_suite(ctx: &mut Ctx<'_>) {
+    let Some(i) = ctx.opts.infra.clone() else {
+        ctx.skip(
+            "infra: broker sign-in",
+            "set --broker (GA4GH_BROKER_URL) for a Ferrum + ga4gh-infra co-deploy",
+        );
+        return;
+    };
+    let login = "infra: ga4gh-infra broker sign-in issues a Passport";
+    let passport = match crate::infra::broker_passport(&ctx.http, &i).await {
+        Ok(p) => {
+            ctx.pass(login);
+            p
+        }
+        Err(e) => return ctx.fail(login, e),
+    };
+    let drs = "infra: Ferrum DRS accepts the broker Passport";
+    let url = ctx.url(&format!(
+        "/ga4gh/drs/v1/objects/{}",
+        encode_segment(&ctx.opts.passport_object_id)
+    ));
+    match ctx.http.get(&url).bearer_auth(&passport).send().await {
+        Ok(r) if r.status().is_success() => ctx.pass(drs),
+        Ok(r) => ctx.fail(drs, format!("HTTP {} for {url}", r.status())),
+        Err(e) => ctx.fail(drs, e),
     }
 }
 

@@ -22,6 +22,9 @@ fn opts(base: String, references: usize) -> Options {
         peer: None,
         bearer: None,
         min_references: references,
+        crypt4gh: None,
+        infra: None,
+        passport_object_id: "test-object-1".into(),
     }
 }
 
@@ -73,7 +76,7 @@ async fn healthy_gateway_passes_and_disabled_outbreak_skips() {
     assert!(!any_failed(&results), "{results:#?}");
     let passed = results.iter().filter(|r| r.status == Status::Pass).count();
     assert_eq!(passed, 4, "{results:#?}");
-    // Outbreak routes are absent (404) → skip; no peer → federation skip.
+    // Outbreak routes are absent (404) → skip; no peer, key or broker → skips.
     assert!(results
         .iter()
         .any(|r| r.suite == Suite::Outbreak && r.status == Status::Skip));

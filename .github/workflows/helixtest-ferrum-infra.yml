@@ -1,6 +1,8 @@
 # Ferrum + ga4gh-infra co-deploy (Passport-on-DRS).
 # Not PR CI, not GA4GH certification. Same stack as `make up-pilot-local`.
-# HelixTest --mode ferrum+infra must pass (no skip-as-green).
+# HelixTest --mode ferrum+infra must pass (no skip-as-green). HelixTest checks the GA4GH
+# side (service-info, service registry, Passport accepted on DRS); the ga4gh-infra broker
+# sign-in that produces the Passport is ferrum-checks (ADR-042).
 #
 # Local: make up-pilot-local && helixtest --all --mode ferrum+infra --profile ferrum-infra-pilot
 # See docs/HELIXTEST-INTEGRATION.md.
@@ -90,6 +92,12 @@ jobs:
             sleep 5
           done
 
+      - name: Build ferrum-checks
+        run: cargo build --locked -p ferrum-checks
+
+      - name: ferrum-checks infra (broker sign-in, Passport on Ferrum DRS)
+        run: ./target/debug/ferrum-checks --base ${{ env.GATEWAY_BASE }} --suite infra
+
       - name: Build HelixTest
         working-directory: helixtest-repo
         run: cargo build --locked --release --bin helixtest
@@ -106,6 +114,10 @@ jobs:
           GA4GH_SERVICE_REGISTRY_URL: ${{ env.GA4GH_SERVICE_REGISTRY_URL }}
         run: |
           set -euo pipefail
+          # Passport for HelixTest's "Passport accepted on Ferrum DRS" check.
+          HELIXTEST_PASSPORT="$(./target/debug/ferrum-checks passport)"
+          echo "::add-mask::$HELIXTEST_PASSPORT"
+          export HELIXTEST_PASSPORT
           set +e
           ./helixtest-repo/target/release/helixtest \
             --all --mode ferrum+infra --profile ferrum-infra \
