@@ -1667,6 +1667,69 @@ impl DrsRepo {
         Ok(id)
     }
 
+    /// Create or update the pathogen annotation of a DRS object.
+    ///
+    /// Updates the newest existing row for `drs_object_id` (organism, AMR genes, serotype and
+    /// virulence factors are replaced; Q-score and dataset are kept when not given), otherwise
+    /// inserts a new row. Returns `(annotation_id, created)`.
+    #[allow(clippy::too_many_arguments)]
+    pub async fn upsert_pathogen_annotation(
+        &self,
+        drs_object_id: &str,
+        organism: &str,
+        amr_genes: &[String],
+        serotype: Option<&str>,
+        virulence_factors: &[String],
+        ont_qscore_min: Option<f32>,
+        dataset_id: Option<&str>,
+    ) -> Result<(String, bool)> {
+        let existing: Option<(String,)> = pool_query!(self, |p| {
+            sqlx::query_as(
+                "SELECT id FROM pathogen_annotations WHERE drs_object_id = $1
+                 ORDER BY created_at DESC LIMIT 1",
+            )
+            .bind(drs_object_id)
+            .fetch_optional(p)
+            .await
+        })?;
+        let Some((id,)) = existing else {
+            let id = self
+                .insert_pathogen_annotation(
+                    drs_object_id,
+                    organism,
+                    amr_genes,
+                    serotype,
+                    virulence_factors,
+                    ont_qscore_min,
+                    dataset_id,
+                )
+                .await?;
+            return Ok((id, true));
+        };
+        let amr_json = serde_json::to_value(amr_genes).unwrap_or(serde_json::json!([]));
+        let vf_json = serde_json::to_value(virulence_factors).unwrap_or(serde_json::json!([]));
+        pool_query!(self, |p| {
+            sqlx::query(
+                "UPDATE pathogen_annotations
+                 SET organism = $2, amr_genes = $3, serotype = $4, virulence_factors = $5,
+                     ont_qscore_min = COALESCE($6, ont_qscore_min),
+                     dataset_id = COALESCE($7, dataset_id)
+                 WHERE id = $1",
+            )
+            .bind(&id)
+            .bind(organism)
+            .bind(amr_json)
+            .bind(serotype)
+            .bind(vf_json)
+            .bind(ont_qscore_min)
+            .bind(dataset_id)
+            .execute(p)
+            .await?;
+            Ok::<(), DrsError>(())
+        })?;
+        Ok((id, false))
+    }
+
     /// Object metadata needed for publish-side Beacon indexing.
     pub async fn get_object_publish_info(
         &self,

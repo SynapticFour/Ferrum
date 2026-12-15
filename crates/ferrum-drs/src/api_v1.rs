@@ -1043,8 +1043,12 @@ pub struct OntMetricsUpdateRequest {
 
 pub async fn post_ont_metrics(
     State(state): State<Arc<AppState>>,
+    auth: Option<Extension<ferrum_core::AuthClaims>>,
     Json(body): Json<OntMetricsUpdateRequest>,
 ) -> impl IntoResponse {
+    if let Err(e) = ensure_ingest_allowed(&state, auth.as_ref()) {
+        return e.into_response();
+    }
     match do_ont_metrics_update(state, body).await {
         Ok(v) => Json(v).into_response(),
         Err(e) => e.into_response(),
@@ -1082,6 +1086,173 @@ async fn do_ont_metrics_update(
         "drs_object_id": body.drs_object_id,
         "updated": true,
     }))
+}
+
+/// POST /api/v1/ingest/pathogen-annotations — set organism, AMR genes, serotype and
+/// virulence factors of a DRS object, e.g. after an AMRFinderPlus or serotyping run.
+/// The Beacon pathogen filters (`organism`, `amrGene`, `serotype`, `minQscore`) read these.
+#[derive(Debug, Deserialize)]
+pub struct PathogenAnnotationRequest {
+    pub drs_object_id: String,
+    pub organism: String,
+    #[serde(default)]
+    pub amr_genes: Vec<String>,
+    #[serde(default)]
+    pub serotype: Option<String>,
+    #[serde(default)]
+    pub virulence_factors: Vec<String>,
+    #[serde(default)]
+    pub ont_qscore_min: Option<f32>,
+    #[serde(default)]
+    pub dataset_id: Option<String>,
+}
+
+const PATHOGEN_MAX_TERMS: usize = 500;
+const PATHOGEN_MAX_TERM_LEN: usize = 128;
+
+/// Trimmed, de-duplicated, non-empty list in input order.
+fn normalize_pathogen_terms(field: &str, raw: &[String]) -> Result<Vec<String>, IngestApiError> {
+    let mut out: Vec<String> = Vec::new();
+    for t in raw {
+        let t = t.trim();
+        if t.is_empty() {
+            continue;
+        }
+        if t.len() > PATHOGEN_MAX_TERM_LEN {
+            return Err(IngestApiError::validation(format!(
+                "{field}: entry longer than {PATHOGEN_MAX_TERM_LEN} characters"
+            )));
+        }
+        if !out.iter().any(|o| o == t) {
+            out.push(t.to_string());
+        }
+    }
+    if out.len() > PATHOGEN_MAX_TERMS {
+        return Err(IngestApiError::validation(format!(
+            "{field}: at most {PATHOGEN_MAX_TERMS} entries"
+        )));
+    }
+    Ok(out)
+}
+
+/// Validated, normalized pathogen annotation fields.
+struct PathogenAnnotationFields {
+    organism: String,
+    amr_genes: Vec<String>,
+    serotype: Option<String>,
+    virulence_factors: Vec<String>,
+}
+
+fn validate_pathogen_annotation(
+    body: &PathogenAnnotationRequest,
+) -> Result<PathogenAnnotationFields, IngestApiError> {
+    let organism = body.organism.trim();
+    if organism.is_empty() {
+        return Err(IngestApiError::validation("organism is required"));
+    }
+    if organism.len() > PATHOGEN_MAX_TERM_LEN {
+        return Err(IngestApiError::validation(format!(
+            "organism longer than {PATHOGEN_MAX_TERM_LEN} characters"
+        )));
+    }
+    if let Some(q) = body.ont_qscore_min {
+        if !q.is_finite() || !(0.0..=100.0).contains(&q) {
+            return Err(IngestApiError::validation(
+                "ont_qscore_min must be between 0 and 100",
+            ));
+        }
+    }
+    let amr = normalize_pathogen_terms("amr_genes", &body.amr_genes)?;
+    let vf = normalize_pathogen_terms("virulence_factors", &body.virulence_factors)?;
+    let serotype = body
+        .serotype
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_string);
+    if serotype
+        .as_ref()
+        .is_some_and(|s| s.len() > PATHOGEN_MAX_TERM_LEN)
+    {
+        return Err(IngestApiError::validation(format!(
+            "serotype longer than {PATHOGEN_MAX_TERM_LEN} characters"
+        )));
+    }
+    Ok(PathogenAnnotationFields {
+        organism: organism.to_string(),
+        amr_genes: amr,
+        serotype,
+        virulence_factors: vf,
+    })
+}
+
+pub async fn post_pathogen_annotation(
+    State(state): State<Arc<AppState>>,
+    auth: Option<Extension<ferrum_core::AuthClaims>>,
+    Json(body): Json<PathogenAnnotationRequest>,
+) -> impl IntoResponse {
+    match do_pathogen_annotation(state, auth, body).await {
+        Ok((status, v)) => (status, Json(v)).into_response(),
+        Err(e) => e.into_response(),
+    }
+}
+
+async fn do_pathogen_annotation(
+    state: Arc<AppState>,
+    auth: Option<Extension<ferrum_core::AuthClaims>>,
+    body: PathogenAnnotationRequest,
+) -> Result<(StatusCode, serde_json::Value), IngestApiError> {
+    ensure_ingest_allowed(&state, auth.as_ref())?;
+    let PathogenAnnotationFields {
+        organism,
+        amr_genes: amr,
+        serotype,
+        virulence_factors: vf,
+    } = validate_pathogen_annotation(&body)?;
+    let exists = state
+        .repo
+        .get_object(&body.drs_object_id, false)
+        .await
+        .map_err(IngestApiError::from_drs)?
+        .is_some();
+    if !exists {
+        return Err(IngestApiError {
+            status: StatusCode::NOT_FOUND,
+            code: "not_found",
+            message: format!("unknown drs_object_id {}", body.drs_object_id),
+            details: None,
+        });
+    }
+    let (annotation_id, created) = state
+        .repo
+        .upsert_pathogen_annotation(
+            &body.drs_object_id,
+            &organism,
+            &amr,
+            serotype.as_deref(),
+            &vf,
+            body.ont_qscore_min,
+            body.dataset_id.as_deref(),
+        )
+        .await
+        .map_err(IngestApiError::from_drs)?;
+    let status = if created {
+        StatusCode::CREATED
+    } else {
+        StatusCode::OK
+    };
+    Ok((
+        status,
+        json!({
+            "annotation_id": annotation_id,
+            "drs_object_id": body.drs_object_id,
+            "created": created,
+            "organism": organism,
+            "amr_genes": amr,
+            "serotype": serotype,
+            "virulence_factors": vf,
+        }),
+    ))
 }
 
 /// POST /api/v1/ingest/ont — multipart: `ont_metadata` (JSON) + `file` (binary).
@@ -1371,6 +1542,7 @@ pub fn ingest_api_v1_router(state: Arc<AppState>) -> Router {
         .route("/upload/chunk", post(post_upload_chunk))
         .route("/ont", post(post_ont))
         .route("/ont-metrics", post(post_ont_metrics))
+        .route("/pathogen-annotations", post(post_pathogen_annotation))
         .route("/jobs", get(list_jobs))
         .route("/jobs/:job_id", get(get_job))
         .layer(DefaultBodyLimit::max(1024 * 1024 * 1024))
@@ -1387,6 +1559,7 @@ pub fn ingest_api_v1_router_unconfigured() -> Router {
         .route("/upload/chunk", post(no))
         .route("/ont", post(no))
         .route("/ont-metrics", post(no))
+        .route("/pathogen-annotations", post(no))
         .route("/jobs", get(no))
         .route("/jobs/:job_id", get(no))
 }

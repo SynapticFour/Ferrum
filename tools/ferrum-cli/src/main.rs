@@ -358,6 +358,9 @@ enum PipelineAction {
         allow_stub: bool,
         #[arg(long)]
         config: Option<PathBuf>,
+        /// Bearer token for the ingest API (falls back to FERRUM_BEARER).
+        #[arg(long)]
+        bearer: Option<String>,
     },
     /// Index a local VCF object into Beacon (field dataset)
     IndexBeacon {
@@ -770,13 +773,16 @@ async fn run_cli() -> Result<(), CliExit> {
                 gateway,
                 allow_stub,
                 config,
+                bearer,
             } => {
+                let bearer = bearer.or_else(|| std::env::var("FERRUM_BEARER").ok());
                 pipeline_cmd::pipeline_qc(
                     &object_id,
                     &fastq,
                     &gateway,
                     allow_stub,
                     config.as_ref(),
+                    bearer.as_deref(),
                 )
                 .await
                 .map_err(CliExit::RuntimeFailed)?;

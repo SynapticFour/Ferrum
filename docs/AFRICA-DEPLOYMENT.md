@@ -284,6 +284,8 @@ Beacon v2 accepts optional pathogen filters in `requestParameters`:
 | `serotype` | `O1` |
 | `minQscore` | `10` |
 
+`amrGene`, `serotype` and virulence factors are set per DRS object through `POST /api/v1/ingest/pathogen-annotations` ([INGEST-LAB-KIT.md](INGEST-LAB-KIT.md)); the ONT ingest routes only set `organism` and the Q-score.
+
 Human genomics queries **without** these fields behave exactly as before. Meta-schema extension: [`crates/ferrum-beacon/schemas/pathogen-extension.json`](../crates/ferrum-beacon/schemas/pathogen-extension.json).
 
 ## Outbreak Mode
