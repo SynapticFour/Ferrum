@@ -71,7 +71,7 @@ Exact test names evolve with HelixTest releases; the following **areas** are wha
 | **Auth / Passports** | Scenarios HelixTest defines for Ferrum mode (demo stack uses patched/skip where conflicting) |
 | **Crypt4GH** | Encryption-related checks HelixTest runs against Ferrum when enabled in profile |
 
-HelixTest's default `--mode ferrum` does not exercise `/api/v1/ingest/*`. The opt-in `--mode ferrum-africa` profile does (`POST /api/v1/ingest/ont`; `--africa-profile ont`). Lab Kit ingest (`register` / `upload` / `jobs`) stays Ferrum **unit tests** (`ferrum-drs` `api_v1`, `ferrum-core` `[ingest]`) and `scripts/demo_ingest_lab_kit.sh` — that is not the default Ferrum HelixTest ladder. Keep this paragraph in sync with [Helix `INVENTORY.md` §1 Africa](https://github.com/SynapticFour/Helix/blob/main/INVENTORY.md) (canonical list of what HelixTest actually runs; HelixTest has no in-tree `INVENTORY.md`).
+HelixTest does not exercise `/api/v1/*`: it checks GA4GH specifications only (ADR-042). Ferrum-only endpoints are checked by [`tools/ferrum-checks`](../tools/ferrum-checks/README.md). Lab Kit ingest (`register` / `upload` / `jobs`) stays Ferrum **unit tests** (`ferrum-drs` `api_v1`, `ferrum-core` `[ingest]`) and `scripts/demo_ingest_lab_kit.sh` — that is not the default Ferrum HelixTest ladder. Keep this paragraph in sync with [Helix `INVENTORY.md` §1 Africa](https://github.com/SynapticFour/Helix/blob/main/INVENTORY.md) (canonical list of what HelixTest actually runs; HelixTest has no in-tree `INVENTORY.md`).
 
 ### Default CI limitations (read before quoting results externally)
 
@@ -83,29 +83,26 @@ For a **customer-facing summary**, the [root README](../README.md#conformance-he
 
 ---
 
-## Africa Mode (`--mode ferrum-africa`)
+## Africa: HelixTest offline profile and ferrum-checks
 
-Africa-specific conformance is **opt-in** and does not change `--mode ferrum --all` behaviour.
+HelixTest checks GA4GH specifications only (ADR-042). Its opt-in `--mode ferrum-africa --africa-profile offline` checks the GA4GH services of an offline edge node (gateway health, DRS and Beacon `service-info`). Everything Ferrum adds is checked by `tools/ferrum-checks` in this repository:
 
 ```bash
-helixtest --all --mode ferrum-africa --africa-profile offline
-helixtest --all --mode ferrum-africa --africa-profile ont
-helixtest --all --mode ferrum-africa --africa-profile outbreak
-helixtest --all --mode ferrum-africa --africa-profile federation   # needs FERRUM_AFRICA_PEER_URL
-helixtest --all --mode ferrum-africa --africa-profile all
+cargo run -p ferrum-checks -- --base http://127.0.0.1:8080 --suite references
+cargo run -p ferrum-checks -- --suite ont                     # ONT ingest, ont_metrics, Beacon organism filter
+cargo run -p ferrum-checks -- --suite outbreak                # activate/deactivate, residency audit chain
+cargo run -p ferrum-checks -- --suite federation --peer http://peer:8080
+cargo run -p ferrum-checks -- --suite all --report json
 ```
 
-| Profile | What it exercises |
-|---------|-------------------|
-| **offline** | Gateway health, DRS/Beacon service-info, reference registry seeds |
-| **ont** | `POST /api/v1/ingest/ont`, `ont_metrics`, pathogen Beacon query `GET /ga4gh/beacon/v2/g_variants?organism=...` on the human `/ga4gh/beacon/v2` prefix (not a second Beacon) |
+| Suite | What it exercises |
+|-------|-------------------|
+| **references** | `GET /api/v1/references` lists the seeded registry (at least 6 by default) |
+| **ont** | `POST /api/v1/ingest/ont`, `ont_metrics` on the DRS object, Beacon v2 filter `{"id":"organism","operator":"=","value":"Plasmodium falciparum"}` without deprecation headers |
+| **outbreak** | `POST /api/v1/outbreak/activate` and `/deactivate`, `GET /api/v1/audit/residency/verify` (skipped when Outbreak Mode is off) |
+| **federation** | `federate=true` Beacon query on the local gateway and a plain Beacon query on the peer (`--peer` / `FERRUM_PEER_URL`) |
 
-Ferrum CI also runs a **Pi-class watch-folder chain** (`deploy/scripts/ci-minion-field-chain-e2e.sh`, `make minion-chain`): edge gateway with `max_memory_mb=3072`, three simulated POD5 stubs dropped over ~30s, `ferrum ingest watch`, then the same `--africa-profile ont`. That is not a USB MinION, not MinKNOW, and not a real Raspberry Pi. The hardware path is `lab-kit generate pi` onto a Raspberry Pi 5, 8 GB, 64-bit, with USB SSD or NVMe (ADR-026).
-| **outbreak** | Outbreak activate/deactivate, residency audit chain verify |
-| **federation** | `federate=true` Beacon query (peer URL via `FERRUM_AFRICA_PEER_URL`) |
-| **all** | All profiles in sequence |
-
-Fixtures: `HelixTest/helixtest/fixtures/africa/` (ONT stub, example TOML configs).
+Ferrum CI also runs a **Pi-class watch-folder chain** (`deploy/scripts/ci-minion-field-chain-e2e.sh`, `make minion-chain`): edge gateway with `max_memory_mb=3072`, three simulated POD5 stubs dropped over ~30s, `ferrum ingest watch`, then `ferrum-checks --suite ont`. That is not a USB MinION, not MinKNOW, and not a real Raspberry Pi. The hardware path is `lab-kit generate pi` onto a Raspberry Pi 5, 8 GB, 64-bit, with USB SSD or NVMe (ADR-026).
 
 Ferrum CI runs Africa conformance via [`.github/workflows/africa-conformance.yml`](../.github/workflows/africa-conformance.yml) (additive; [conformance.yml](../.github/workflows/conformance.yml) unchanged).
 

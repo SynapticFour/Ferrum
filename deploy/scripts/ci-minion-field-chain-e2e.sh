@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Pi-class MinION chain (GitHub-hosted): edge gateway under a memory cap →
 # simulated POD5 stubs land in a watch folder → ferrum ingest watch → DRS ont_metrics
-# → optional HelixTest ferrum-africa --africa-profile ont.
+# → ferrum-checks --suite ont (Ferrum-only endpoints, ADR-042; GA4GH conformance stays in HelixTest).
 #
 # Not a USB gadget, not MinKNOW, not a real Raspberry Pi.
 set -euo pipefail
@@ -180,25 +180,15 @@ print(f"ci-minion-field-chain: {len(with_metrics)} object(s) with ont_metrics")
 
 echo "ci-minion-field-chain: watch-folder ingest OK"
 
-if [ -n "${HELIXTEST_BIN:-}" ] || [ -n "${HELIXTEST_DIR:-}" ]; then
-  if [ -n "${HELIXTEST_BIN:-}" ]; then
-    HT="$HELIXTEST_BIN"
-    test -x "$HT"
-  else
-    echo "ci-minion-field-chain: $(date -u +%FT%TZ) building HelixTest release..." >&2
-    (
-      cd "$HELIXTEST_DIR"
-      cargo build --locked --release --bin helixtest
-    )
-    HT="$HELIXTEST_DIR/target/release/helixtest"
-  fi
-  echo "ci-minion-field-chain: $(date -u +%FT%TZ) HelixTest ferrum-africa --africa-profile ont" >&2
-  GATEWAY_BASE="$BASE" \
-  DRS_URL="${BASE}/ga4gh/drs/v1" \
-  BEACON_URL="${BASE}/ga4gh/beacon/v2" \
-  WES_URL="${BASE}/ga4gh/wes/v1" \
-  "$HT" \
-    --all --mode ferrum-africa --africa-profile ont --fail-level 1
+if [ -n "${FERRUM_CHECKS_BIN:-}" ]; then
+  CHECKS="$FERRUM_CHECKS_BIN"
+  test -x "$CHECKS"
+else
+  echo "ci-minion-field-chain: $(date -u +%FT%TZ) building ferrum-checks (dev)" >&2
+  cargo build -p ferrum-checks
+  CHECKS="$ROOT/target/debug/ferrum-checks"
 fi
+echo "ci-minion-field-chain: $(date -u +%FT%TZ) ferrum-checks --suite ont" >&2
+"$CHECKS" --base "$BASE" --suite ont
 
 echo "ci-minion-field-chain: OK (Pi-class, simulated reads, no USB/MinKNOW)"

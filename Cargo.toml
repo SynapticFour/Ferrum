@@ -25,6 +25,7 @@ members = [
     "crates/ferrum-discovery",
     "tools/ferrum-cli",
     "tools/ferrum-openapi",
+    "tools/ferrum-checks",
     "crates/ferrum-bench",
 ]
 
