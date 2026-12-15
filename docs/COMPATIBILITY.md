@@ -8,7 +8,7 @@ Each product versions independently. This table is the **last combination we cla
 | ga4gh-infra | Identity | tag **ga4gh-infra-v0.2.16** (`cd0d064`); Compose/GHCR stack images **`:0.2.16`** (crate version 0.2.16) |
 | Solum | Clinical library | tag **v0.1.3**; consumes ferrum-core from Ferrum **v0.3.25** (Solum `config/ci/ferrum-revision.txt`) |
 | Solum-Demo | Runnable clinical demo | Solum **v0.1.3** (`PINNED_VERSIONS.txt` `Solum-ref`) |
-| HelixTest | Conformance (GA4GH only; Ferrum-only checks are `tools/ferrum-checks`) | tag **v0.2.0** (Ferrum `HELIXTEST_SHA`) |
+| HelixTest | Conformance (GA4GH only; Ferrum-only checks are `tools/ferrum-checks`) | tag **v0.2.1** (Ferrum `HELIXTEST_SHA`) |
 | ferrum-meta | Schema plane | tag **v0.1.0** / SHA **e34fce4** (`FERRUM_META_SHA`; vendored into Ferrum `profiles/meta/schema/`). Do not vendor `main`. |
 | HELIOS | Signed evidence | tag **v0.1.3** (PyPI `helios-audit==0.1.3`); reads export JSON from disk; no required Ferrum API |
 | BRA | Researcher UI | tag **v0.2.16**; optional HTTP to Ferrum/Solum; no Ferrum crate pin |
