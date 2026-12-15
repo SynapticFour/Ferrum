@@ -243,6 +243,44 @@ impl BeaconRepo {
         Ok(row.map(|r| r.0))
     }
 
+    /// Every dataset with its access level (F11).
+    pub async fn list_dataset_access(&self) -> Result<Vec<DatasetAccess>> {
+        let sql = "SELECT id, name, assembly_id, access_level FROM beacon_datasets ORDER BY id";
+        let rows: Vec<(String, Option<String>, Option<String>, String)> = match &self.pool {
+            FerrumPool::Postgres(p) => sqlx::query_as(sql).fetch_all(p).await?,
+            FerrumPool::Sqlite(p) => sqlx::query_as(sql).fetch_all(p).await?,
+        };
+        Ok(rows
+            .into_iter()
+            .map(|(id, name, assembly_id, level)| DatasetAccess {
+                id,
+                name,
+                assembly_id,
+                access_level: AccessLevel::parse(&level).unwrap_or(AccessLevel::Controlled),
+            })
+            .collect())
+    }
+
+    /// Set a dataset's access level. `false` when the dataset does not exist.
+    pub async fn set_dataset_access(&self, id: &str, level: AccessLevel) -> Result<bool> {
+        let sql = "UPDATE beacon_datasets SET access_level = $1 WHERE id = $2";
+        let done = match &self.pool {
+            FerrumPool::Postgres(p) => sqlx::query(sql)
+                .bind(level.as_str())
+                .bind(id)
+                .execute(p)
+                .await?
+                .rows_affected(),
+            FerrumPool::Sqlite(p) => sqlx::query(sql)
+                .bind(level.as_str())
+                .bind(id)
+                .execute(p)
+                .await?
+                .rows_affected(),
+        };
+        Ok(done > 0)
+    }
+
     pub async fn list_datasets(&self) -> Result<Vec<(String, Option<String>, Option<String>)>> {
         let rows = match &self.pool {
             FerrumPool::Postgres(p) => {
@@ -270,6 +308,7 @@ impl BeaconRepo {
         amr_gene: Option<&str>,
         serotype: Option<&str>,
         min_qscore: Option<f32>,
+        visible_datasets: &[String],
     ) -> Result<bool> {
         // A name that normalizes to nothing matches no annotation.
         let filter = organism.map(OrganismFilter::parse);
@@ -287,6 +326,7 @@ impl BeaconRepo {
                 .bind(serotype)
                 .bind(min_qscore)
                 .bind(taxon_id)
+                .bind(visible_json(visible_datasets))
                 .fetch_one(p)
                 .await?
             }
@@ -297,6 +337,7 @@ impl BeaconRepo {
                     .bind(serotype)
                     .bind(min_qscore)
                     .bind(taxon_id)
+                    .bind(visible_json(visible_datasets))
                     .fetch_one(p)
                     .await?
             }
@@ -331,6 +372,7 @@ impl BeaconRepo {
         amr_gene: Option<&str>,
         serotype: Option<&str>,
         min_qscore: Option<f32>,
+        visible_datasets: &[String],
     ) -> Result<i64> {
         // A name that normalizes to nothing matches no annotation.
         let filter = organism.map(OrganismFilter::parse);
@@ -346,6 +388,7 @@ impl BeaconRepo {
                     .bind(serotype)
                     .bind(min_qscore)
                     .bind(taxon_id)
+                    .bind(visible_json(visible_datasets))
                     .fetch_one(p)
                     .await?
             }
@@ -356,6 +399,7 @@ impl BeaconRepo {
                     .bind(serotype)
                     .bind(min_qscore)
                     .bind(taxon_id)
+                    .bind(visible_json(visible_datasets))
                     .fetch_one(p)
                     .await?
             }
@@ -454,5 +498,86 @@ impl BeaconRepo {
             }
         }
         Ok(())
+    }
+}
+
+fn visible_json(ids: &[String]) -> String {
+    serde_json::to_string(ids).unwrap_or_else(|_| "[]".into())
+}
+
+/// Who may see a Beacon dataset's records (F11). Unknown stored values read as `controlled`.
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize, utoipa::ToSchema,
+)]
+#[serde(rename_all = "lowercase")]
+pub enum AccessLevel {
+    /// Anyone, without signing in.
+    Public,
+    /// Any signed-in user.
+    Registered,
+    /// A ControlledAccessGrants visa for the dataset id, a Ferrum admin, or an emergency
+    /// recipient under an active Outbreak Mode policy for the queried organism.
+    Controlled,
+}
+
+impl AccessLevel {
+    pub fn parse(s: &str) -> Option<Self> {
+        match s.trim().to_ascii_lowercase().as_str() {
+            "public" => Some(Self::Public),
+            "registered" => Some(Self::Registered),
+            "controlled" => Some(Self::Controlled),
+            _ => None,
+        }
+    }
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Public => "public",
+            Self::Registered => "registered",
+            Self::Controlled => "controlled",
+        }
+    }
+
+    /// Beacon v2 `securityLevels` value.
+    pub fn beacon_security_level(self) -> &'static str {
+        match self {
+            Self::Public => "PUBLIC",
+            Self::Registered => "REGISTERED",
+            Self::Controlled => "CONTROLLED",
+        }
+    }
+}
+
+/// A Beacon dataset and its access level.
+#[derive(Debug, Clone, serde::Serialize, utoipa::ToSchema)]
+pub struct DatasetAccess {
+    pub id: String,
+    pub name: Option<String>,
+    pub assembly_id: Option<String>,
+    pub access_level: AccessLevel,
+}
+
+/// What a requester may see (F11).
+#[derive(Debug, Clone, Default)]
+pub struct BeaconViewer {
+    /// Signed in (not the placeholder identity of an auth-off node).
+    pub registered: bool,
+    /// Ferrum admin: every dataset.
+    pub admin: bool,
+    /// Emergency recipient under an active Outbreak Mode policy for the queried organism.
+    pub emergency: bool,
+    /// Dataset ids from ControlledAccessGrants visas.
+    pub grants: Vec<String>,
+}
+
+impl BeaconViewer {
+    pub fn may_see(&self, dataset: &DatasetAccess) -> bool {
+        match dataset.access_level {
+            AccessLevel::Public => true,
+            AccessLevel::Registered => self.registered || self.admin || self.emergency,
+            AccessLevel::Controlled => {
+                self.admin || self.emergency || self.grants.iter().any(|g| g == &dataset.id)
+            }
+        }
     }
 }

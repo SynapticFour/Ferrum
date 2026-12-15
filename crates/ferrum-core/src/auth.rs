@@ -171,6 +171,16 @@ impl AuthClaims {
         self.issuer().or_else(|| self.sub())
     }
 
+    /// True for the placeholder identity the auth layer injects when no token was sent and
+    /// auth is not required. It is not a signed-in user (Beacon `registered` access, F11).
+    pub fn is_injected_demo_user(&self) -> bool {
+        matches!(
+            self,
+            AuthClaims::Jwt { sub, iss, raw_token: None, .. }
+                if sub == "demo-user" && iss.as_deref() == Some("ferrum-demo")
+        )
+    }
+
     /// True if the token has ControlledAccessGrants visa for the given dataset (DRS access control).
     pub fn has_dataset_grant(&self, dataset_id: &str) -> bool {
         match self {

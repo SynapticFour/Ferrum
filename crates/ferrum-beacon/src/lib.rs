@@ -33,8 +33,13 @@ use crate::repo::BeaconRepo;
         handlers::query_variants,
         handlers::query_individuals,
         handlers::query_biosamples,
+        handlers::list_dataset_access,
+        handlers::set_dataset_access,
     ),
     components(schemas(
+        handlers::DatasetAccessUpdate,
+        repo::DatasetAccess,
+        repo::AccessLevel,
         handlers::VariantQueryRequest,
         handlers::VariantQueryResponse,
         handlers::BeaconBooleanSummary,
@@ -45,7 +50,8 @@ pub struct BeaconApiDoc;
 
 /// Operations in [`BeaconApiDoc`] that are Ferrum-only (served under `/api/v1/beacon`, ADR-042).
 /// Everything else in the document is defined by the GA4GH specification.
-pub const EXT_OPERATIONS: ferrum_core::openapi::ExtOperations = &[];
+pub const EXT_OPERATIONS: ferrum_core::openapi::ExtOperations =
+    &[("get", "/datasets"), ("put", "/datasets/{id}/access")];
 
 /// The GA4GH part of [`BeaconApiDoc`], as served at `/ga4gh/.../openapi.json`.
 pub fn spec_openapi() -> utoipa::openapi::OpenApi {
@@ -149,6 +155,12 @@ pub fn routers_with_services(
         .route("/g_variants/query", post(handlers::query_variants))
         .route("/individuals/query", post(handlers::query_individuals))
         .route("/biosamples/query", post(handlers::query_biosamples))
+        // Dataset access levels (F11, admin).
+        .route("/datasets", get(handlers::list_dataset_access))
+        .route(
+            "/datasets/:id/access",
+            axum::routing::put(handlers::set_dataset_access),
+        )
         .with_state(state);
     ferrum_core::ServiceRouters::new(spec, ext)
 }

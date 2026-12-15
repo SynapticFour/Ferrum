@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Beacon v2 handlers.
 
-use crate::error::Result;
-use crate::repo::BeaconRepo;
-use axum::extract::{Extension, Query, State};
+use crate::error::{BeaconError, Result};
+use crate::repo::{AccessLevel, BeaconRepo, BeaconViewer, DatasetAccess};
+use axum::extract::{Extension, Path, Query, State};
 use axum::response::{IntoResponse, Response};
 use axum::Json;
 use ferrum_core::OutbreakService;
@@ -412,13 +412,32 @@ pub async fn get_info() -> Json<serde_json::Value> {
 
 /// Beacon v2 `beaconConfigurationResponse`.
 #[utoipa::path(get, path = "/configuration", responses((status = 200)))]
-pub async fn get_configuration() -> Json<serde_json::Value> {
+pub async fn get_configuration(State(state): State<Arc<AppState>>) -> Json<serde_json::Value> {
+    // Beacon v2 securityLevels: the levels this node's datasets use (PUBLIC always), in
+    // order of strictness.
+    let used: Vec<AccessLevel> = state
+        .repo
+        .list_dataset_access()
+        .await
+        .unwrap_or_default()
+        .into_iter()
+        .map(|d| d.access_level)
+        .collect();
+    let levels: Vec<&str> = [
+        AccessLevel::Public,
+        AccessLevel::Registered,
+        AccessLevel::Controlled,
+    ]
+    .into_iter()
+    .filter(|l| *l == AccessLevel::Public || used.contains(l))
+    .map(AccessLevel::beacon_security_level)
+    .collect();
     Json(serde_json::json!({
         "meta": informational_meta(),
         "response": {
             "$schema": "https://raw.githubusercontent.com/ga4gh-beacon/beacon-v2/main/framework/json/configuration/beaconConfigurationSchema.json",
             "maturityAttributes": { "productionStatus": production_status() },
-            "securityAttributes": { "defaultGranularity": "boolean", "securityLevels": ["PUBLIC"] },
+            "securityAttributes": { "defaultGranularity": "boolean", "securityLevels": levels },
             "entryTypes": entry_types()
         }
     }))
@@ -469,33 +488,10 @@ pub async fn query_variants(
     let pathogen = crate::pathogen::merge_pathogen_params(pathogen_base, &filters_exprs)?;
 
     if crate::pathogen::has_pathogen_params(&pathogen) {
-        let organism_name = resolve_organism_name(&state, pathogen.organism.as_deref()).await;
-        if let (Some(ref outbreak), Some(claims)) = (&state.outbreak, auth.as_ref().map(|e| &e.0)) {
-            if let (Some(recipient), Some(organism)) =
-                (claims.recipient_identity(), organism_name.as_deref())
-            {
-                if outbreak
-                    .emergency_beacon_access(recipient, organism)
-                    .await
-                    .unwrap_or(false)
-                {
-                    let active = outbreak.active_policies().await.unwrap_or_default();
-                    for policy in active {
-                        let _ = outbreak
-                            .audit_beacon_query(
-                                &policy,
-                                claims.sub().unwrap_or("unknown"),
-                                recipient,
-                                organism,
-                                "pathogen_filter",
-                            )
-                            .await;
-                    }
-                }
-            }
-        }
+        let claims = auth.as_ref().map(|e| &e.0);
+        let visible = pathogen_visibility(&state, claims, pathogen.organism.as_deref()).await?;
         return Ok(
-            run_pathogen_query(&state, &pathogen, body.granularity.as_deref())
+            run_pathogen_query(&state, &pathogen, body.granularity.as_deref(), &visible)
                 .await?
                 .into_response_with_legacy(pathogen.legacy),
         );
@@ -809,10 +805,62 @@ pub async fn query_variants(
     }
 }
 
+/// Dataset ids whose pathogen records this requester may see (F11). An emergency recipient
+/// under an active Outbreak Mode policy for the queried organism sees controlled datasets;
+/// each such query is written to `outbreak_audit`.
+async fn pathogen_visibility(
+    state: &AppState,
+    claims: Option<&ferrum_core::AuthClaims>,
+    organism: Option<&str>,
+) -> Result<Vec<String>> {
+    let datasets = state.repo.list_dataset_access().await?;
+    let mut viewer = BeaconViewer::default();
+    if let Some(claims) = claims.filter(|c| !c.is_injected_demo_user()) {
+        viewer.registered = true;
+        viewer.admin = claims.is_admin();
+        viewer.grants = datasets
+            .iter()
+            .filter(|d| claims.has_dataset_grant(&d.id))
+            .map(|d| d.id.clone())
+            .collect();
+        let organism_name = resolve_organism_name(state, organism).await;
+        if let (Some(outbreak), Some(recipient), Some(organism)) = (
+            state.outbreak.as_ref(),
+            claims.recipient_identity(),
+            organism_name.as_deref(),
+        ) {
+            if outbreak
+                .emergency_beacon_access(recipient, organism)
+                .await
+                .unwrap_or(false)
+            {
+                viewer.emergency = true;
+                for policy in outbreak.active_policies().await.unwrap_or_default() {
+                    let _ = outbreak
+                        .audit_beacon_query(
+                            &policy,
+                            claims.sub().unwrap_or("unknown"),
+                            recipient,
+                            organism,
+                            "pathogen_filter",
+                        )
+                        .await;
+                }
+            }
+        }
+    }
+    Ok(datasets
+        .into_iter()
+        .filter(|d| viewer.may_see(d))
+        .map(|d| d.id)
+        .collect())
+}
+
 async fn run_pathogen_query(
     state: &AppState,
     p: &PathogenFilterParams,
     granularity: Option<&str>,
+    visible_datasets: &[String],
 ) -> Result<VariantQueryResponse> {
     let gran = parse_granularity(granularity)?;
     let organism = p.organism.as_deref();
@@ -835,6 +883,7 @@ async fn run_pathogen_query(
                     p.amr_gene.as_deref(),
                     p.serotype.as_deref(),
                     p.min_qscore,
+                    visible_datasets,
                 )
                 .await?;
             VariantQueryResponse::from_parts(meta, Some(exists), None)
@@ -847,6 +896,7 @@ async fn run_pathogen_query(
                     p.amr_gene.as_deref(),
                     p.serotype.as_deref(),
                     p.min_qscore,
+                    visible_datasets,
                 )
                 .await?;
             VariantQueryResponse::from_parts(meta, None, Some(count))
@@ -986,8 +1036,14 @@ async fn g_variants(
             .await;
     }
 
-    let (local_exists, local_count, info) =
-        local_variant_result(state, &q, &pathogen, q.requested_granularity.as_deref()).await?;
+    let (local_exists, local_count, info) = local_variant_result(
+        state,
+        &q,
+        &pathogen,
+        q.requested_granularity.as_deref(),
+        auth.as_ref().map(|e| &e.0),
+    )
+    .await?;
 
     let params = ferrum_federation::BeaconQueryParams {
         assembly_id: q.assembly_id.clone(),
@@ -1032,9 +1088,11 @@ async fn local_variant_result(
     q: &GetVariantsQuery,
     pathogen: &PathogenFilterParams,
     granularity: Option<&str>,
+    claims: Option<&ferrum_core::AuthClaims>,
 ) -> Result<LocalResult> {
     if crate::pathogen::has_pathogen_params(pathogen) {
-        let resp = run_pathogen_query(state, pathogen, granularity).await?;
+        let visible = pathogen_visibility(state, claims, pathogen.organism.as_deref()).await?;
+        let resp = run_pathogen_query(state, pathogen, granularity, &visible).await?;
         return Ok((resp.response.exists, resp.response.count, resp.info));
     }
 
@@ -1166,4 +1224,64 @@ pub async fn get_filtering_terms(
             "filteringTerms": terms
         }
     })))
+}
+
+/// Body of `PUT /api/v1/beacon/datasets/{id}/access`.
+#[derive(Debug, Deserialize, utoipa::ToSchema)]
+pub struct DatasetAccessUpdate {
+    pub access_level: AccessLevel,
+}
+
+fn require_admin(auth: &Option<Extension<ferrum_core::AuthClaims>>) -> Result<()> {
+    match auth.as_ref().map(|e| &e.0) {
+        Some(c) if !c.is_injected_demo_user() && c.is_admin() => Ok(()),
+        Some(c) if !c.is_injected_demo_user() => {
+            Err(BeaconError::Forbidden("Ferrum admin role required".into()))
+        }
+        _ => Err(BeaconError::Unauthorized(
+            "sign in as a Ferrum admin".into(),
+        )),
+    }
+}
+
+/// Ferrum API: Beacon datasets and their access level (admin).
+#[utoipa::path(get, path = "/datasets", responses((status = 200, body = [DatasetAccess]), (status = 401), (status = 403)))]
+pub async fn list_dataset_access(
+    State(state): State<Arc<AppState>>,
+    auth: Option<Extension<ferrum_core::AuthClaims>>,
+) -> Result<Json<Vec<DatasetAccess>>> {
+    require_admin(&auth)?;
+    Ok(Json(state.repo.list_dataset_access().await?))
+}
+
+/// Ferrum API: set who may see a Beacon dataset (`public`, `registered`, `controlled`; admin).
+#[utoipa::path(put, path = "/datasets/{id}/access", request_body = DatasetAccessUpdate, responses((status = 200, body = DatasetAccess), (status = 401), (status = 403), (status = 404)))]
+pub async fn set_dataset_access(
+    State(state): State<Arc<AppState>>,
+    auth: Option<Extension<ferrum_core::AuthClaims>>,
+    Path(id): Path<String>,
+    Json(body): Json<DatasetAccessUpdate>,
+) -> Result<Json<DatasetAccess>> {
+    require_admin(&auth)?;
+    if !state
+        .repo
+        .set_dataset_access(&id, body.access_level)
+        .await?
+    {
+        return Err(BeaconError::NotFound(format!("dataset {id}")));
+    }
+    tracing::info!(
+        dataset = %id,
+        access_level = body.access_level.as_str(),
+        by = auth.as_ref().and_then(|a| a.0.sub()).unwrap_or("unknown"),
+        "beacon dataset access level changed"
+    );
+    let updated = state
+        .repo
+        .list_dataset_access()
+        .await?
+        .into_iter()
+        .find(|d| d.id == id)
+        .ok_or_else(|| BeaconError::NotFound(format!("dataset {id}")))?;
+    Ok(Json(updated))
 }

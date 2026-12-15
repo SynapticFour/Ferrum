@@ -12,6 +12,10 @@ pub enum BeaconError {
     Database(#[from] sqlx::Error),
     #[error("validation: {0}")]
     Validation(String),
+    #[error("unauthorized: {0}")]
+    Unauthorized(String),
+    #[error("forbidden: {0}")]
+    Forbidden(String),
 }
 
 impl IntoResponse for BeaconError {
@@ -19,6 +23,8 @@ impl IntoResponse for BeaconError {
         let status = match &self {
             BeaconError::NotFound(_) => axum::http::StatusCode::NOT_FOUND,
             BeaconError::Validation(_) => axum::http::StatusCode::BAD_REQUEST,
+            BeaconError::Unauthorized(_) => axum::http::StatusCode::UNAUTHORIZED,
+            BeaconError::Forbidden(_) => axum::http::StatusCode::FORBIDDEN,
             _ => axum::http::StatusCode::INTERNAL_SERVER_ERROR,
         };
         (

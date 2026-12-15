@@ -81,14 +81,29 @@ pub fn sql_pathogen_count(d: DbDialect) -> String {
         DbDialect::Postgres => "($5::bigint IS NULL OR taxon_id = $5)",
         DbDialect::Sqlite => "($5 IS NULL OR taxon_id = $5)",
     };
+    let dataset_clause = pathogen_visible_datasets(d);
     format!(
         "SELECT {count_expr} FROM pathogen_annotations
          WHERE {organism_clause}
            AND {taxon_clause}
            AND {amr_contains}
            AND {serotype_clause}
-           AND {qscore_clause}"
+           AND {qscore_clause}
+           AND {dataset_clause}"
     )
+}
+
+/// Dataset visibility for pathogen queries (F11). `$6` is a JSON array of the dataset ids the
+/// requester may see; annotations without a dataset are public.
+fn pathogen_visible_datasets(d: DbDialect) -> &'static str {
+    match d {
+        DbDialect::Postgres => {
+            "(dataset_id IS NULL OR dataset_id IN (SELECT jsonb_array_elements_text($6::jsonb)))"
+        }
+        DbDialect::Sqlite => {
+            "(dataset_id IS NULL OR dataset_id IN (SELECT value FROM json_each($6)))"
+        }
+    }
 }
 
 /// Pathogen existence check (returns boolean).
@@ -117,6 +132,7 @@ pub fn sql_pathogen_exists(d: DbDialect) -> String {
         DbDialect::Postgres => "($5::bigint IS NULL OR taxon_id = $5)",
         DbDialect::Sqlite => "($5 IS NULL OR taxon_id = $5)",
     };
+    let dataset_clause = pathogen_visible_datasets(d);
     format!(
         "SELECT EXISTS (
             SELECT 1 FROM pathogen_annotations
@@ -125,6 +141,7 @@ pub fn sql_pathogen_exists(d: DbDialect) -> String {
               AND {amr_contains}
               AND {serotype_clause}
               AND {qscore_clause}
+              AND {dataset_clause}
          )"
     )
 }
