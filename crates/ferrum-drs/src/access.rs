@@ -203,28 +203,16 @@ async fn enforce_outbreak_download(
             "authentication required for outbreak-controlled pathogen data",
         )
     })?;
-    let recipient = claims
-        .recipient_identity()
-        .unwrap_or_else(|| claims.sub().unwrap_or("unknown"));
-    let active = outbreak.active_policies().await?;
-    for policy_name in active {
-        let Some(policy) = outbreak.policy(&policy_name) else {
-            continue;
-        };
-        if !organism_matches(&policy.trigger_pathogen, &organism) {
-            continue;
-        }
-        if !outbreak
-            .emergency_beacon_access(recipient, &organism)
-            .await
-            .unwrap_or(false)
-        {
-            continue;
-        }
-        if !outbreak
-            .has_download_approval(&policy_name, object_id, recipient)
+    let identities = claims.recipient_identities();
+    for m in outbreak.emergency_access(&identities, &organism).await? {
+        // An approval names either the configured recipient or the requester's identity.
+        let approved = outbreak
+            .has_download_approval(&m.policy, object_id, &m.recipient)
             .await?
-        {
+            || outbreak
+                .has_download_approval(&m.policy, object_id, &m.identity)
+                .await?;
+        if !approved {
             return Err(forbidden(
                 state,
                 Some(claims),
@@ -235,9 +223,4 @@ async fn enforce_outbreak_download(
         }
     }
     Ok(())
-}
-
-/// Same organism after normalization; no substring matching (see `ferrum_core::organism`).
-fn organism_matches(policy_pathogen: &str, object_pathogen: &str) -> bool {
-    ferrum_core::organisms_match(policy_pathogen, object_pathogen)
 }
