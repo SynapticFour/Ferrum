@@ -20,6 +20,86 @@
     }
   ],
   "paths": {
+    "/api/v1/beacon/datasets": {
+      "get": {
+        "tags": [
+          "handlers"
+        ],
+        "summary": "Ferrum API: Beacon datasets and their access level (admin).",
+        "operationId": "list_dataset_access",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/DatasetAccess"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/v1/beacon/datasets/{id}/access": {
+      "put": {
+        "tags": [
+          "handlers"
+        ],
+        "summary": "Ferrum API: set who may see a Beacon dataset (`public`, `registered`, `controlled`; admin).",
+        "operationId": "set_dataset_access",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DatasetAccessUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DatasetAccess"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          },
+          "404": {
+            "description": ""
+          }
+        }
+      }
+    },
     "/api/v1/crypt4gh/service-info": {
       "get": {
         "tags": [
@@ -563,6 +643,15 @@
   },
   "components": {
     "schemas": {
+      "AccessLevel": {
+        "type": "string",
+        "description": "Who may see a Beacon dataset's records (F11). Unknown stored values read as `controlled`.",
+        "enum": [
+          "public",
+          "registered",
+          "controlled"
+        ]
+      },
       "AccessMethod": {
         "type": "object",
         "description": "GA4GH AccessMethod.",
@@ -1185,6 +1274,42 @@
           "total_size": {
             "type": "integer",
             "format": "int64"
+          }
+        }
+      },
+      "DatasetAccess": {
+        "type": "object",
+        "description": "A Beacon dataset and its access level.",
+        "required": [
+          "id",
+          "access_level"
+        ],
+        "properties": {
+          "access_level": {
+            "$ref": "#/components/schemas/AccessLevel"
+          },
+          "assembly_id": {
+            "type": "string",
+            "nullable": true
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string",
+            "nullable": true
+          }
+        }
+      },
+      "DatasetAccessUpdate": {
+        "type": "object",
+        "description": "Body of `PUT /api/v1/beacon/datasets/{id}/access`.",
+        "required": [
+          "access_level"
+        ],
+        "properties": {
+          "access_level": {
+            "$ref": "#/components/schemas/AccessLevel"
           }
         }
       },

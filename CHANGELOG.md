@@ -4,6 +4,7 @@ All notable changes to this project will be documented in this file. The format 
 
 ## [Unreleased]
 
+- **Beacon dataset access levels (F11).** Each Beacon dataset is `public` (default, as before), `registered` (any signed-in user) or `controlled` (a `ControlledAccessGrants` visa for the dataset id, a Ferrum admin, or an emergency recipient under an active Outbreak Mode policy for the queried organism). Pathogen answers count only annotations the requester may see; annotations without a dataset stay public. Admins list and set levels with `GET /api/v1/beacon/datasets` and `PUT /api/v1/beacon/datasets/{id}/access`. `/configuration` reports the levels in use as `securityLevels`. Outbreak Mode emergency access now opens something: before, every pathogen annotation was public, so the emergency check only wrote the audit entry. Migration `20261216000001_beacon_dataset_access` adds `beacon_datasets.access_level`.
 - Helm (`values.yaml` tag, chart `version`/`appVersion`), `deploy/.env.example` and the demo compose use the published v0.4.0 images: gateway `v0.4.0-full-infra@sha256:65994db4aa80a6b420482026f8a47d1df8ed104812268867de437b112e76ae12` and UI `v0.4.0@sha256:727151a86c95b621d76cd7b1cb08577af4ebd615a6e0c412f43a92c085542aae`, multi-arch indexes from image workflow 49571296737.
 
 ## [0.4.0] - 2026-12-15

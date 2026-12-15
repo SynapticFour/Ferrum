@@ -215,7 +215,7 @@ The router mounted at `/ga4gh/beacon/v2` registers these routes (`crates/ferrum-
 
 `environment` comes from `FERRUM_BEACON_ENVIRONMENT` (`prod`, `test`, `dev`, `staging`; default `prod`), and `productionStatus` follows it.
 
-**Ferrum extensions** (`/api/v1/beacon`): `GET /api/v1/beacon/federated/g_variants` (P2P federation, ADR-014; same query parameters as Beacon `GET /g_variants`; `federate=true` on the Beacon path is a deprecated alias for this release), `POST /api/v1/beacon/query` and the older `POST .../g_variants/query`, `.../individuals/query`, `.../biosamples/query` (same handlers as the spec POSTs). The old `/ga4gh/beacon/v2/...` forms answer as deprecated aliases in this release.
+**Ferrum extensions** (`/api/v1/beacon`): `GET /api/v1/beacon/datasets` and `PUT /api/v1/beacon/datasets/{id}/access` (dataset access levels, admin; see below), `GET /api/v1/beacon/federated/g_variants` (P2P federation, ADR-014; same query parameters as Beacon `GET /g_variants`; `federate=true` on the Beacon path is a deprecated alias for this release), `POST /api/v1/beacon/query` and the older `POST .../g_variants/query`, `.../individuals/query`, `.../biosamples/query` (same handlers as the spec POSTs). The old `/ga4gh/beacon/v2/...` forms answer as deprecated aliases in this release.
 
 The same router also serves Swagger UI at `/swagger-ui` and OpenAPI JSON at `/openapi.json`. Those paths are not Beacon framework routes.
 
@@ -238,6 +238,16 @@ The three access tiers (public, registered, controlled) are not implemented. The
 Filters are AND-ed; pathogen filters inside an OR group are rejected (400). `responseSummary.numTotalResults` carries the count for `requestedGranularity: count`. The reference genome that matches the organism is in `info.referenceGenome`.
 
 The old form still works in this release and is marked deprecated (`Deprecation` and `Sunset` headers, notice in `info.deprecations`): `requestParameters` / GET fields `organism`, `amrGene`, `serotype`, `minQscore`, and the filter id `PathoGenFilter`. `meta.referenceGenome`, `meta.warnings`, `meta.peerResults` (now `info.federation`) and the `response.exists` / `response.count` object are also kept for this release only. Federated queries send the filters and, for peers that have not upgraded yet, the old fields too.
+
+**Who sees which dataset (F11).** Each Beacon dataset has an access level, and a pathogen answer (boolean or count) only counts annotations in datasets the requester may see. `/configuration` lists the levels in use as Beacon `securityLevels`.
+
+| Level | Beacon `securityLevels` | Who sees the dataset |
+|-------|-------------------------|----------------------|
+| `public` (default) | `PUBLIC` | Anyone, without a token |
+| `registered` | `REGISTERED` | Any signed-in user (a valid token; not the placeholder identity an auth-off node injects) |
+| `controlled` | `CONTROLLED` | A `ControlledAccessGrants` visa whose value is the dataset id, a Ferrum admin, or an emergency recipient under an active Outbreak Mode policy for the queried organism (each such query is written to `outbreak_audit`) |
+
+Annotations without a dataset (`dataset_id` empty in `POST /api/v1/drs/pathogen-annotations`) are public. An admin lists datasets with `GET /api/v1/beacon/datasets` and sets a level with `PUT /api/v1/beacon/datasets/{id}/access` and `{"access_level": "registered"}` (Ferrum API, not Beacon). Existing datasets stay `public`.
 
 **Limitations:** Large deployments may require indexing tuning. Resistance genes are matched by symbol (alphanumeric filter); ARO ontology ids are not mapped yet.
 

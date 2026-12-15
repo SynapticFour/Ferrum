@@ -95,3 +95,105 @@ async fn test_outbreak_emergency_recipient_beacon_http() {
     .unwrap();
     assert_eq!(v["response"]["exists"], true);
 }
+
+/// F11: a controlled dataset opens to emergency recipients while the policy is active,
+/// and to nobody else.
+#[tokio::test]
+async fn emergency_recipient_sees_controlled_pathogen_dataset() {
+    let pool = sqlx::sqlite::SqlitePoolOptions::new()
+        .connect("sqlite::memory:")
+        .await
+        .expect("pool");
+    sqlx::migrate!("../ferrum-embed/migrations")
+        .run(&pool)
+        .await
+        .expect("migrate");
+    sqlx::query(
+        "INSERT INTO beacon_datasets (id, name, description, access_level)
+         VALUES ('ds-mpox', 'Mpox', 'test', 'controlled')",
+    )
+    .execute(&pool)
+    .await
+    .expect("dataset");
+    let fp = FerrumPool::Sqlite(pool.clone());
+    BeaconRepo::new(fp.clone())
+        .insert_pathogen_annotation(
+            "m1",
+            "Monkeypox virus",
+            &[],
+            None,
+            None,
+            None,
+            Some("ds-mpox"),
+        )
+        .await
+        .expect("insert");
+    let outbreak = Arc::new(OutbreakService::new(
+        fp.clone(),
+        OutbreakConfig {
+            enabled: true,
+            policies: vec![OutbreakPolicy {
+                name: "mpox".into(),
+                trigger_pathogen: "Monkeypox virus".into(),
+                emergency_recipients: vec!["who.int".into()],
+                access_level: "beacon_only".into(),
+                gisaid_auto_package: false,
+            }],
+        },
+    ));
+    let app = router_with_outbreak(fp, Some(outbreak.clone()));
+
+    let exists = |claims: Option<AuthClaims>| {
+        let app = app.clone();
+        async move {
+            let body = serde_json::json!({
+                "meta": { "apiVersion": "v2.0.0" },
+                "query": {
+                    "filters": [{ "id": "organism", "operator": "=", "value": "Monkeypox virus" }],
+                    "requestParameters": { "requestedGranularity": "boolean" }
+                }
+            });
+            let mut req = Request::builder()
+                .method(Method::POST)
+                .uri("/g_variants")
+                .header("content-type", "application/json")
+                .body(axum::body::Body::from(serde_json::to_vec(&body).unwrap()))
+                .unwrap();
+            if let Some(c) = claims {
+                req.extensions_mut().insert(c);
+            }
+            let resp = app.oneshot(req).await.unwrap();
+            assert_eq!(resp.status(), StatusCode::OK);
+            let v: serde_json::Value = serde_json::from_slice(
+                &axum::body::to_bytes(resp.into_body(), usize::MAX)
+                    .await
+                    .unwrap(),
+            )
+            .unwrap();
+            v["responseSummary"]["exists"].as_bool().unwrap()
+        }
+    };
+    let stranger = || {
+        let mut c = who_passport_claims();
+        if let AuthClaims::Passport { claims, .. } = &mut c {
+            claims.iss = Some("https://who.int.attacker.example".into());
+            claims.sub = Some("someone".into());
+        }
+        c
+    };
+
+    // No active policy: controlled stays closed, also for the WHO.
+    assert!(!exists(None).await);
+    assert!(!exists(Some(who_passport_claims())).await);
+
+    outbreak
+        .activate(&ActivateRequest {
+            policy: "mpox".into(),
+            activated_by: "ops@lab.org".into(),
+        })
+        .await
+        .expect("activate");
+    assert!(exists(Some(who_passport_claims())).await);
+    assert!(!exists(Some(stranger())).await);
+    assert!(!exists(None).await);
+}

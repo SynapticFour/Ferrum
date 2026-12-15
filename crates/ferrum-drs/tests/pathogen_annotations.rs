@@ -109,6 +109,8 @@ async fn beacon_count(
         .bind(serotype)
         .bind(min_q)
         .bind(taxon)
+        // Datasets the requester may see (F11); unassigned annotations are public.
+        .bind("[]")
         .fetch_one(pool)
         .await
         .unwrap();
