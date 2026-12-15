@@ -22,24 +22,24 @@
       { "method": "POST", "path": "/workspaces/v1/workspaces/{id}/objects/link", "ui": "LinkWorkspaceDataDialog", "tier": "write" }
     ],
     "drs": [
-      { "method": "GET", "path": "/ga4gh/drs/v1/objects", "ui": "DataBrowser" },
+      { "method": "GET", "path": "/api/v1/drs/objects", "ui": "DataBrowser" },
       { "method": "GET", "path": "/ga4gh/drs/v1/objects/{id}", "ui": "ObjectDetailPage" },
-      { "method": "GET", "path": "/ga4gh/drs/v1/objects/{id}/stream", "ui": "filePreview" },
-      { "method": "GET", "path": "/ga4gh/drs/v1/objects/{id}/provenance", "ui": "ProvenanceGraph" },
+      { "method": "GET", "path": "/api/v1/drs/objects/{id}/stream", "ui": "filePreview" },
+      { "method": "GET", "path": "/api/v1/drs/objects/{id}/provenance", "ui": "ProvenanceGraph" },
       { "method": "POST", "path": "/api/v1/ingest/upload", "ui": "ImportToDrsDialog", "tier": "write" },
       { "method": "GET", "path": "/api/v1/ingest/jobs", "ui": "useIngestJobs" },
       { "method": "GET", "path": "/api/v1/ingest/jobs/{id}", "ui": "useIngestJobs" }
     ],
     "wes_trs": [
       { "method": "GET", "path": "/ga4gh/trs/v2/tools", "ui": "ToolRegistry" },
-      { "method": "POST", "path": "/ga4gh/trs/v2/internal/register", "ui": "RegisterToolDialog", "tier": "write" },
-      { "method": "GET", "path": "/ga4gh/trs/v2/tools/{tool}/versions/{ver}/descriptor/{type}", "ui": "StartAnalysisDialog" },
+      { "method": "POST", "path": "/api/v1/trs/internal/register", "ui": "RegisterToolDialog", "tier": "write" },
+      { "method": "GET", "path": "/ga4gh/trs/v2/tools/{tool}/versions/{ver}/{type}/descriptor", "ui": "StartAnalysisDialog" },
       { "method": "GET", "path": "/ga4gh/wes/v1/runs", "ui": "WorkflowCenter" },
       { "method": "POST", "path": "/ga4gh/wes/v1/runs", "ui": "SubmitWorkflowDialog", "tier": "write" },
       { "method": "GET", "path": "/ga4gh/wes/v1/runs/{id}", "ui": "RunDetailPage" },
-      { "method": "GET", "path": "/ga4gh/wes/v1/runs/{id}/logs/stdout", "ui": "RunDetailPage" },
-      { "method": "GET", "path": "/ga4gh/wes/v1/runs/{id}/metrics", "ui": "RunMetricsTab" },
-      { "method": "GET", "path": "/ga4gh/wes/v1/cost/summary", "ui": "Dashboard" },
+      { "method": "GET", "path": "/api/v1/wes/runs/{id}/logs/stdout", "ui": "RunDetailPage" },
+      { "method": "GET", "path": "/api/v1/wes/runs/{id}/metrics", "ui": "RunMetricsTab" },
+      { "method": "GET", "path": "/api/v1/wes/cost/summary", "ui": "Dashboard" },
       { "method": "POST", "path": "/ga4gh/wes/v1/runs/stale/reconcile", "ui": "WorkflowCenter", "tier": "write" }
     ],
     "cohorts": [

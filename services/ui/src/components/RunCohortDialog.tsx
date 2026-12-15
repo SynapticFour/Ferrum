@@ -100,7 +100,7 @@ export function RunCohortDialog({
 
   const { data: drsObjects } = useQuery({
     queryKey: ['drs', 'objects', 'cohort-run'],
-    queryFn: () => apiGet<DrsObject[]>('/ga4gh/drs/v1/objects'),
+    queryFn: () => apiGet<DrsObject[]>('/api/v1/drs/objects'),
     enabled: open,
   });
   const drsLookup = useMemo(() => {
@@ -113,7 +113,7 @@ export function RunCohortDialog({
     queryKey: ['drs', 'workspace', workspaceId, 'cohort-run'],
     queryFn: () =>
       apiGet<DrsObject[]>(
-        `/ga4gh/drs/v1/objects?workspace_id=${encodeURIComponent(workspaceId!)}&limit=200`,
+        `/api/v1/drs/objects?workspace_id=${encodeURIComponent(workspaceId!)}&limit=200`,
       ),
     enabled: open && !!workspaceId,
   });

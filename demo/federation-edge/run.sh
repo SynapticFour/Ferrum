@@ -145,7 +145,7 @@ write_vcf "$WORK/b/cohort-b.vcf" SYN-B-001 \
 ingest_and_index() { # node port dataset
   local json id
   json="$(curl -sf -F "file=@$WORK/$1/cohort-$1.vcf;type=text/vcf" \
-    "http://127.0.0.1:$2/ga4gh/drs/v1/ingest/file")" || die "DRS ingest failed on :$2"
+    "http://127.0.0.1:$2/api/v1/drs/ingest/file")" || die "DRS ingest failed on :$2"
   id="$(printf '%s' "$json" | python3 -c 'import json,sys; print(json.load(sys.stdin)["id"])')"
   "$CLI" pipeline index-beacon --object-id "$id" --dataset "$3" \
     --config "$WORK/$1/config.toml" >"$WORK/$1/index.log" 2>&1 \

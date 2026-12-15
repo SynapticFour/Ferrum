@@ -91,7 +91,7 @@ pub fn ferrum_openapi() -> OpenApi {
     merge_service(
         &mut spec,
         service_openapi(ferrum_crypt4gh::Crypt4GhApiDoc::openapi()),
-        "/ga4gh/crypt4gh/v1",
+        "/api/v1/crypt4gh",
     );
     merge_service(
         &mut spec,

@@ -6,7 +6,7 @@ import { isPerSampleFileInput, wesParamKey, type WdlInput } from '@/lib/wdlInput
 
 export function drsStreamUrl(objectId: string): string {
   const origin = typeof window !== 'undefined' ? window.location.origin : '';
-  return `${origin}/ga4gh/drs/v1/objects/${encodeURIComponent(objectId)}/stream`;
+  return `${origin}/api/v1/drs/objects/${encodeURIComponent(objectId)}/stream`;
 }
 
 export interface SubmitWorkflowRunOptions {

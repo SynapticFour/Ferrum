@@ -16,11 +16,11 @@ curl -sf "$BASE/health" >/dev/null || die "health failed"
 curl -sf "$BASE/ga4gh/drs/v1/service-info" >/dev/null || die "DRS service-info failed"
 
 ingest_json="$(curl -sf -F "file=@${PAYLOAD};type=application/octet-stream" \
-  "$BASE/ga4gh/drs/v1/ingest/file")"
+  "$BASE/api/v1/drs/ingest/file")"
 object_id="$(printf '%s' "$ingest_json" | python3 -c 'import json,sys; print(json.load(sys.stdin)["id"])')"
 [[ -n "$object_id" ]] || die "no object id"
 
-curl -sf "$BASE/ga4gh/drs/v1/objects/${object_id}/stream" -o "${PAYLOAD}.dl"
+curl -sf "$BASE/api/v1/drs/objects/${object_id}/stream" -o "${PAYLOAD}.dl"
 cmp -s "$PAYLOAD" "${PAYLOAD}.dl" || die "stream mismatch"
 
 echo "ci-docker-demo-e2e: OK"

@@ -19,12 +19,12 @@ fi
 
 if [[ -n "${WES_FIXTURE_RUN:-}" ]]; then
   expect_2xx_soft "wes-run-get" GET "/ga4gh/wes/v1/runs/${WES_FIXTURE_RUN}"
-  expect_2xx_soft "wes-run-provenance" GET "/ga4gh/wes/v1/runs/${WES_FIXTURE_RUN}/provenance"
+  expect_2xx_soft "wes-run-provenance" GET "/api/v1/wes/runs/${WES_FIXTURE_RUN}/provenance"
 fi
 
 from_date="$(date -u -v-30d +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date -u -d '30 days ago' +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date -u +%Y-%m-%dT%H:%M:%SZ)"
 to_date="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
-expect_2xx_soft "wes-cost-summary" GET "/ga4gh/wes/v1/cost/summary?from_date=${from_date}&to_date=${to_date}"
+expect_2xx_soft "wes-cost-summary" GET "/api/v1/wes/cost/summary?from_date=${from_date}&to_date=${to_date}"
 
 if ui_tier_write && [[ -n "${WES_SUBMIT_WORKFLOW:-}" ]]; then
   wf_type="${WES_SUBMIT_TYPE:-WDL}"
@@ -53,7 +53,7 @@ PY
     else
       ui_skip "wes-run-complete" "run $run_id ended in $final (noop/pilot tolerated)"
     fi
-    expect_2xx_soft "wes-run-logs" GET "/ga4gh/wes/v1/runs/${run_id}/logs/stdout"
+    expect_2xx_soft "wes-run-logs" GET "/api/v1/wes/runs/${run_id}/logs/stdout"
   fi
 else
   ui_skip "wes-submit" "tier=read or WES_SUBMIT_WORKFLOW unset (use --tier write)"

@@ -47,7 +47,7 @@ def audit(node):
 
 def drs_ids(node):
     try:
-        listing = get(f"{node['base']}/ga4gh/drs/v1/objects")
+        listing = get(f"{node['base']}/api/v1/drs/objects")
     except Exception:
         return None
     items = listing if isinstance(listing, list) else listing.get("objects", listing.get("items", []))

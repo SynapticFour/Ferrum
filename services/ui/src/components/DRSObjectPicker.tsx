@@ -31,7 +31,7 @@ export function DRSObjectPicker({
 
   const { data: objects, isLoading } = useQuery({
     queryKey: ['drs', 'objects', 'picker'],
-    queryFn: () => apiGet<DrsObject[]>('/ga4gh/drs/v1/objects'),
+    queryFn: () => apiGet<DrsObject[]>('/api/v1/drs/objects'),
     enabled: open,
     retry: false,
   });

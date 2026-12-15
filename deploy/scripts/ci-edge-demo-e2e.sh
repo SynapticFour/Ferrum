@@ -97,7 +97,7 @@ if [ "$code_si" != "200" ]; then
 fi
 
 ingest_json="$(curl -sf -F "file=@${PAYLOAD};type=application/octet-stream" \
-  "${BASE}/ga4gh/drs/v1/ingest/file")"
+  "${BASE}/api/v1/drs/ingest/file")"
 object_id="$(printf '%s' "$ingest_json" | python3 -c 'import json,sys; print(json.load(sys.stdin)["id"])')"
 if [ -z "$object_id" ]; then
   echo "ci-edge-demo-e2e: missing object id in ingest response: ${ingest_json}" >&2
@@ -110,7 +110,7 @@ if [ "$meta_code" != "200" ]; then
   exit 1
 fi
 
-curl -sf "${BASE}/ga4gh/drs/v1/objects/${object_id}/stream" -o "$TMP/downloaded.bin"
+curl -sf "${BASE}/api/v1/drs/objects/${object_id}/stream" -o "$TMP/downloaded.bin"
 if ! cmp -s "$PAYLOAD" "$TMP/downloaded.bin"; then
   echo "ci-edge-demo-e2e: stream bytes mismatch" >&2
   exit 1

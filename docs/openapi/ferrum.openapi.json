@@ -20,6 +20,26 @@
     }
   ],
   "paths": {
+    "/api/v1/crypt4gh/service-info": {
+      "get": {
+        "tags": [
+          "crate"
+        ],
+        "operationId": "get_service_info",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Crypt4GhServiceInfo"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/ga4gh/beacon/v2/biosamples/query": {
       "post": {
         "tags": [
@@ -132,26 +152,6 @@
         "responses": {
           "200": {
             "description": ""
-          }
-        }
-      }
-    },
-    "/ga4gh/crypt4gh/v1/service-info": {
-      "get": {
-        "tags": [
-          "crate"
-        ],
-        "operationId": "get_service_info",
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Crypt4GhServiceInfo"
-                }
-              }
-            }
           }
         }
       }

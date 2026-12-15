@@ -45,8 +45,8 @@ export function DataBrowser() {
 
   const objectsUrl =
     workspaceFilter === ALL_WORKSPACES
-      ? '/ga4gh/drs/v1/objects'
-      : `/ga4gh/drs/v1/objects?workspace_id=${encodeURIComponent(workspaceFilter)}&limit=500`;
+      ? '/api/v1/drs/objects'
+      : `/api/v1/drs/objects?workspace_id=${encodeURIComponent(workspaceFilter)}&limit=500`;
 
   const { data: objects, isLoading, error } = useQuery({
     queryKey: ['drs', 'objects', workspaceFilter],

@@ -10,7 +10,7 @@ Service-info `type.version` is the string **`1.3.0`**. That is the string Ferrum
 
 | Request | Ticket |
 |---------|--------|
-| No `referenceName` / `regions`, no `class` | One URL: the whole object, `{base}/ga4gh/drs/v1/objects/{id}/stream`. No index needed. |
+| No `referenceName` / `regions`, no `class` | One URL: the whole object, `{base}/api/v1/drs/objects/{id}/stream`. No index needed. |
 | `referenceName` (+ optional `start` / `end`), or POST `regions` | Header bytes, the bytes that hold the records of the region(s), and the end-of-file marker. Needs an index (below). |
 | `class=header` | Header bytes and the end-of-file marker. Needs an index. |
 

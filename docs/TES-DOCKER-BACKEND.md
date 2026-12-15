@@ -130,7 +130,7 @@ With **no** env vars above, WES submits the same **minimal** tasks as before (su
 For downloads, distinguish:
 
 - **`GET /ga4gh/drs/v1/objects/{id}/access/{access_id}`** — JSON **`AccessUrl`** (`url`, optional `headers`, optional `expires_at`); **not** the object body. For **S3/MinIO**, `url` may be a **presigned** link when presigning is configured (fallback to stored URL if presign fails).
-- **`GET /ga4gh/drs/v1/objects/{id}/stream`** — **raw bytes** (plaintext or Crypt4GH path per config), not JSON.
+- **`GET /api/v1/drs/objects/{id}/stream`** — **raw bytes** (plaintext or Crypt4GH path per config), not JSON.
 
 `access_url` in the database is JSONB and may be a **string** or **`{"url": "…"}`**; Ferrum read paths accept both. Details: [GA4GH.md — access vs stream](GA4GH.md#drs-get-accessaccess_id-vs-get-stream).
 

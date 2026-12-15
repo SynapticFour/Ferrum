@@ -66,7 +66,7 @@ export function wouldPreviewByType(name: string, mime?: string | null): boolean 
 }
 
 export function drsStreamUrl(objectId: string, inline = false): string {
-  const base = `/ga4gh/drs/v1/objects/${encodeURIComponent(objectId)}/stream`;
+  const base = `/api/v1/drs/objects/${encodeURIComponent(objectId)}/stream`;
   return inline ? `${base}?inline=true` : base;
 }
 

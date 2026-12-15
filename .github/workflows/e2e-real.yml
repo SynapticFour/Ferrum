@@ -94,7 +94,7 @@ jobs:
           echo "$run_log" | jq -e '.outputs.output_files != null' >/dev/null
 
           # Validate RO-Crate export endpoint still works (zip and metadata json parseable).
-          curl -sf http://localhost:8080/ga4gh/wes/v1/runs/"$run_id"/export/ro-crate -o rocrate.zip
+          curl -sf http://localhost:8080/api/v1/wes/runs/"$run_id"/export/ro-crate -o rocrate.zip
           python - <<'PY'
           import json, zipfile
           z = zipfile.ZipFile("rocrate.zip")

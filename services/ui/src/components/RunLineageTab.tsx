@@ -16,7 +16,7 @@ export function RunLineageTab({ runId }: { runId: string }) {
   const { t } = useI18n();
   const { data, isLoading, error } = useQuery({
     queryKey: ['wes', 'provenance', runId],
-    queryFn: () => apiGet<ProvenanceGraphResponse>(`/ga4gh/wes/v1/runs/${encodeURIComponent(runId)}/provenance`),
+    queryFn: () => apiGet<ProvenanceGraphResponse>(`/api/v1/wes/runs/${encodeURIComponent(runId)}/provenance`),
   });
 
   if (isLoading) return <p className="text-muted-foreground">{t('object.lineageLoading')}</p>;

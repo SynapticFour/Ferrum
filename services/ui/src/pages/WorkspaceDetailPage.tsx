@@ -94,7 +94,7 @@ export function WorkspaceDetailPage() {
   const { data: workspaceObjects } = useQuery({
     queryKey: ['drs', 'objects', 'workspace', id],
     queryFn: () =>
-      apiGet<DrsObject[]>(`/ga4gh/drs/v1/objects?workspace_id=${encodeURIComponent(id)}&limit=20`),
+      apiGet<DrsObject[]>(`/api/v1/drs/objects?workspace_id=${encodeURIComponent(id)}&limit=20`),
     enabled: !!id,
   });
 

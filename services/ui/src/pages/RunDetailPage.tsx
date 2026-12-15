@@ -61,14 +61,14 @@ export function RunDetailPage() {
 
   const { data: storedStdout } = useQuery({
     queryKey: ['wes', 'run', id, 'stdout'],
-    queryFn: () => apiGetText(`/ga4gh/wes/v1/runs/${encodeURIComponent(id)}/logs/stdout`),
+    queryFn: () => apiGetText(`/api/v1/wes/runs/${encodeURIComponent(id)}/logs/stdout`),
     enabled: !!id && !isActive,
     retry: false,
   });
 
   const { data: storedStderr } = useQuery({
     queryKey: ['wes', 'run', id, 'stderr'],
-    queryFn: () => apiGetText(`/ga4gh/wes/v1/runs/${encodeURIComponent(id)}/logs/stderr`),
+    queryFn: () => apiGetText(`/api/v1/wes/runs/${encodeURIComponent(id)}/logs/stderr`),
     enabled: !!id && !isActive,
     retry: false,
   });
@@ -76,7 +76,7 @@ export function RunDetailPage() {
   const resumeMutation = useMutation({
     mutationFn: (body?: { override_params?: Record<string, unknown> }) =>
       apiPost<{ run_id: string; resumed_from: string; cached_tasks: number; tasks_to_rerun: number; estimated_time_saved: string }>(
-        `/ga4gh/wes/v1/runs/${encodeURIComponent(id)}/resume`,
+        `/api/v1/wes/runs/${encodeURIComponent(id)}/resume`,
         body ?? {},
       ),
     onSuccess: (data) => {

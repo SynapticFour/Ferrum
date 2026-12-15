@@ -192,7 +192,7 @@ export function ObjectDetailPage() {
         <ErrorWithReport
           errorMessage={downloadError}
           context="drs-download"
-          lastApi={{ method: 'GET', path: `/ga4gh/drs/v1/objects/${id}/stream` }}
+          lastApi={{ method: 'GET', path: `/api/v1/drs/objects/${id}/stream` }}
         />
       )}
 
@@ -300,7 +300,7 @@ export function ObjectDetailPage() {
               <ErrorWithReport
                 errorMessage={previewErrorMessage}
                 context="drs-preview"
-                lastApi={{ method: 'GET', path: `/ga4gh/drs/v1/objects/${id}/stream` }}
+                lastApi={{ method: 'GET', path: `/api/v1/drs/objects/${id}/stream` }}
               />
             ) : (
               <pre className="max-h-96 overflow-auto text-xs whitespace-pre-wrap break-all bg-muted/30 rounded p-3">

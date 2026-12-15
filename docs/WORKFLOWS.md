@@ -161,7 +161,7 @@ Stream run logs over SSE:
 
 ```bash
 curl -N -H "Authorization: Bearer $TOKEN" \
-  "https://ferrum.example.com/ga4gh/wes/v1/runs/$RUN_ID/logs/stream"
+  "https://ferrum.example.com/api/v1/wes/runs/$RUN_ID/logs/stream"
 ```
 
 Events are emitted as the workflow produces stdout/stderr. The Ferrum UI uses this endpoint for the live log view.

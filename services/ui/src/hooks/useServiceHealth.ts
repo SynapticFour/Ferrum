@@ -34,7 +34,7 @@ export function useServiceHealth() {
         { id: 'gateway', labelKey: 'health.gateway', enabled: true, path: '/health' },
         { id: 'drs', labelKey: 'health.drs', enabled: !!services?.enable_drs, path: '/ga4gh/drs/v1/service-info' },
         { id: 'wes', labelKey: 'health.wes', enabled: !!services?.enable_wes, path: '/ga4gh/wes/v1/service-info' },
-        { id: 'tes', labelKey: 'health.tes', enabled: !!services?.enable_tes, path: '/ga4gh/wes/v1/service-info' },
+        { id: 'tes', labelKey: 'health.tes', enabled: !!services?.enable_tes, path: '/ga4gh/tes/v1/service-info' },
         { id: 'trs', labelKey: 'health.trs', enabled: !!services?.enable_trs, path: '/ga4gh/trs/v2/service-info' },
         { id: 'beacon', labelKey: 'health.beacon', enabled: !!services?.enable_beacon, path: '/ga4gh/beacon/v2/service-info' },
       ];

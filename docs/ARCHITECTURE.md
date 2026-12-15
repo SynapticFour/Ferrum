@@ -149,7 +149,7 @@ let app = Router::new()
     .nest("/ga4gh/tes/v1", ferrum_tes::router(tes_state))
     .nest("/ga4gh/beacon/v2", ferrum_beacon::router(beacon_state))
     .nest("/passports/v1", ferrum_passports::router(passport_state))
-    .nest("/ga4gh/crypt4gh/v1", ferrum_crypt4gh::router());
+    .nest("/api/v1/crypt4gh", ferrum_crypt4gh::router());
 ```
 
 State (DB pool, storage, repo) is constructed in the gateway from config and passed into each service. Services that are disabled return 503 for their routes.
@@ -167,7 +167,7 @@ sequenceDiagram
   participant Crypt4GH as Crypt4GH Layer
   participant Storage
 
-  Client->>DRS: POST /api/v1/ingest/* or /ga4gh/drs/v1/ingest/*
+  Client->>DRS: POST /api/v1/ingest/* or /api/v1/drs/ingest/*
   DRS->>DRS: Validate, compute checksums
   DRS->>Crypt4GH: Encrypt (node key)
   Crypt4GH->>Storage: Write encrypted stream
@@ -247,8 +247,8 @@ sequenceDiagram
 
   Client->>Htsget: GET /reads/:id or POST /reads/:id (JSON ticket)
   Htsget->>DRS: Resolve object id + access/stream classification
-  Htsget-->>Client: 200 ticket (urls: GET /ga4gh/drs/v1/objects/{id}/stream)
-  Client->>DRS: GET /ga4gh/drs/v1/objects/{id}/stream (+ optional auth)
+  Htsget-->>Client: 200 ticket (urls: GET /api/v1/drs/objects/{id}/stream)
+  Client->>DRS: GET /api/v1/drs/objects/{id}/stream (+ optional auth)
   DRS-->>Client: 200 stream (plaintext or Crypt4GH-enabled path)
 ```
 

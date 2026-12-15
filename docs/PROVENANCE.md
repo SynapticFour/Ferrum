@@ -21,7 +21,7 @@ Edges are stored in `provenance_edges`; a recursive view `provenance_lineage` su
 |-------|--------|
 | **WES run submitted** | `workflow_params` is scanned for `drs://` URIs; for each resolved object ID, `record_wes_input(run_id, object_id)` is called. |
 | **WES run completes** | When outputs are registered in DRS (e.g. auto-ingest), call `record_wes_output(run_id, object_id)` for each output. |
-| **DRS ingest with `derived_from`** | POST `/ga4gh/drs/v1/ingest/url` or `/ingest/batch`, or **`POST /api/v1/ingest/register`** with `kind: "url"` and `derived_from`, can include `drs://` URIs; for each resolved source object, `record_derived_from(from_id, to_id)` is called. |
+| **DRS ingest with `derived_from`** | POST `/api/v1/drs/ingest/url` or `/ingest/batch`, or **`POST /api/v1/ingest/register`** with `kind: "url"` and `derived_from`, can include `drs://` URIs; for each resolved source object, `record_derived_from(from_id, to_id)` is called. |
 
 Provenance is only written when a **provenance store** is configured (PostgreSQL; optional).
 
@@ -31,10 +31,10 @@ Provenance is only written when a **provenance store** is configured (PostgreSQL
 
 | Where | Method | Path | Description |
 |-------|--------|------|-------------|
-| DRS | GET | `/ga4gh/drs/v1/objects/{object_id}/provenance` | Lineage for a DRS object. Query: `direction=upstream\|downstream\|both`, `depth=1..20`. Returns `{ object_id, direction, graph: { nodes, edges, mermaid } }`. |
-| WES | GET | `/ga4gh/wes/v1/runs/{run_id}/provenance` | Lineage subgraph for a run (all inputs and outputs). Returns `{ run_id, graph: { nodes, edges, mermaid, cytoscape } }`. |
+| DRS | GET | `/api/v1/drs/objects/{object_id}/provenance` | Lineage for a DRS object. Query: `direction=upstream\|downstream\|both`, `depth=1..20`. Returns `{ object_id, direction, graph: { nodes, edges, mermaid } }`. |
+| WES | GET | `/api/v1/wes/runs/{run_id}/provenance` | Lineage subgraph for a run (all inputs and outputs). Returns `{ run_id, graph: { nodes, edges, mermaid, cytoscape } }`. |
 | WES | GET | `/ga4gh/wes/v1/provenance/graph` | Generic subgraph. Query: `root_id`, `root_type=drs_object\|wes_run`, `direction`, `depth`. Powers the UI graph view. |
-| WES | GET | `/ga4gh/wes/v1/runs/{run_id}/export/ro-crate` | Download run as RO-Crate (ZIP with `ro-crate-metadata.json`) for citation and submission. |
+| WES | GET | `/api/v1/wes/runs/{run_id}/export/ro-crate` | Download run as RO-Crate (ZIP with `ro-crate-metadata.json`) for citation and submission. |
 
 ---
 

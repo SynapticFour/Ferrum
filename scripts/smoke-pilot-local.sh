@@ -48,7 +48,7 @@ done
 [[ "$c4gh_status" == "succeeded" ]] || die "Crypt4GH ingest job timed out: $c4gh_job"
 c4gh_obj="$(curl -fsS "$BASE_URL/api/v1/ingest/jobs/${c4gh_job}" | python3 -c "import sys,json; j=json.load(sys.stdin); print((j.get('result') or {}).get('object_ids',[''])[0])")"
 [[ -n "$c4gh_obj" ]] || die "Crypt4GH ingest missing object_id"
-curl -fsS "$BASE_URL/ga4gh/drs/v1/objects/${c4gh_obj}/stream" -o "$C4GH_DL"
+curl -fsS "$BASE_URL/api/v1/drs/objects/${c4gh_obj}/stream" -o "$C4GH_DL"
 cmp -s "$C4GH_PAYLOAD" "$C4GH_DL" || die "Crypt4GH stream byte mismatch for $c4gh_obj"
 ok "Crypt4GH encrypt round-trip ($c4gh_obj)"
 
@@ -59,7 +59,7 @@ if [[ "$RUN_SEED" == "1" ]]; then
 fi
 
 echo "smoke-pilot-local: lineage (microbench-plain-v1)"
-prov="$(curl -fsS "$BASE_URL/ga4gh/drs/v1/objects/microbench-plain-v1/provenance?direction=both" || true)"
+prov="$(curl -fsS "$BASE_URL/api/v1/drs/objects/microbench-plain-v1/provenance?direction=both" || true)"
 node_count="$(printf '%s' "$prov" | python3 -c "
 import sys,json
 d=json.load(sys.stdin)
@@ -70,7 +70,7 @@ print(len(g.get('nodes',[])))
 ok "lineage nodes=$node_count"
 
 echo "smoke-pilot-local: lineage (demo-run-seed-01)"
-run_prov="$(curl -fsS "$BASE_URL/ga4gh/wes/v1/runs/demo-run-seed-01/provenance" || true)"
+run_prov="$(curl -fsS "$BASE_URL/api/v1/wes/runs/demo-run-seed-01/provenance" || true)"
 run_nodes="$(printf '%s' "$run_prov" | python3 -c "
 import sys,json
 d=json.load(sys.stdin)
@@ -97,7 +97,7 @@ lookup_pilot_object_id() {
     printf '%s' "$id"
     return 0
   fi
-  curl -fsS "$BASE_URL/ga4gh/drs/v1/objects?limit=1000" | python3 -c "
+  curl -fsS "$BASE_URL/api/v1/drs/objects?limit=1000" | python3 -c "
 import sys, json
 target = '''${name}'''
 for o in json.load(sys.stdin):
@@ -116,7 +116,7 @@ pilot_stream_url() {
   local id
   id="$(lookup_pilot_object_id "$name")"
   [[ -n "$id" ]] || die "missing pilot object: $name"
-  echo "${TES_BASE}/ga4gh/drs/v1/objects/${id}/stream"
+  echo "${TES_BASE}/api/v1/drs/objects/${id}/stream"
 }
 
 psql_pilot_rows_for_ids() {
@@ -147,7 +147,7 @@ echo "smoke-pilot-local: pilot VCF stream preview"
 vcf_id="$(lookup_pilot_vcf_id)"
 [[ -n "$vcf_id" ]] || die "Pilot demo VCF not found — run make seed-pilot or check postgres"
 stream_code="$(curl -sS -o /tmp/ferrum-smoke-vcf-preview.$$ -w '%{http_code}' \
-  "$BASE_URL/ga4gh/drs/v1/objects/${vcf_id}/stream" || echo 000)"
+  "$BASE_URL/api/v1/drs/objects/${vcf_id}/stream" || echo 000)"
 preview="$(head -c 200 /tmp/ferrum-smoke-vcf-preview.$$ 2>/dev/null || true)"
 rm -f /tmp/ferrum-smoke-vcf-preview.$$
 [[ "$stream_code" =~ ^2 ]] || die "VCF stream HTTP $stream_code for $vcf_id"
@@ -290,7 +290,7 @@ if [[ -z "${SMOKE_CWL_URL:-}" && -f "$FIXTURE_CWL" ]]; then
   done
   cwl_id="$(curl -fsS "$BASE_URL/api/v1/ingest/jobs/${cwl_job}" | python3 -c "import sys,json; j=json.load(sys.stdin); print((j.get('result') or {}).get('object_ids',[''])[0])")"
   [[ -n "$cwl_id" ]] || die "smoke CWL ingest missing object_id"
-  SMOKE_CWL_URL="${TES_BASE}/ga4gh/drs/v1/objects/${cwl_id}/stream"
+  SMOKE_CWL_URL="${TES_BASE}/api/v1/drs/objects/${cwl_id}/stream"
   ok "using DRS stream workflow URL ($cwl_id)"
 fi
 SMOKE_CWL_URL="${SMOKE_CWL_URL:-https://raw.githubusercontent.com/SynapticFour/Ferrum/main/profiles/pipeline/fixtures/smoke-hello.cwl}"

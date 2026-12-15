@@ -35,7 +35,7 @@ This guide supports **reproducible benchmarks** (e.g. a separate **Ferrum GA4GH 
 
 1. **`GET /ga4gh/drs/v1/objects/{id}`** — metadata (optional `access_methods`); use to discover `access_id` if needed.
 2. **`GET /ga4gh/drs/v1/objects/{id}/access/{access_id}`** — JSON `AccessUrl` (time this separately if you care about presign latency).
-3. **`GET /ga4gh/drs/v1/objects/{id}/stream`** — **byte stream**; set `Authorization: Bearer …` if auth is required.
+3. **`GET /api/v1/drs/objects/{id}/stream`** — **byte stream**; set `Authorization: Bearer …` if auth is required.
 
 **Ferrum extension (benchmark-friendly, not GA4GH-standard):**
 
@@ -60,8 +60,8 @@ BASE=http://localhost:8080
 ID=microbench-plain-v1
 # Optional: TOKEN=... ; -H "Authorization: Bearer $TOKEN"
 curl -sS -o /dev/null -w 'connect:%{time_connect} starttransfer:%{time_starttransfer} total:%{time_total}\n' \
-  "$BASE/ga4gh/drs/v1/objects/$ID/stream"
-curl -sSI "$BASE/ga4gh/drs/v1/objects/$ID/stream" | grep -i x-ferrum-drs-stream-path
+  "$BASE/api/v1/drs/objects/$ID/stream"
+curl -sSI "$BASE/api/v1/drs/objects/$ID/stream" | grep -i x-ferrum-drs-stream-path
 ```
 
 ### Python (time to first byte + N bytes)
@@ -69,7 +69,7 @@ curl -sSI "$BASE/ga4gh/drs/v1/objects/$ID/stream" | grep -i x-ferrum-drs-stream-
 ```python
 import time, urllib.request
 base, oid = "http://localhost:8080", "microbench-plain-v1"
-url = f"{base}/ga4gh/drs/v1/objects/{oid}/stream"
+url = f"{base}/api/v1/drs/objects/{oid}/stream"
 req = urllib.request.Request(url)  # add headers={"Authorization": "Bearer ..."} if needed
 t0 = time.perf_counter()
 with urllib.request.urlopen(req) as r:

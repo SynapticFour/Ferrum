@@ -124,7 +124,7 @@ HelixTest follows the official TRS OpenAPI path:
 
 (e.g. `.../demo-bam-to-vcf/versions/demo-bam-to-vcf-1.0/CWL/descriptor`)
 
-Not `.../descriptor/CWL` — that order is a non-standard alias Ferrum also supports for convenience.
+Not `.../descriptor/CWL`: that order is a non-standard form Ferrum serves only under `/api/v1/trs/...` (ADR-042).
 
 ### WES / TES / E2E (HelixTest `framework` expectations)
 

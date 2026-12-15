@@ -9,7 +9,7 @@ For someone evaluating federated Beacon on a laptop, without Docker and without 
 ## What it does
 
 - It starts two `ferrum-gateway` processes built with the `edge` feature (SQLite and local objects). Each one names the other as a federation peer.
-- It loads one small synthetic VCF into each node through DRS ingest (`/ga4gh/drs/v1/ingest/file`) and indexes it into Beacon with `ferrum pipeline index-beacon`.
+- It loads one small synthetic VCF into each node through DRS ingest (`/api/v1/drs/ingest/file`) and indexes it into Beacon with `ferrum pipeline index-beacon`.
 - It runs five checks and writes `report.md` and `report.json`:
   1. Node A alone does not have a variant that only node B holds.
   2. Node A with `federate=true` reports it, with B's count and no peer warning.
