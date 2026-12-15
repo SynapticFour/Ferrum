@@ -65,7 +65,7 @@ inherits = "release-edge"
 # Shared Crypt4GH library (fork of EGA-archive/crypt4gh-rust main, RustCrypto) used by all
 # Synaptic Four workspaces. crates.io crypt4gh 0.4.1 still depends on rust-crypto and libsodium.
 # Move `rev` to the commit of the newest v0.4.1-s4.N tag.
-crypt4gh = { git = "https://github.com/SynapticFour/crypt4gh-rs", rev = "f0abd8b2dc2a02bca56dedb2124cedaeceb3db85" }
+crypt4gh = { git = "https://github.com/SynapticFour/crypt4gh-rs", rev = "9d690c43998c3668bf55ed1da08f09be24b1714a" }
 
 [profile.release]
 opt-level = 3
