@@ -164,8 +164,15 @@ async fn query_one_peer(
     match req.send().await {
         Ok(resp) if resp.status().is_success() => match resp.json::<Value>().await {
             Ok(body) => {
-                let exists = body.pointer("/response/exists").and_then(|v| v.as_bool());
-                let count = body.pointer("/response/count").and_then(|v| v.as_i64());
+                // Beacon v2 summary first; `response.*` is the older Ferrum shape.
+                let exists = body
+                    .pointer("/responseSummary/exists")
+                    .and_then(|v| v.as_bool())
+                    .or_else(|| body.pointer("/response/exists").and_then(|v| v.as_bool()));
+                let count = body
+                    .pointer("/responseSummary/numTotalResults")
+                    .and_then(|v| v.as_i64())
+                    .or_else(|| body.pointer("/response/count").and_then(|v| v.as_i64()));
                 PeerQueryResult {
                     peer_name: peer.name.clone(),
                     exists,
@@ -195,11 +202,43 @@ async fn query_one_peer(
     }
 }
 
+/// Beacon v2 filters for the pathogen constraints (ADR-039): `NCBITaxon:<id>` as an
+/// ontology filter, names and gene symbols as alphanumeric filters.
+pub fn pathogen_filters(params: &BeaconQueryParams) -> Vec<Value> {
+    let mut filters = Vec::new();
+    if let Some(org) = params.organism.as_deref() {
+        match ferrum_core::OrganismFilter::parse(org) {
+            Some(ferrum_core::OrganismFilter::Taxon(t)) => {
+                filters.push(json!({ "id": format!("NCBITaxon:{t}") }))
+            }
+            Some(ferrum_core::OrganismFilter::Name(n)) => {
+                filters.push(json!({ "id": "organism", "operator": "=", "value": n }))
+            }
+            None => {}
+        }
+    }
+    if let Some(g) = params.amr_gene.as_deref() {
+        filters.push(json!({ "id": "amrGene", "operator": "=", "value": g }));
+    }
+    if let Some(s) = params.serotype.as_deref() {
+        filters.push(json!({ "id": "serotype", "operator": "=", "value": s }));
+    }
+    if let Some(q) = params.min_qscore {
+        filters.push(json!({ "id": "qScore", "operator": ">=", "value": q }));
+    }
+    filters
+}
+
 /// Build a minimal Beacon query envelope for federation fan-out.
+///
+/// Pathogen constraints go out as Beacon v2 `filters`. During the ADR-039 migration
+/// release they are also sent in the old `requestParameters` fields so peers that have
+/// not upgraded yet still answer; the next release sends filters only.
 pub fn query_envelope_from_params(params: &BeaconQueryParams) -> Value {
     json!({
         "meta": { "apiVersion": "v2.0.0" },
         "query": {
+            "filters": pathogen_filters(params),
             "requestParameters": {
                 "assemblyId": params.assembly_id,
                 "referenceName": params.reference_name,
@@ -230,4 +269,40 @@ pub struct BeaconQueryParams {
     pub amr_gene: Option<String>,
     pub serotype: Option<String>,
     pub min_qscore: Option<f32>,
+}
+
+#[cfg(test)]
+mod pathogen_filter_tests {
+    use super::*;
+
+    #[test]
+    fn envelope_carries_spec_filters_and_legacy_fields() {
+        let params = BeaconQueryParams {
+            organism: Some("NCBITaxon:666".into()),
+            amr_gene: Some("blaNDM-1".into()),
+            min_qscore: Some(12.0),
+            ..Default::default()
+        };
+        let env = query_envelope_from_params(&params);
+        let filters = env["query"]["filters"].as_array().unwrap();
+        assert_eq!(filters[0]["id"], "NCBITaxon:666");
+        assert_eq!(filters[1]["id"], "amrGene");
+        assert_eq!(filters[1]["operator"], "=");
+        assert_eq!(filters[2]["operator"], ">=");
+        assert_eq!(
+            env["query"]["requestParameters"]["organism"],
+            "NCBITaxon:666"
+        );
+    }
+
+    #[test]
+    fn organism_name_becomes_alphanumeric_filter() {
+        let params = BeaconQueryParams {
+            organism: Some("Vibrio_cholerae".into()),
+            ..Default::default()
+        };
+        let f = pathogen_filters(&params);
+        assert_eq!(f[0]["id"], "organism");
+        assert_eq!(f[0]["value"], "Vibrio cholerae");
+    }
 }

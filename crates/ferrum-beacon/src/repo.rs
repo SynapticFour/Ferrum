@@ -304,6 +304,26 @@ impl BeaconRepo {
         Ok(row.0)
     }
 
+    /// Organism name stored with an NCBI Taxonomy id (newest annotation wins).
+    pub async fn organism_for_taxon(&self, taxon_id: i64) -> Result<Option<String>> {
+        let sql = "SELECT organism FROM pathogen_annotations WHERE taxon_id = $1 ORDER BY created_at DESC LIMIT 1";
+        let row: Option<(String,)> = match &self.pool {
+            FerrumPool::Postgres(p) => sqlx::query_as(sql).bind(taxon_id).fetch_optional(p).await?,
+            FerrumPool::Sqlite(p) => sqlx::query_as(sql).bind(taxon_id).fetch_optional(p).await?,
+        };
+        Ok(row.map(|r| r.0))
+    }
+
+    /// Distinct NCBI Taxonomy ids with an organism name, for `/filtering_terms`.
+    pub async fn pathogen_taxa(&self) -> Result<Vec<(i64, String)>> {
+        let sql = "SELECT taxon_id, MIN(organism) FROM pathogen_annotations WHERE taxon_id IS NOT NULL GROUP BY taxon_id ORDER BY taxon_id LIMIT 1000";
+        let rows: Vec<(i64, String)> = match &self.pool {
+            FerrumPool::Postgres(p) => sqlx::query_as(sql).fetch_all(p).await?,
+            FerrumPool::Sqlite(p) => sqlx::query_as(sql).fetch_all(p).await?,
+        };
+        Ok(rows)
+    }
+
     /// Pathogen annotation count.
     pub async fn pathogen_count(
         &self,

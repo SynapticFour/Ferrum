@@ -33,6 +33,20 @@
         }
       }
     },
+    "/ga4gh/beacon/v2/filtering_terms": {
+      "get": {
+        "tags": [
+          "handlers"
+        ],
+        "summary": "Beacon v2 `GET /filtering_terms`: the pathogen filters this Beacon understands.",
+        "operationId": "get_filtering_terms",
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        }
+      }
+    },
     "/ga4gh/beacon/v2/g_variants/query": {
       "post": {
         "tags": [
@@ -1722,6 +1736,11 @@
         "properties": {
           "exists": {
             "type": "boolean"
+          },
+          "numTotalResults": {
+            "type": "integer",
+            "format": "int64",
+            "nullable": true
           }
         }
       },
@@ -4157,6 +4176,10 @@
           "response"
         ],
         "properties": {
+          "info": {
+            "description": "Beacon v2 `info` extension object (e.g. `referenceGenome`, deprecation notices).",
+            "nullable": true
+          },
           "meta": {},
           "response": {
             "$ref": "#/components/schemas/VariantQueryResult"
