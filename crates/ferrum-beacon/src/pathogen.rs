@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Pathogen Beacon filters (ADR-039).
+//! Pathogen Beacon filters (ADR-042).
 //!
 //! Spec form, Beacon v2 `filters`:
 //! - ontology filter `{ "id": "NCBITaxon:666" }` (GET: `filters=NCBITaxon:666`) for the organism;
@@ -175,7 +175,7 @@ pub fn has_pathogen_params(p: &PathogenFilterParams) -> bool {
 }
 
 /// Text placed in the response `info` when the deprecated form was used.
-pub const LEGACY_NOTICE: &str = "Deprecated pathogen query form (requestParameters organism/amrGene/serotype/minQscore or filter id PathoGenFilter). Use Beacon filters: NCBITaxon:<id>, and alphanumeric organism, amrGene, serotype (=) and qScore (>=). See /filtering_terms. The old form is removed in the next release (ADR-039).";
+pub const LEGACY_NOTICE: &str = "Deprecated pathogen query form (requestParameters organism/amrGene/serotype/minQscore or filter id PathoGenFilter). Use Beacon filters: NCBITaxon:<id>, and alphanumeric organism, amrGene, serotype (=) and qScore (>=). See /filtering_terms. The old form is removed in the next release (ADR-042).";
 
 #[cfg(test)]
 mod tests {

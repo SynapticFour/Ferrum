@@ -57,7 +57,7 @@ pub fn routers_unconfigured() -> ferrum_core::ServiceRouters {
     ferrum_core::ServiceRouters::unconfigured(unconfigured(), unconfigured())
 }
 
-/// Returns the TRS routers (ADR-039). `spec` (TRS 2.0) is mounted at `/ga4gh/trs/v2`;
+/// Returns the TRS routers (ADR-042). `spec` (TRS 2.0) is mounted at `/ga4gh/trs/v2`;
 /// `ext` (tool registration and the non-standard descriptor URL forms) at `/api/v1/trs`.
 /// Requires a PostgreSQL pool.
 pub fn routers(pool: sqlx::PgPool) -> ferrum_core::ServiceRouters {

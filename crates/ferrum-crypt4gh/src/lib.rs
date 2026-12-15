@@ -37,7 +37,7 @@ pub struct Crypt4GhServiceInfo {
 pub struct Crypt4GhApiDoc;
 
 /// Returns the Crypt4GH router (service-info + OpenAPI docs). Crypt4GH is a GA4GH file
-/// format, not an API, so this router is Ferrum-only (ADR-039): mount it at
+/// format, not an API, so this router is Ferrum-only (ADR-042): mount it at
 /// `/api/v1/crypt4gh`. The gateway keeps `/ga4gh/crypt4gh/v1` as a deprecated alias.
 pub fn router() -> Router {
     Router::new()

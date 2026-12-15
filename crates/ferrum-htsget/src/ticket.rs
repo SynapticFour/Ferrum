@@ -79,7 +79,7 @@ pub fn format_matches_file(requested: &str, kind: FileKind) -> bool {
 }
 
 /// HTTPS URL to the Ferrum DRS byte stream (object id percent-encoded for path safety).
-/// The stream is Ferrum-only, so it lives under `/api/v1/drs` (ADR-039).
+/// The stream is Ferrum-only, so it lives under `/api/v1/drs` (ADR-042).
 pub fn drs_stream_url(public_base: &str, object_id: &str) -> String {
     let base = public_base.trim_end_matches('/');
     let enc = utf8_percent_encode(object_id, NON_ALPHANUMERIC);

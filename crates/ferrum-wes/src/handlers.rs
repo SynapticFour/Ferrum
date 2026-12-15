@@ -2028,7 +2028,7 @@ async fn enforce_ads_resource_tags(
 }
 
 /// Run-log URLs are stored relative to the WES base (`/runs/{id}/logs/stdout`). The log
-/// files are Ferrum-only (ADR-039), so the response points at `/api/v1/wes/...`.
+/// files are Ferrum-only (ADR-042), so the response points at `/api/v1/wes/...`.
 pub(crate) fn ext_log_url(stored: Option<String>) -> Option<String> {
     stored.map(|u| {
         if u.starts_with("/runs/") {
@@ -2039,7 +2039,7 @@ pub(crate) fn ext_log_url(stored: Option<String>) -> Option<String> {
     })
 }
 
-/// Tool registration is a Ferrum-only TRS endpoint (ADR-039). A configured or discovered
+/// Tool registration is a Ferrum-only TRS endpoint (ADR-042). A configured or discovered
 /// GA4GH TRS base (`…/ga4gh/trs/v2`) maps to the Ferrum path `…/api/v1/trs`.
 pub(crate) fn trs_register_endpoint(base: &str) -> String {
     let base = base.trim_end_matches('/');

@@ -341,7 +341,7 @@ pub async fn post_task_action(
     Ok(Json(serde_json::json!({})))
 }
 
-/// `POST /tasks/{id}/cancel`: Ferrum-only older form of the TES cancel call (ADR-039).
+/// `POST /tasks/{id}/cancel`: Ferrum-only older form of the TES cancel call (ADR-042).
 pub async fn cancel_task(
     State(app): State<Arc<AppState>>,
     auth: Option<Extension<ferrum_core::AuthClaims>>,

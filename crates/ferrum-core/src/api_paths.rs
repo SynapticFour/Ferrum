@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Split between GA4GH paths and Ferrum-only paths (ADR-039).
+//! Split between GA4GH paths and Ferrum-only paths (ADR-042).
 //!
 //! Each service crate returns two routers: `spec` carries only what the released GA4GH
 //! specification defines and is mounted at `/ga4gh/<product>/<version>`; `ext` carries
@@ -15,7 +15,7 @@ use axum::Router;
 use std::collections::HashSet;
 use std::sync::{Mutex, OnceLock};
 
-/// Routers of one service, split by ADR-039.
+/// Routers of one service, split by ADR-042.
 pub struct ServiceRouters {
     /// Routes the GA4GH specification defines. Mount at `/ga4gh/<product>/<version>`.
     pub spec: Router,
@@ -133,7 +133,7 @@ pub fn deprecated_alias(
             tracing::warn!(
                 route = %key,
                 successor = %successor,
-                "deprecated GA4GH-path alias of a Ferrum-only endpoint (ADR-039); use the /api/v1 path"
+                "deprecated GA4GH-path alias of a Ferrum-only endpoint (ADR-042); use the /api/v1 path"
             );
         }
 

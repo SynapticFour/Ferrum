@@ -94,7 +94,7 @@ pub fn routers_unconfigured() -> ferrum_core::ServiceRouters {
     ferrum_core::ServiceRouters::unconfigured(unconfigured(), unconfigured())
 }
 
-/// Returns the TES routers (ADR-039). `spec` (TES 1.1) is mounted at `/ga4gh/tes/v1`,
+/// Returns the TES routers (ADR-042). `spec` (TES 1.1) is mounted at `/ga4gh/tes/v1`,
 /// including `POST /tasks/{id}:cancel`; `ext` (the demo echo output and the older
 /// `POST /tasks/{id}/cancel` form) at `/api/v1/tes`.
 /// Requires a PostgreSQL pool and optional backend ("podman" | "slurm").

@@ -35,7 +35,10 @@ The records are in [DECISIONS.md](../DECISIONS.md). [AFRICA-DEPLOYMENT.md](AFRIC
 | [ADR-036](../DECISIONS.md#2026-11-21---adr-036-an-embedded-empty-visa-list-grants-identity-only-access) | An embedded empty Visa list grants identity-only access (amends ADR-034) |
 | [ADR-037](../DECISIONS.md#2026-11-28---adr-037-userinfo-401-or-403-rejects-a-passport-with-an-empty-visa-list) | UserInfo 401 or 403 rejects a Passport with an empty Visa list (amends ADR-036) |
 | [ADR-038](../DECISIONS.md#2026-11-28---adr-038-userinfo-visas-are-reused-for-at-most-60-seconds) | UserInfo Visas are reused for at most 60 seconds (amends ADR-034) |
-| [ADR-039](../DECISIONS.md#2026-12-15---adr-039-ga4gh-paths-carry-only-the-specification) | GA4GH paths carry only the specification |
+| [ADR-039](../DECISIONS.md#2026-12-08---adr-039-android-and-ios-phones-and-tablets-as-experimental-edge-targets) | Android and iOS phones and tablets as experimental edge targets |
+| [ADR-040](../DECISIONS.md#2026-12-09---adr-040-replace-chrono-with-time-behind-ferrum_coretimefmt) | Replace chrono with time, behind `ferrum_core::timefmt` |
+| [ADR-041](../DECISIONS.md#2026-12-09---adr-041-crypt4gh-at-rest-by-default-fail-closed-without-a-node-key) | Crypt4GH at rest by default, fail closed without a node key |
+| [ADR-042](../DECISIONS.md#2026-12-15---adr-042-ga4gh-paths-carry-only-the-specification) | GA4GH paths carry only the specification |
 
 ADR-001 through ADR-011 are not headings in `DECISIONS.md`.
 

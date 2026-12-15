@@ -65,7 +65,7 @@ pub struct BeaconFilter {
     /// Beacon v2 ontology filter option; accepted, no hierarchy is stored to expand.
     #[serde(rename = "includeDescendantTerms", default)]
     pub include_descendant_terms: Option<bool>,
-    /// Deprecated `PathoGenFilter` fields (ADR-039; removed in the next release).
+    /// Deprecated `PathoGenFilter` fields (ADR-042; removed in the next release).
     #[serde(default)]
     pub organism: Option<String>,
     #[serde(rename = "amrGene", alias = "amr_gene", default)]
@@ -769,7 +769,7 @@ async fn resolve_organism_name(state: &AppState, organism: Option<&str>) -> Opti
 }
 
 /// Response meta plus the matching reference genome id. The id goes to `info.referenceGenome`
-/// (Beacon v2 extension point); `meta.referenceGenome` stays for one release (ADR-039).
+/// (Beacon v2 extension point); `meta.referenceGenome` stays for one release (ADR-042).
 async fn beacon_meta_with_reference(
     state: &AppState,
     assembly_id: Option<&str>,
