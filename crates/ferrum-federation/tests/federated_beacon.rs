@@ -112,7 +112,7 @@ async fn test_peer_timeout_non_fatal() {
     );
     let req = Request::builder()
         .method(Method::GET)
-        .uri("/g_variants?federate=true&referenceName=1&start=1000&referenceBases=A&alternateBases=T")
+        .uri("/federated/g_variants?referenceName=1&start=1000&referenceBases=A&alternateBases=T")
         .body(axum::body::Body::empty())
         .unwrap();
     let resp = app.oneshot(req).await.unwrap();
@@ -124,6 +124,8 @@ async fn test_peer_timeout_non_fatal() {
     )
     .unwrap();
     assert!(v["meta"]["warnings"].is_array());
+    assert!(v["info"]["federation"]["warnings"].is_array());
+    assert!(v["info"].get("deprecations").is_none());
 }
 
 #[tokio::test]
@@ -186,6 +188,8 @@ async fn test_federated_beacon_union() {
         .unwrap();
     let resp = app.oneshot(req).await.unwrap();
     assert_eq!(resp.status(), StatusCode::OK);
+    // ADR-042: federate=true on the Beacon path still works this release, marked deprecated.
+    assert!(resp.headers().get("deprecation").is_some());
     let v: serde_json::Value = serde_json::from_slice(
         &axum::body::to_bytes(resp.into_body(), usize::MAX)
             .await
@@ -193,6 +197,10 @@ async fn test_federated_beacon_union() {
     )
     .unwrap();
     assert_eq!(v["response"]["exists"], true);
+    assert!(v["info"]["deprecations"][0]
+        .as_str()
+        .unwrap()
+        .contains("/api/v1/beacon/federated/g_variants"));
 }
 
 #[test]

@@ -12,7 +12,7 @@ For someone evaluating federated Beacon on a laptop, without Docker and without 
 - It loads one small synthetic VCF into each node through DRS ingest (`/api/v1/drs/ingest/file`) and indexes it into Beacon with `ferrum pipeline index-beacon`.
 - It runs five checks and writes `report.md` and `report.json`:
   1. Node A alone does not have a variant that only node B holds.
-  2. Node A with `federate=true` reports it, with B's count and no peer warning.
+  2. Node A's federated query (`/api/v1/beacon/federated/g_variants`) reports it, with B's count and no peer warning.
   3. Node A's residency audit log has a `peer_query_sent` row for B with `data_left_node: false`.
   4. Node B's audit log has the `beacon_query` it answered.
   5. Both audit chains verify, and B's DRS object is not in A's object list.

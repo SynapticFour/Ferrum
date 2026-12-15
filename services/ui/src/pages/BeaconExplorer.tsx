@@ -100,7 +100,7 @@ export function BeaconExplorer() {
     setLastQuery(null);
     try {
       const path = federate
-        ? `/ga4gh/beacon/v2/g_variants?federate=true&referenceName=${encodeURIComponent(referenceName)}&start=${start}&referenceBases=${referenceBases}&alternateBases=${alternateBases}`
+        ? `/api/v1/beacon/federated/g_variants?referenceName=${encodeURIComponent(referenceName)}&start=${start}&referenceBases=${referenceBases}&alternateBases=${alternateBases}`
         : '/ga4gh/beacon/v2/g_variants';
       const body = federate
         ? undefined

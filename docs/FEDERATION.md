@@ -42,7 +42,7 @@ GET /ga4gh/beacon/v2/g_variants?referenceName=1&start=1000&referenceBases=A&alte
 Federated fan-out (opt-in):
 
 ```http
-GET /ga4gh/beacon/v2/g_variants?federate=true&referenceName=1&start=1000&referenceBases=A&alternateBases=T
+GET /api/v1/beacon/federated/g_variants?referenceName=1&start=1000&referenceBases=A&alternateBases=T
 ```
 
 ### Behaviour

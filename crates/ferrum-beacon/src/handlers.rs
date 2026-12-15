@@ -184,14 +184,23 @@ impl VariantQueryResponse {
 
     /// Answer the query; when the deprecated pathogen form was used, add a notice to `info`
     /// and RFC 9745 / RFC 8594 headers.
-    pub fn into_response_with_legacy(mut self, legacy: bool) -> Response {
-        if !legacy {
+    pub fn into_response_with_legacy(self, legacy: bool) -> Response {
+        let notices: &[&str] = if legacy {
+            &[crate::pathogen::LEGACY_NOTICE]
+        } else {
+            &[]
+        };
+        self.into_response_with_notices(notices)
+    }
+
+    /// Answer the query; each deprecated form that was used adds a notice to
+    /// `info.deprecations`, and any notice adds RFC 9745 / RFC 8594 headers.
+    pub fn into_response_with_notices(mut self, notices: &[&str]) -> Response {
+        if notices.is_empty() {
             return Json(self).into_response();
         }
-        self.info_mut().insert(
-            "deprecations".into(),
-            serde_json::json!([crate::pathogen::LEGACY_NOTICE]),
-        );
+        self.info_mut()
+            .insert("deprecations".into(), serde_json::json!(notices));
         let mut res = Json(self).into_response();
         let h = res.headers_mut();
         if let Ok(v) = axum::http::HeaderValue::from_str(&format!(
@@ -936,13 +945,38 @@ impl GetVariantsQuery {
     }
 }
 
+/// Notice for `federate=true` on the GA4GH path (removed in the next release, ADR-042).
+pub const FEDERATE_NOTICE: &str = "Deprecated: federate=true on /ga4gh/beacon/v2/g_variants is a Ferrum parameter on a Beacon path. Use GET /api/v1/beacon/federated/g_variants with the same query. Removed in the next release (ADR-042).";
+
 #[utoipa::path(get, path = "/g_variants", responses((status = 200, body = VariantQueryResponse)))]
 pub async fn get_g_variants(
     State(state): State<Arc<AppState>>,
     Query(q): Query<GetVariantsQuery>,
     auth: Option<Extension<ferrum_core::AuthClaims>>,
 ) -> Result<Response> {
-    let federate = q.federate.unwrap_or(false);
+    // `federate` here is the deprecated form; the federated query lives under /api/v1.
+    let legacy_federate = q.federate == Some(true);
+    g_variants(&state, q, auth, legacy_federate, legacy_federate).await
+}
+
+/// Ferrum federated Beacon query (`GET /api/v1/beacon/federated/g_variants`): the same
+/// query parameters as Beacon `GET /g_variants`, answered locally and by the configured
+/// peers (ADR-014, ADR-042).
+pub async fn get_federated_g_variants(
+    State(state): State<Arc<AppState>>,
+    Query(q): Query<GetVariantsQuery>,
+    auth: Option<Extension<ferrum_core::AuthClaims>>,
+) -> Result<Response> {
+    g_variants(&state, q, auth, true, false).await
+}
+
+async fn g_variants(
+    state: &AppState,
+    q: GetVariantsQuery,
+    auth: Option<Extension<ferrum_core::AuthClaims>>,
+    federate: bool,
+    legacy_federate: bool,
+) -> Result<Response> {
     let pathogen = q.pathogen()?;
     let requester = auth.as_ref().and_then(|a| a.0.sub());
 
@@ -953,7 +987,7 @@ pub async fn get_g_variants(
     }
 
     let (local_exists, local_count, info) =
-        local_variant_result(&state, &q, &pathogen, q.requested_granularity.as_deref()).await?;
+        local_variant_result(state, &q, &pathogen, q.requested_granularity.as_deref()).await?;
 
     let params = ferrum_federation::BeaconQueryParams {
         assembly_id: q.assembly_id.clone(),
@@ -970,7 +1004,7 @@ pub async fn get_g_variants(
     };
 
     let mut resp = crate::federation::maybe_federate_get(
-        &state,
+        state,
         params,
         federate,
         local_exists,
@@ -981,7 +1015,14 @@ pub async fn get_g_variants(
     if let Some(serde_json::Value::Object(local)) = info {
         resp.info_mut().extend(local);
     }
-    Ok(resp.into_response_with_legacy(pathogen.legacy))
+    let mut notices = Vec::new();
+    if pathogen.legacy {
+        notices.push(crate::pathogen::LEGACY_NOTICE);
+    }
+    if legacy_federate {
+        notices.push(FEDERATE_NOTICE);
+    }
+    Ok(resp.into_response_with_notices(&notices))
 }
 
 type LocalResult = (Option<bool>, Option<i64>, Option<serde_json::Value>);
