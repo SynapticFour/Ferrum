@@ -34,7 +34,7 @@ HelixTest is cloned from GitHub on each run; the ref is **`HELIXTEST_REF`** / **
 
 ### Workflow: [`.github/workflows/helixtest-ferrum-infra.yml`](../.github/workflows/helixtest-ferrum-infra.yml)
 
-**Passport co-deploy evidence (scheduled 03:45 UTC + `workflow_dispatch`). Not required on every PR. Not GA4GH certification.** Stack: `make up-pilot-local` (Ferrum `[auth] mode = "external"` + ga4gh-infra mock-idp). HelixTest `--mode ferrum+infra --profile ferrum-infra` with `GATEWAY_BASE=http://localhost:8080`. The job **fails** if any infra check skips or fails (broker, registry, DRS registration, broker Passport, Passport-on-DRS). This is the public identity-plane proof — complementary to HMAC `helixtest-pilot-auth.yml`.
+**Passport co-deploy evidence (scheduled 03:45 UTC + `workflow_dispatch`). Not required on every PR. Not GA4GH certification.** Stack: `make up-pilot-local` (Ferrum `[auth] mode = "external"` + ga4gh-infra mock-idp). `ferrum-checks --suite infra` signs in at the ga4gh-infra broker (mock IdP) and reads a DRS object with the Passport; `ferrum-checks passport` hands the Passport to HelixTest as `HELIXTEST_PASSPORT`. HelixTest `--mode ferrum+infra --profile ferrum-infra` with `GATEWAY_BASE=http://localhost:8080` checks the GA4GH side: broker and registry `service-info`, DRS in the service registry, Passport accepted on DRS. The broker sign-in flow belongs to ga4gh-infra, not to a GA4GH specification, so it is no longer a HelixTest check (ADR-042). The job **fails** if any of these checks skips or fails. This is the public identity-plane proof — complementary to HMAC `helixtest-pilot-auth.yml`.
 
 Local:
 
@@ -42,6 +42,9 @@ Local:
 make up-pilot-local   # needs sibling ../ga4gh-infra
 # Ferrum chmod 644 on cloned PEMs: tagged ga4gh-infra-v0.2.3 leaves them 600,
 # which visa-registry (uid 1000) cannot read.
+export GA4GH_BROKER_URL=http://127.0.0.1:8180
+cargo run -p ferrum-checks -- --base http://localhost:8080 --suite infra
+export HELIXTEST_PASSPORT="$(cargo run -q -p ferrum-checks -- passport)"
 helixtest --all --mode ferrum+infra --profile ferrum-infra-pilot
 ```
 
@@ -101,6 +104,8 @@ cargo run -p ferrum-checks -- --suite all --report json
 | **ont** | `POST /api/v1/ingest/ont`, `ont_metrics` on the DRS object, Beacon v2 filter `{"id":"organism","operator":"=","value":"Plasmodium falciparum"}` without deprecation headers |
 | **outbreak** | `POST /api/v1/outbreak/activate` and `/deactivate`, `GET /api/v1/audit/residency/verify` (skipped when Outbreak Mode is off) |
 | **federation** | `federate=true` Beacon query on the local gateway and a plain Beacon query on the peer (`--peer` / `FERRUM_PEER_URL`) |
+| **crypt4gh** | DRS delivery with `X-Crypt4GH-Public-Key` comes back re-wrapped and decrypts with the client key (checked against the DRS SHA-256); the node-decrypted `/api/v1/drs/objects/{id}/stream` matches. Needs `--crypt4gh-key` and `--crypt4gh-object`. Moved from HelixTest `HELIXTEST_FEATURE_CRYPT4GH_REWRAP` / `_PLAIN`: re-wrap on delivery is not in a released GA4GH specification |
+| **infra** | ga4gh-infra broker sign-in (mock IdP) issues a Passport; Ferrum DRS accepts it. Needs `--broker` / `GA4GH_BROKER_URL` |
 
 Ferrum CI also runs a **Pi-class watch-folder chain** (`deploy/scripts/ci-minion-field-chain-e2e.sh`, `make minion-chain`): edge gateway with `max_memory_mb=3072`, three simulated POD5 stubs dropped over ~30s, `ferrum ingest watch`, then `ferrum-checks --suite ont`. That is not a USB MinION, not MinKNOW, and not a real Raspberry Pi. The hardware path is `lab-kit generate pi` onto a Raspberry Pi 5, 8 GB, 64-bit, with USB SSD or NVMe (ADR-026).
 
