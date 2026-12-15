@@ -375,10 +375,10 @@ async fn federation(ctx: &mut Ctx<'_>) {
     };
     let query = "referenceName=1&start=1000&referenceBases=A&alternateBases=T";
 
-    let local = "federation: federated Beacon query on the local gateway";
-    let req = ctx.http.get(ctx.url(&format!(
-        "/ga4gh/beacon/v2/g_variants?federate=true&{query}"
-    )));
+    let local = "federation: GET /api/v1/beacon/federated/g_variants on the local gateway";
+    let req = ctx
+        .http
+        .get(ctx.url(&format!("/api/v1/beacon/federated/g_variants?{query}")));
     match ctx.json(req).await {
         Ok(_) => ctx.pass(local),
         Err(e) => ctx.fail(local, e),

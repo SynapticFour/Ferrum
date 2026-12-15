@@ -215,7 +215,7 @@ The router mounted at `/ga4gh/beacon/v2` registers these routes (`crates/ferrum-
 
 `environment` comes from `FERRUM_BEACON_ENVIRONMENT` (`prod`, `test`, `dev`, `staging`; default `prod`), and `productionStatus` follows it.
 
-**Ferrum extensions** (`/api/v1/beacon`): `POST /api/v1/beacon/query` and the older `POST .../g_variants/query`, `.../individuals/query`, `.../biosamples/query` (same handlers as the spec POSTs). The old `/ga4gh/beacon/v2/...` forms answer as deprecated aliases in this release.
+**Ferrum extensions** (`/api/v1/beacon`): `GET /api/v1/beacon/federated/g_variants` (P2P federation, ADR-014; same query parameters as Beacon `GET /g_variants`; `federate=true` on the Beacon path is a deprecated alias for this release), `POST /api/v1/beacon/query` and the older `POST .../g_variants/query`, `.../individuals/query`, `.../biosamples/query` (same handlers as the spec POSTs). The old `/ga4gh/beacon/v2/...` forms answer as deprecated aliases in this release.
 
 The same router also serves Swagger UI at `/swagger-ui` and OpenAPI JSON at `/openapi.json`. Those paths are not Beacon framework routes.
 

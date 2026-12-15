@@ -310,10 +310,10 @@ Activation requires Passport visa `ferrum:outbreak_activator`. Full reference: [
 
 ## Federated Beacon
 
-P2P federated queries without a central coordinator. **Disabled by default** — requires `federate=true`:
+P2P federated queries without a central coordinator. **Disabled by default** — uses the Ferrum path `/api/v1/beacon/federated/g_variants` (ADR-042; `federate=true` on the Beacon path is deprecated):
 
 ```http
-GET /ga4gh/beacon/v2/g_variants?federate=true&referenceName=1&start=1000&referenceBases=A&alternateBases=T
+GET /api/v1/beacon/federated/g_variants?referenceName=1&start=1000&referenceBases=A&alternateBases=T
 ```
 
 Configure peers under `[federation]` in config. Full reference: [FEDERATION.md](FEDERATION.md).

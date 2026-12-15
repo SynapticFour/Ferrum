@@ -103,7 +103,7 @@ cargo run -p ferrum-checks -- --suite all --report json
 | **references** | `GET /api/v1/references` lists the seeded registry (at least 6 by default) |
 | **ont** | `POST /api/v1/ingest/ont`, `ont_metrics` on the DRS object, Beacon v2 filter `{"id":"organism","operator":"=","value":"Plasmodium falciparum"}` without deprecation headers |
 | **outbreak** | `POST /api/v1/outbreak/activate` and `/deactivate`, `GET /api/v1/audit/residency/verify` (skipped when Outbreak Mode is off) |
-| **federation** | `federate=true` Beacon query on the local gateway and a plain Beacon query on the peer (`--peer` / `FERRUM_PEER_URL`) |
+| **federation** | `GET /api/v1/beacon/federated/g_variants` on the local gateway and a plain Beacon query on the peer (`--peer` / `FERRUM_PEER_URL`) |
 | **crypt4gh** | DRS delivery with `X-Crypt4GH-Public-Key` comes back re-wrapped and decrypts with the client key (checked against the DRS SHA-256); the node-decrypted `/api/v1/drs/objects/{id}/stream` matches. Needs `--crypt4gh-key` and `--crypt4gh-object`. Moved from HelixTest `HELIXTEST_FEATURE_CRYPT4GH_REWRAP` / `_PLAIN`: re-wrap on delivery is not in a released GA4GH specification |
 | **infra** | ga4gh-infra broker sign-in (mock IdP) issues a Passport; Ferrum DRS accepts it. Needs `--broker` / `GA4GH_BROKER_URL` |
 

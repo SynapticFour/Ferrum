@@ -132,6 +132,11 @@ pub fn routers_with_services(
     // Not Beacon framework paths: the generic POST /query and the older `/…/query` forms.
     let ext = Router::new()
         .route("/query", post(handlers::query_variants))
+        // Ferrum P2P federation (ADR-014): Beacon GET /g_variants fanned out to peers.
+        .route(
+            "/federated/g_variants",
+            get(handlers::get_federated_g_variants),
+        )
         .route("/g_variants/query", post(handlers::query_variants))
         .route("/individuals/query", post(handlers::query_individuals))
         .route("/biosamples/query", post(handlers::query_biosamples))

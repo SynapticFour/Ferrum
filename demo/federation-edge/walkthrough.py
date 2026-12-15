@@ -34,11 +34,19 @@ def get(url):
 
 def beacon(node, federate, granularity=None):
     q = dict(ONLY_B)
-    if federate:
-        q["federate"] = "true"
     if granularity:
         q["requestedGranularity"] = granularity
-    return get(f"{node['base']}/ga4gh/beacon/v2/g_variants?{urllib.parse.urlencode(q)}")
+    # Plain Beacon v2 query, or the Ferrum federated query (ADR-042).
+    path = "/api/v1/beacon/federated/g_variants" if federate else "/ga4gh/beacon/v2/g_variants"
+    return get(f"{node['base']}{path}?{urllib.parse.urlencode(q)}")
+
+
+def exists(r):
+    return r["responseSummary"]["exists"]
+
+
+def count(r):
+    return r["responseSummary"].get("numTotalResults")
 
 
 def audit(node):
@@ -70,21 +78,21 @@ r = beacon(A, federate=False)
 check(
     f"{A['name']} alone does not have the variant",
     "Each node answers from its own data.",
-    r["response"]["exists"] is False,
-    f"GET g_variants on {A['name']} without federate -> exists={r['response']['exists']}",
+    exists(r) is False,
+    f"GET g_variants on {A['name']} -> exists={exists(r)}",
 )
 
 # 2. Federated query on A: B answers, A reports the union.
 before_a = len(audit(A)["entries"])
 before_b = len(audit(B)["entries"])
 r = beacon(A, federate=True, granularity="count")
-warnings = r["meta"].get("warnings")
+warnings = r.get("info", {}).get("federation", {}).get("warnings")
 check(
     f"{A['name']} finds it through {B['name']}",
     "Partners learn whether a variant exists, without receiving the data.",
-    r["response"]["exists"] is True and (r["response"]["count"] or 0) >= 1 and not warnings,
-    f"GET g_variants on {A['name']} with federate=true -> exists={r['response']['exists']}, "
-    f"count={r['response']['count']}, warnings={warnings}",
+    exists(r) is True and (count(r) or 0) >= 1 and not warnings,
+    f"federated GET g_variants on {A['name']} -> exists={exists(r)}, "
+    f"count={count(r)}, warnings={warnings}",
 )
 
 # 3. Audit on A: the outgoing peer query is recorded, and no data left the node.

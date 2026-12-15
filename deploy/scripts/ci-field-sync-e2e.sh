@@ -195,8 +195,8 @@ print("bundle object re-wrapped for hub key", obj["crypt4gh_key_id"])
 PY
 
 echo "ci-field-sync-e2e: beacon federation smoke (edge → peer)"
-# federate=true should not error when peer is unreachable or returns empty
-curl -sf "${EDGE_BASE}/ga4gh/beacon/v2/g_variants?federate=true&referenceName=1&start=1&referenceBases=A&alternateBases=T" \
+# The federated query should not error when peer is unreachable or returns empty
+curl -sf "${EDGE_BASE}/api/v1/beacon/federated/g_variants?referenceName=1&start=1&referenceBases=A&alternateBases=T" \
   | python3 -c 'import json,sys; d=json.load(sys.stdin); assert "response" in d'
 
 echo "ci-field-sync-e2e: OK (enqueue, push, export, federation query)"

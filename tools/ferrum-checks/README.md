@@ -14,7 +14,7 @@ cargo run -p ferrum-checks -- --suite ont --suite outbreak --report json
 | `references` | `GET /api/v1/references` returns at least `--min-references` (default 6) entries |
 | `ont` | `POST /api/v1/ingest/ont` with a synthetic POD5 stub creates a DRS object; the object has `ont_metrics`; a Beacon v2 `organism` filter finds it, without deprecation headers |
 | `outbreak` | `POST /api/v1/outbreak/activate` and `/deactivate`; `GET /api/v1/audit/residency/verify` reports `chain_valid` (skipped when Outbreak Mode is off or needs auth) |
-| `federation` | `federate=true` Beacon query on the local gateway; a Beacon query on `--peer` (skipped without a peer) |
+| `federation` | `GET /api/v1/beacon/federated/g_variants` on the local gateway; a Beacon query on `--peer` (skipped without a peer) |
 | `crypt4gh` | DRS delivery with `X-Crypt4GH-Public-Key` is Crypt4GH re-wrapped for the client key and decrypts to the DRS SHA-256; the node-decrypted `/api/v1/drs/objects/{id}/stream` matches (skipped when the stream serves ciphertext). Skipped without `--crypt4gh-key` and `--crypt4gh-object` |
 | `infra` | ga4gh-infra broker sign-in through the mock IdP issues a Passport; Ferrum DRS accepts it for `--passport-object`. Skipped without `--broker` |
 

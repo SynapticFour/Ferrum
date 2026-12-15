@@ -167,6 +167,6 @@ info "$WORK/report.md"
 info "$WORK/report.json"
 
 say "6/6  Explore yourself"
-info "Beacon A: http://127.0.0.1:$PORT_A/ga4gh/beacon/v2/g_variants?assemblyId=GRCh38&referenceName=chr11&start=5227002&referenceBases=T&alternateBases=A&federate=true"
+info "Beacon A (federated): http://127.0.0.1:$PORT_A/api/v1/beacon/federated/g_variants?assemblyId=GRCh38&referenceName=chr11&start=5227002&referenceBases=T&alternateBases=A"
 info "Audit A:  http://127.0.0.1:$PORT_A/api/v1/audit/residency/verify"
 info "Stop:     $0 stop"
