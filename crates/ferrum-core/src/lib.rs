@@ -89,8 +89,9 @@ pub use organism::{
     normalize_organism, organism_key, organisms_match, parse_taxon_id, OrganismFilter,
 };
 pub use outbreak::{
-    build_gisaid_package, ActivateRequest, ApproveDownloadRequest, DeactivateRequest, GisaidEntry,
-    OutbreakService, PathogenPackageRow,
+    build_gisaid_package, ActivateRequest, ActivationView, ApproveDownloadRequest,
+    DeactivateRequest, DownloadApprovalView, GisaidEntry, OutbreakAuditView, OutbreakService,
+    PathogenPackageRow,
 };
 pub use pipeline::{
     classify_htsget_file, is_htsget_supported, is_vcf_like, HtsgetFileKind, PipelineConfig,

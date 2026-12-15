@@ -98,6 +98,8 @@ pub struct Options {
     pub infra: Option<InfraOptions>,
     /// DRS object the `infra` suite reads with the broker Passport.
     pub passport_object_id: String,
+    /// Configured Outbreak Mode policy for the `outbreak` suite; the suite skips without it.
+    pub outbreak_policy: Option<String>,
 }
 
 struct Ctx<'a> {
@@ -308,12 +310,15 @@ async fn ont(ctx: &mut Ctx<'_>) {
 }
 
 async fn outbreak(ctx: &mut Ctx<'_>) {
+    let Some(policy) = ctx.opts.outbreak_policy.clone() else {
+        ctx.skip(
+            "outbreak: activate, read API, deactivate",
+            "set --outbreak-policy (FERRUM_OUTBREAK_POLICY) to a configured policy, and --bearer to an outbreak_activator token",
+        );
+        return;
+    };
     let activate = "outbreak: POST /api/v1/outbreak/activate";
-    let body = json!({
-        "policy_name": "ferrum-checks",
-        "trigger_pathogen": ONT_ORGANISM,
-        "activated_by": "ferrum-checks"
-    });
+    let body = json!({ "policy": policy, "activated_by": "ferrum-checks" });
     let req = ctx
         .http
         .post(ctx.url("/api/v1/outbreak/activate"))
@@ -328,20 +333,43 @@ async fn outbreak(ctx: &mut Ctx<'_>) {
             return;
         }
         Err(e) => {
-            ctx.skip(
-                activate,
-                format!("Outbreak Mode not enabled or auth required: {e}"),
-            );
+            ctx.fail(activate, e);
             return;
         }
     }
 
+    let policies = "outbreak: GET /api/v1/outbreak/policies shows the policy active";
+    let req = ctx.http.get(ctx.url("/api/v1/outbreak/policies"));
+    match ctx.json(req).await {
+        Ok((v, _)) => {
+            let active = v["policies"].as_array().is_some_and(|ps| {
+                ps.iter()
+                    .any(|p| p["name"] == policy.as_str() && p["active"] == true)
+            });
+            if active {
+                ctx.pass(policies)
+            } else {
+                ctx.fail(policies, truncate(&v.to_string()))
+            }
+        }
+        Err(e) => ctx.fail(policies, e),
+    }
+
+    let audit_list = "outbreak: GET /api/v1/outbreak/audit lists the activation";
+    let req = ctx.http.get(ctx.url(&format!(
+        "/api/v1/outbreak/audit?policy={}&limit=20",
+        encode_segment(&policy)
+    )));
+    match ctx.json(req).await {
+        Ok((v, _)) if v["entries"].as_array().is_some_and(|e| !e.is_empty()) => {
+            ctx.pass(audit_list)
+        }
+        Ok((v, _)) => ctx.fail(audit_list, truncate(&v.to_string())),
+        Err(e) => ctx.fail(audit_list, e),
+    }
+
     let deactivate = "outbreak: POST /api/v1/outbreak/deactivate";
-    let body = json!({
-        "policy_name": "ferrum-checks",
-        "deactivated_by": "ferrum-checks",
-        "deactivation_reason": "ferrum-checks outbreak suite"
-    });
+    let body = json!({ "policy": policy, "reason": "ferrum-checks outbreak suite" });
     let req = ctx
         .http
         .post(ctx.url("/api/v1/outbreak/deactivate"))

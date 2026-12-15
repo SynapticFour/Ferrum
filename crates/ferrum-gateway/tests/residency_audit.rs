@@ -164,6 +164,56 @@ async fn test_outbreak_activate_deactivate_audit_events() {
     let resp = app.clone().oneshot(activate).await.unwrap();
     assert_eq!(resp.status(), StatusCode::OK);
 
+    // F12 read API: activator sees policies, activations and the audit trail.
+    let get = |uri: &str, with_claims: bool| {
+        let mut b = Request::builder().method(Method::GET).uri(uri);
+        if with_claims {
+            b = b.extension(claims.clone());
+        }
+        b.body(axum::body::Body::empty()).unwrap()
+    };
+    let read_json = |resp: axum::response::Response| async move {
+        let bytes = axum::body::to_bytes(resp.into_body(), usize::MAX)
+            .await
+            .unwrap();
+        serde_json::from_slice::<serde_json::Value>(&bytes).unwrap()
+    };
+    let resp = app.clone().oneshot(get("/policies", true)).await.unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    let v = read_json(resp).await;
+    assert_eq!(v["policies"][0]["name"], "test_policy");
+    assert_eq!(v["policies"][0]["active"], true);
+    let resp = app
+        .clone()
+        .oneshot(get("/activations?active=true", true))
+        .await
+        .unwrap();
+    assert_eq!(
+        read_json(resp).await["activations"]
+            .as_array()
+            .unwrap()
+            .len(),
+        1
+    );
+    let resp = app
+        .clone()
+        .oneshot(get("/audit?limit=10", true))
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    assert!(!read_json(resp).await["entries"]
+        .as_array()
+        .unwrap()
+        .is_empty());
+    let resp = app.clone().oneshot(get("/approvals", true)).await.unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    let resp = app.clone().oneshot(get("/audit", false)).await.unwrap();
+    assert_eq!(
+        resp.status(),
+        StatusCode::UNAUTHORIZED,
+        "read API needs a token"
+    );
+
     let deactivate = Request::builder()
         .method(Method::POST)
         .uri("/deactivate")

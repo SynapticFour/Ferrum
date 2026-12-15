@@ -13,7 +13,7 @@ cargo run -p ferrum-checks -- --suite ont --suite outbreak --report json
 |-------|--------|
 | `references` | `GET /api/v1/references` returns at least `--min-references` (default 6) entries |
 | `ont` | `POST /api/v1/ingest/ont` with a synthetic POD5 stub creates a DRS object; the object has `ont_metrics`; a Beacon v2 `organism` filter finds it, without deprecation headers |
-| `outbreak` | `POST /api/v1/outbreak/activate` and `/deactivate`; `GET /api/v1/audit/residency/verify` reports `chain_valid` (skipped when Outbreak Mode is off or needs auth) |
+| `outbreak` | With `--outbreak-policy`: `POST /api/v1/outbreak/activate`, `GET /api/v1/outbreak/policies` shows it active, `GET /api/v1/outbreak/audit` lists entries, `POST /api/v1/outbreak/deactivate`, `GET /api/v1/audit/residency/verify` reports `chain_valid`. Needs an `outbreak_activator` token in `--bearer` when auth is on. Skipped without a policy |
 | `federation` | `GET /api/v1/beacon/federated/g_variants` on the local gateway; a Beacon query on `--peer` (skipped without a peer) |
 | `crypt4gh` | DRS delivery with `X-Crypt4GH-Public-Key` is Crypt4GH re-wrapped for the client key and decrypts to the DRS SHA-256; the node-decrypted `/api/v1/drs/objects/{id}/stream` matches (skipped when the stream serves ciphertext). Skipped without `--crypt4gh-key` and `--crypt4gh-object` |
 | `infra` | ga4gh-infra broker sign-in through the mock IdP issues a Passport; Ferrum DRS accepts it for `--passport-object`. Skipped without `--broker` |
@@ -26,6 +26,7 @@ cargo run -p ferrum-checks -- --suite ont --suite outbreak --report json
 | `--min-references` | | 6 |
 | `--report` | | `table` (`json` for CI) |
 | `--crypt4gh-key`, `--crypt4gh-object`, `--crypt4gh-passphrase`, `--crypt4gh-public-key`, `--crypt4gh-plain-url` | `CRYPT4GH_CLIENT_SECRET_KEY_PATH`, `CRYPT4GH_ENCRYPTED_DRS_OBJECT_ID`, `CRYPT4GH_CLIENT_KEY_PASSPHRASE`, `CRYPT4GH_CLIENT_PUBLIC_KEY_B64`, `C4_PLAIN_DOWNLOAD_URL` | none |
+| `--outbreak-policy` | `FERRUM_OUTBREAK_POLICY` | none |
 | `--broker`, `--mock-idp-host`, `--passport-object` | `GA4GH_BROKER_URL`, `MOCK_IDP_HOST`, `HELIXTEST_AUTH_OBJECT_ID` | none, `127.0.0.1:9100`, `test-object-1` |
 
 `ferrum-checks passport --broker URL` prints a Passport from the broker sign-in, for

@@ -38,6 +38,45 @@ pub struct ActivationRecord {
     pub active: bool,
 }
 
+/// One activation as the read API returns it.
+#[derive(Debug, Clone, Serialize)]
+pub struct ActivationView {
+    pub id: String,
+    pub policy_name: String,
+    pub trigger_pathogen: String,
+    pub activated_by: String,
+    pub activated_at: String,
+    pub deactivated_at: Option<String>,
+    pub deactivated_by: Option<String>,
+    pub deactivation_reason: Option<String>,
+    pub active: bool,
+}
+
+/// One download approval.
+#[derive(Debug, Clone, Serialize)]
+pub struct DownloadApprovalView {
+    pub drs_object_id: String,
+    pub policy_name: String,
+    pub approved_by: String,
+    pub recipient: String,
+    pub approved_at: String,
+}
+
+/// One `outbreak_audit` entry.
+#[derive(Debug, Clone, Serialize)]
+pub struct OutbreakAuditView {
+    pub id: i64,
+    pub policy_name: String,
+    pub action: String,
+    pub actor: String,
+    pub recipient: Option<String>,
+    pub pathogen: Option<String>,
+    pub drs_object_id: Option<String>,
+    pub query_summary: Option<String>,
+    pub details: Option<Value>,
+    pub created_at: String,
+}
+
 pub struct OutbreakService {
     pool: FerrumPool,
     config: OutbreakConfig,
@@ -349,6 +388,179 @@ impl OutbreakService {
         Ok(row.is_some())
     }
 
+    /// Activations, newest first (`only_active` filters to active ones).
+    pub async fn list_activations(
+        &self,
+        only_active: bool,
+        limit: i64,
+    ) -> Result<Vec<ActivationView>> {
+        let limit = limit.clamp(1, 500);
+        type Row = (
+            String,
+            String,
+            String,
+            String,
+            String,
+            Option<String>,
+            Option<String>,
+            Option<String>,
+            bool,
+        );
+        let rows: Vec<Row> =
+            match &self.pool {
+                FerrumPool::Postgres(p) => sqlx::query_as(
+                    "SELECT id, policy_name, trigger_pathogen, activated_by, activated_at::text,
+                            deactivated_at::text, deactivated_by, deactivation_reason, active
+                     FROM outbreak_activations
+                     WHERE ($1 = FALSE OR active = TRUE)
+                     ORDER BY activated_at DESC LIMIT $2",
+                )
+                .bind(only_active)
+                .bind(limit)
+                .fetch_all(p)
+                .await?,
+                FerrumPool::Sqlite(p) => {
+                    sqlx::query_as(
+                        "SELECT id, policy_name, trigger_pathogen, activated_by, activated_at,
+                            deactivated_at, deactivated_by, deactivation_reason, active != 0
+                     FROM outbreak_activations
+                     WHERE ($1 = 0 OR active = 1)
+                     ORDER BY activated_at DESC LIMIT $2",
+                    )
+                    .bind(only_active)
+                    .bind(limit)
+                    .fetch_all(p)
+                    .await?
+                }
+            };
+        Ok(rows
+            .into_iter()
+            .map(|r| ActivationView {
+                id: r.0,
+                policy_name: r.1,
+                trigger_pathogen: r.2,
+                activated_by: r.3,
+                activated_at: r.4,
+                deactivated_at: r.5,
+                deactivated_by: r.6,
+                deactivation_reason: r.7,
+                active: r.8,
+            })
+            .collect())
+    }
+
+    /// Download approvals, newest first, optionally for one policy.
+    pub async fn list_download_approvals(
+        &self,
+        policy: Option<&str>,
+        limit: i64,
+    ) -> Result<Vec<DownloadApprovalView>> {
+        let limit = limit.clamp(1, 500);
+        let sql_pg = "SELECT drs_object_id, policy_name, approved_by, recipient, approved_at::text
+                      FROM outbreak_download_approvals
+                      WHERE ($1::text IS NULL OR policy_name = $1)
+                      ORDER BY approved_at DESC LIMIT $2";
+        let sql_lite = "SELECT drs_object_id, policy_name, approved_by, recipient, approved_at
+                        FROM outbreak_download_approvals
+                        WHERE ($1 IS NULL OR policy_name = $1)
+                        ORDER BY approved_at DESC LIMIT $2";
+        let rows: Vec<(String, String, String, String, String)> = match &self.pool {
+            FerrumPool::Postgres(p) => {
+                sqlx::query_as(sql_pg)
+                    .bind(policy)
+                    .bind(limit)
+                    .fetch_all(p)
+                    .await?
+            }
+            FerrumPool::Sqlite(p) => {
+                sqlx::query_as(sql_lite)
+                    .bind(policy)
+                    .bind(limit)
+                    .fetch_all(p)
+                    .await?
+            }
+        };
+        Ok(rows
+            .into_iter()
+            .map(|r| DownloadApprovalView {
+                drs_object_id: r.0,
+                policy_name: r.1,
+                approved_by: r.2,
+                recipient: r.3,
+                approved_at: r.4,
+            })
+            .collect())
+    }
+
+    /// Outbreak audit entries, newest first; `before_id` pages backwards.
+    pub async fn list_audit(
+        &self,
+        policy: Option<&str>,
+        before_id: Option<i64>,
+        limit: i64,
+    ) -> Result<Vec<OutbreakAuditView>> {
+        let limit = limit.clamp(1, 500);
+        type Row = (
+            i64,
+            String,
+            String,
+            String,
+            Option<String>,
+            Option<String>,
+            Option<String>,
+            Option<String>,
+            Option<String>,
+            String,
+        );
+        let rows: Vec<Row> = match &self.pool {
+            FerrumPool::Postgres(p) => {
+                sqlx::query_as(
+                    "SELECT id, policy_name, action, actor, recipient, pathogen, drs_object_id,
+                            query_summary, details::text, created_at::text
+                     FROM outbreak_audit
+                     WHERE ($1::text IS NULL OR policy_name = $1)
+                       AND ($2::bigint IS NULL OR id < $2)
+                     ORDER BY id DESC LIMIT $3",
+                )
+                .bind(policy)
+                .bind(before_id)
+                .bind(limit)
+                .fetch_all(p)
+                .await?
+            }
+            FerrumPool::Sqlite(p) => {
+                sqlx::query_as(
+                    "SELECT id, policy_name, action, actor, recipient, pathogen, drs_object_id,
+                            query_summary, details, created_at
+                     FROM outbreak_audit
+                     WHERE ($1 IS NULL OR policy_name = $1)
+                       AND ($2 IS NULL OR id < $2)
+                     ORDER BY id DESC LIMIT $3",
+                )
+                .bind(policy)
+                .bind(before_id)
+                .bind(limit)
+                .fetch_all(p)
+                .await?
+            }
+        };
+        Ok(rows
+            .into_iter()
+            .map(|r| OutbreakAuditView {
+                id: r.0,
+                policy_name: r.1,
+                action: r.2,
+                actor: r.3,
+                recipient: r.4,
+                pathogen: r.5,
+                drs_object_id: r.6,
+                query_summary: r.7,
+                details: r.8.and_then(|d| serde_json::from_str(&d).ok()),
+                created_at: r.9,
+            })
+            .collect())
+    }
+
     /// Count audit entries (for immutability tests).
     pub async fn audit_count(&self) -> Result<i64> {
         let row: (i64,) = match &self.pool {
@@ -495,10 +707,42 @@ fn pathogen_matches(policy_pathogen: &str, query_pathogen: &str) -> bool {
     crate::organism::organisms_match(policy_pathogen, query_pathogen)
 }
 
+/// `configured` is an issuer domain (`who.int`) or an exact recipient identifier (issuer URL
+/// or `sub`). A domain matches the issuer URL's host or a subdomain of it; anything else
+/// must be equal (a trailing `/` ignored). No substring match: `who.int` must not match
+/// `https://who.int.evil.example` or `https://evil.example/?who.int`.
 fn recipient_matches(configured: &str, issuer: &str) -> bool {
-    configured.eq_ignore_ascii_case(issuer)
-        || issuer.ends_with(configured)
-        || issuer.contains(configured)
+    let configured = configured.trim();
+    let issuer = issuer.trim();
+    if configured.is_empty() || issuer.is_empty() {
+        return false;
+    }
+    let strip = |s: &str| s.trim_end_matches('/').to_string();
+    if strip(configured) == strip(issuer) {
+        return true;
+    }
+    let is_domain = !configured.contains("://")
+        && !configured.contains('/')
+        && configured.contains('.')
+        && configured
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '-');
+    if !is_domain {
+        return false;
+    }
+    let domain = configured.trim_end_matches('.').to_ascii_lowercase();
+    let host = match url::Url::parse(issuer) {
+        Ok(u) if matches!(u.scheme(), "https" | "http") => match u.host_str() {
+            Some(h) => h.trim_end_matches('.').to_ascii_lowercase(),
+            None => return false,
+        },
+        // A bare host as identity (no scheme).
+        _ if !issuer.contains('/') && !issuer.contains(':') => {
+            issuer.trim_end_matches('.').to_ascii_lowercase()
+        }
+        _ => return false,
+    };
+    host == domain || host.ends_with(&format!(".{domain}"))
 }
 
 /// Build GISAID EpiCoV-style submission archive (CSV + FASTA) from local FASTA bytes.
@@ -580,5 +824,46 @@ impl GisaidEntry {
             originating_lab: gisaid_field(meta, "originating_lab", "Unknown"),
             sequence: sequence.to_string(),
         }
+    }
+}
+
+#[cfg(test)]
+mod recipient_tests {
+    use super::recipient_matches;
+
+    #[test]
+    fn domain_matches_issuer_host_and_subdomains_only() {
+        assert!(recipient_matches("who.int", "https://who.int"));
+        assert!(recipient_matches(
+            "who.int",
+            "https://login.who.int/realms/x"
+        ));
+        assert!(recipient_matches("WHO.int", "https://who.int/"));
+        assert!(recipient_matches("who.int", "who.int"));
+        assert!(!recipient_matches(
+            "who.int",
+            "https://who.int.evil.example"
+        ));
+        assert!(!recipient_matches(
+            "who.int",
+            "https://evil.example/?iss=who.int"
+        ));
+        assert!(!recipient_matches("who.int", "https://notwho.int"));
+        assert!(!recipient_matches("who.int", "researcher@who.int.example"));
+    }
+
+    #[test]
+    fn exact_identifiers_must_be_equal() {
+        assert!(recipient_matches(
+            "https://idp.example/realms/a",
+            "https://idp.example/realms/a/"
+        ));
+        assert!(!recipient_matches(
+            "https://idp.example/realms/a",
+            "https://idp.example/realms/ab"
+        ));
+        assert!(recipient_matches("researcher-42", "researcher-42"));
+        assert!(!recipient_matches("researcher-4", "researcher-42"));
+        assert!(!recipient_matches("", "https://who.int"));
     }
 }

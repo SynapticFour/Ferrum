@@ -28,7 +28,7 @@ gisaid_auto_package = true
 | Field | Meaning |
 |-------|---------|
 | `trigger_pathogen` | Organism name matched against Beacon pathogen filters and DRS tags. Same organism after normalization (case ignored, `_` as space); no partial matches |
-| `emergency_recipients` | Passport issuer domains or explicit recipient IDs |
+| `emergency_recipients` | Passport issuer domains (`who.int` matches an issuer URL whose host is `who.int` or a subdomain of it) or exact recipient IDs (full issuer URL or `sub`; a trailing `/` is ignored). No substring matching. |
 | `access_level` | `beacon_only` = yes/no Beacon queries bypass DAC; `full` tier still requires download approval |
 | `gisaid_auto_package` | Hint for operators to run the GISAID CLI (see below) |
 
@@ -85,6 +85,19 @@ Content-Type: application/json
 ```
 
 Required even under `access_level = "full"` for DRS object download.
+
+### Read API
+
+All need an `outbreak_activator` (or admin) token; without one the answer is 401/403.
+
+| Method | Path | Returns |
+|--------|------|---------|
+| GET | `/api/v1/outbreak/policies` | `enabled`, and every configured policy with `trigger_pathogen`, `emergency_recipients`, `access_level`, `active` and the current `activation` |
+| GET | `/api/v1/outbreak/activations?active=true&limit=50` | Activation history, newest first (`activated_at`, `deactivated_at`, `deactivation_reason`, …) |
+| GET | `/api/v1/outbreak/approvals?policy=…&limit=50` | Download approvals (`drs_object_id`, `recipient`, `approved_by`, `approved_at`) |
+| GET | `/api/v1/outbreak/audit?policy=…&limit=50&before_id=…` | The append-only `outbreak_audit` trail, newest first; `next_before_id` pages back |
+
+`limit` is capped at 500.
 
 ## Audit trail
 
