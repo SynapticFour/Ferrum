@@ -73,11 +73,11 @@ async fn test_pathogen_filter_amr() {
     let body = serde_json::json!({
         "meta": { "apiVersion": "v2.0.0" },
         "query": {
-            "requestParameters": {
-                "organism": "Klebsiella_pneumoniae",
-                "amrGene": "blaNDM-1",
-                "requestedGranularity": "boolean"
-            }
+            "filters": [
+                { "id": "organism", "operator": "=", "value": "Klebsiella_pneumoniae" },
+                { "id": "amrGene", "operator": "=", "value": "blaNDM-1" }
+            ],
+            "requestParameters": { "requestedGranularity": "boolean" }
         }
     });
     let resp = app.oneshot(beacon_query(body)).await.unwrap();
@@ -88,18 +88,17 @@ async fn test_pathogen_filter_amr() {
             .unwrap(),
     )
     .unwrap();
-    assert_eq!(v["response"]["exists"], true);
+    assert_eq!(v["responseSummary"]["exists"], true);
 }
 
 #[tokio::test]
-async fn test_pathogen_filter_type_in_filters_array() {
+async fn test_organism_filter_in_filters_array() {
     let app = router(seeded_pool().await);
     let body = serde_json::json!({
         "meta": { "apiVersion": "v2.0.0" },
         "query": {
             "filters": [{
-                "id": "PathoGenFilter",
-                "organism": "Mycobacterium_tuberculosis"
+                "id": "organism", "operator": "=", "value": "Mycobacterium_tuberculosis"
             }],
             "requestParameters": { "requestedGranularity": "boolean" }
         }
@@ -111,7 +110,7 @@ async fn test_pathogen_filter_type_in_filters_array() {
             .unwrap(),
     )
     .unwrap();
-    assert_eq!(v["response"]["exists"], true);
+    assert_eq!(v["responseSummary"]["exists"], true);
 }
 
 #[tokio::test]
@@ -137,15 +136,13 @@ async fn test_human_genomics_unaffected_with_pathogen_data_present() {
             .unwrap(),
     )
     .unwrap();
-    assert_eq!(hv["response"]["exists"], true);
+    assert_eq!(hv["responseSummary"]["exists"], true);
 
     let pathogen = serde_json::json!({
         "meta": { "apiVersion": "v2.0.0" },
         "query": {
-            "requestParameters": {
-                "organism": "Mycobacterium_tuberculosis",
-                "requestedGranularity": "boolean"
-            }
+            "filters": [{ "id": "organism", "operator": "=", "value": "Mycobacterium_tuberculosis" }],
+            "requestParameters": { "requestedGranularity": "boolean" }
         }
     });
     let p_resp = app.oneshot(beacon_query(pathogen)).await.unwrap();
@@ -155,7 +152,7 @@ async fn test_human_genomics_unaffected_with_pathogen_data_present() {
             .unwrap(),
     )
     .unwrap();
-    assert_eq!(pv["response"]["exists"], true);
+    assert_eq!(pv["responseSummary"]["exists"], true);
 }
 
 #[tokio::test]
@@ -179,7 +176,7 @@ async fn test_human_query_without_pathogen_fields_unchanged_negative() {
             .unwrap(),
     )
     .unwrap();
-    assert_eq!(v["response"]["exists"], false);
+    assert_eq!(v["responseSummary"]["exists"], false);
 }
 
 // --- ADR-042: Beacon v2 spec filters -------------------------------------------------
@@ -270,21 +267,18 @@ async fn get_with_ncbitaxon_filter() {
 }
 
 #[tokio::test]
-async fn legacy_parameters_still_work_but_are_marked() {
+async fn legacy_pathogen_forms_are_gone() {
+    // G7 (v0.5.0): the v0.4.x `organism=` parameter and `PathoGenFilter` id no longer
+    // select pathogen data, and nothing is answered with deprecation headers.
     let app = router(pool_with_taxon().await);
-    let (status, headers, json) = call(
+    let (_, headers, json) = call(
         app.clone(),
         get("/g_variants?organism=Klebsiella_pneumoniae"),
     )
     .await;
-    assert_eq!(status, StatusCode::OK);
-    assert_eq!(json["responseSummary"]["exists"], true);
-    assert_eq!(headers.get("deprecation").unwrap(), "@1797292800");
-    assert!(headers.get("sunset").is_some());
-    assert!(json["info"]["deprecations"][0]
-        .as_str()
-        .unwrap()
-        .contains("NCBITaxon"));
+    assert!(headers.get("deprecation").is_none());
+    assert!(json["info"]["deprecations"].is_null());
+    assert_ne!(json["responseSummary"]["exists"], true);
 
     let body = serde_json::json!({
         "meta": { "apiVersion": "v2.0.0" },
@@ -293,10 +287,9 @@ async fn legacy_parameters_still_work_but_are_marked() {
             "requestParameters": {}
         }
     });
-    let (status, headers, json) = call(app, beacon_query(body)).await;
-    assert_eq!(status, StatusCode::OK);
-    assert_eq!(json["responseSummary"]["exists"], true);
-    assert!(headers.get("deprecation").is_some());
+    let (_, headers, json) = call(app, beacon_query(body)).await;
+    assert!(headers.get("deprecation").is_none());
+    assert_ne!(json["responseSummary"]["exists"], true);
 }
 
 #[tokio::test]

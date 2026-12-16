@@ -200,32 +200,15 @@ async fn test_sqlite_full_lifecycle() {
     let downloaded = stream_resp.bytes().await.expect("stream bytes");
     assert_eq!(downloaded.as_ref(), payload);
 
-    // ADR-042: the old GA4GH path still answers in the migration release, marked deprecated.
-    let alias_resp = client
+    // ADR-042, G7: the old GA4GH stream path is gone; only the spec stays under /ga4gh.
+    let old = client
         .get(format!(
             "http://{addr}/ga4gh/drs/v1/objects/{object_id}/stream"
         ))
         .send()
         .await
-        .expect("alias stream");
-    assert!(alias_resp.status().is_success());
-    assert!(alias_resp.headers().get("deprecation").is_some());
-    assert!(alias_resp.headers().get("sunset").is_some());
-    let link = alias_resp
-        .headers()
-        .get("link")
-        .and_then(|v| v.to_str().ok())
-        .unwrap_or_default()
-        .to_string();
-    assert!(
-        link.contains(&format!("/api/v1/drs/objects/{object_id}/stream"))
-            && link.contains("successor-version"),
-        "link header: {link}"
-    );
-    assert_eq!(
-        alias_resp.bytes().await.expect("alias bytes").as_ref(),
-        payload
-    );
+        .expect("old stream path");
+    assert_eq!(old.status().as_u16(), 404);
 
     // Beacon v2 HTTP round-trip on the same SQLite-backed gateway.
     let FerrumPool::Sqlite(sqlite_pool) = &pool else {
@@ -278,7 +261,7 @@ async fn test_sqlite_full_lifecycle() {
         Some(false)
     );
 
-    // ADR-042: the generic POST /query is Ferrum-only; the old Beacon path answers as an alias.
+    // ADR-042: the generic POST /query is Ferrum-only; the old Beacon path is gone (G7).
     let moved = client
         .post(format!("http://{addr}/api/v1/beacon/query"))
         .json(&beacon_variant_query_envelope(serde_json::json!({
@@ -290,7 +273,7 @@ async fn test_sqlite_full_lifecycle() {
         .expect("api/v1 beacon query");
     assert!(moved.status().is_success());
     assert!(moved.headers().get("deprecation").is_none());
-    let alias = client
+    let old = client
         .post(format!("http://{addr}/ga4gh/beacon/v2/query"))
         .json(&beacon_variant_query_envelope(serde_json::json!({
             "assemblyId": "GRCh38", "referenceName": "1", "start": 1000,
@@ -298,9 +281,8 @@ async fn test_sqlite_full_lifecycle() {
         })))
         .send()
         .await
-        .expect("alias beacon query");
-    assert!(alias.status().is_success());
-    assert!(alias.headers().get("deprecation").is_some());
+        .expect("old beacon query path");
+    assert!(old.status().is_client_error());
 }
 
 #[tokio::test]

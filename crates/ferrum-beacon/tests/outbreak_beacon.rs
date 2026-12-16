@@ -72,10 +72,8 @@ async fn test_outbreak_emergency_recipient_beacon_http() {
     let body = serde_json::json!({
         "meta": { "apiVersion": "v2.0.0" },
         "query": {
-            "requestParameters": {
-                "organism": "Monkeypox_virus",
-                "requestedGranularity": "boolean"
-            }
+            "filters": [{ "id": "organism", "operator": "=", "value": "Monkeypox_virus" }],
+            "requestParameters": { "requestedGranularity": "boolean" }
         }
     });
     let req = Request::builder()
@@ -93,7 +91,7 @@ async fn test_outbreak_emergency_recipient_beacon_http() {
             .unwrap(),
     )
     .unwrap();
-    assert_eq!(v["response"]["exists"], true);
+    assert_eq!(v["responseSummary"]["exists"], true);
 }
 
 /// F11: a controlled dataset opens to emergency recipients while the policy is active,

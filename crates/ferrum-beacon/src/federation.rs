@@ -13,7 +13,7 @@ pub async fn maybe_federate_get(
     local_count: Option<i64>,
     requester: Option<&str>,
 ) -> VariantQueryResponse {
-    let mut meta = json!({
+    let meta = json!({
         "$schema": BEACON_RESPONSE_META_SCHEMA,
         "beaconId": "org.ga4gh.ferrum.beacon",
         "apiVersion": "v2.0.0",
@@ -59,11 +59,10 @@ pub async fn maybe_federate_get(
 
     let (exists, count, warnings) = federation.aggregate(local_exists, local_count, &peer_results);
 
-    // Beacon v2 `meta` has no place for these; they go to `info.federation`. The copies in
-    // `meta` stay for one release (ADR-042).
+    // Beacon v2 `meta` has no place for these; they go to `info.federation` (G7 removed the
+    // `meta.warnings` / `meta.peerResults` copies).
     let mut federation_info = serde_json::Map::new();
     if !warnings.is_empty() {
-        meta["warnings"] = json!(warnings);
         federation_info.insert("warnings".into(), json!(warnings));
     }
     if federation.runtime().aggregate_strategy == ferrum_core::AggregateStrategy::LocalFirst {
@@ -78,7 +77,6 @@ pub async fn maybe_federate_get(
                 })
             })
             .collect();
-        meta["peerResults"] = json!(peer_payload);
         federation_info.insert("peerResults".into(), json!(peer_payload));
     }
 

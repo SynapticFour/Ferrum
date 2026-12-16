@@ -26,9 +26,9 @@ These patterns match what many **reference stacks**, **Starter Kit** deployments
 
 Paths under **`/ga4gh/<product>/<version>/`** carry only what the released GA4GH specification defines. Every Ferrum-only endpoint lives under **`/api/v1/…`**. The tables below list both, in separate tables per product.
 
-**Migration.** The Ferrum-only endpoints below used to sit under the GA4GH paths. In this release the old paths still answer, as aliases with `Deprecation` (RFC 9745), `Sunset` (RFC 8594) and `Link: <new path>; rel="successor-version"` headers, and the gateway logs one warning per route. The next release removes them. Switch clients to the `/api/v1` path in the `Link` header.
+**Migration.** The Ferrum-only endpoints below used to sit under the GA4GH paths. v0.4.x answered the old paths as deprecated aliases (`Deprecation`, `Sunset: Fri, 15 Jan 2027`, `Link: rel="successor-version"`). Since v0.5.0 (G7) the old paths answer 404 or 405; only the new paths work.
 
-| Old path (deprecated alias) | New path |
+| Old path (removed in v0.5.0) | New path |
 |-----------------------------|----------|
 | `/ga4gh/drs/v1/objects` (`GET` list, `POST` create) | `/api/v1/drs/objects` |
 | `/ga4gh/drs/v1/objects/{id}` (`PUT`, `DELETE`) | `/api/v1/drs/objects/{id}` |
@@ -237,7 +237,7 @@ The three access tiers (public, registered, controlled) are not implemented. The
 
 Filters are AND-ed; pathogen filters inside an OR group are rejected (400). `responseSummary.numTotalResults` carries the count for `requestedGranularity: count`. The reference genome that matches the organism is in `info.referenceGenome`.
 
-The old form still works in this release and is marked deprecated (`Deprecation` and `Sunset` headers, notice in `info.deprecations`): `requestParameters` / GET fields `organism`, `amrGene`, `serotype`, `minQscore`, and the filter id `PathoGenFilter`. `meta.referenceGenome`, `meta.warnings`, `meta.peerResults` (now `info.federation`) and the `response.exists` / `response.count` object are also kept for this release only. Federated queries send the filters and, for peers that have not upgraded yet, the old fields too.
+v0.5.0 (G7) removed the v0.4.x legacy form: `requestParameters` / GET fields `organism`, `amrGene`, `serotype`, `minQscore` and the filter id `PathoGenFilter` no longer select pathogen data; `federate=true` on `/ga4gh/beacon/v2/g_variants` no longer fans out (use `GET /api/v1/beacon/federated/g_variants`). Responses no longer carry `meta.referenceGenome`, `meta.warnings`, `meta.peerResults` or the `response.exists` / `response.count` object; read `info.referenceGenome`, `info.federation` and `responseSummary`. Federated queries send the filters only, so peers older than v0.4.0 do not see pathogen constraints.
 
 **Who sees which dataset (F11).** Each Beacon dataset has an access level, and a pathogen answer (boolean or count) only counts annotations in datasets the requester may see. `/configuration` lists the levels in use as Beacon `securityLevels`.
 
