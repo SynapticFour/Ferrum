@@ -197,6 +197,6 @@ PY
 echo "ci-field-sync-e2e: beacon federation smoke (edge → peer)"
 # The federated query should not error when peer is unreachable or returns empty
 curl -sf "${EDGE_BASE}/api/v1/beacon/federated/g_variants?referenceName=1&start=1&referenceBases=A&alternateBases=T" \
-  | python3 -c 'import json,sys; d=json.load(sys.stdin); assert "response" in d'
+  | python3 -c 'import json,sys; d=json.load(sys.stdin); assert "responseSummary" in d'
 
 echo "ci-field-sync-e2e: OK (enqueue, push, export, federation query)"

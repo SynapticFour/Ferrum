@@ -3860,34 +3860,16 @@
         "type": "object",
         "required": [
           "meta",
-          "responseSummary",
-          "response"
+          "responseSummary"
         ],
         "properties": {
           "info": {
-            "description": "Beacon v2 `info` extension object (e.g. `referenceGenome`, deprecation notices).",
+            "description": "Beacon v2 `info` extension object (e.g. `referenceGenome`, `federation`).",
             "nullable": true
           },
           "meta": {},
-          "response": {
-            "$ref": "#/components/schemas/VariantQueryResult"
-          },
           "responseSummary": {
             "$ref": "#/components/schemas/BeaconBooleanSummary"
-          }
-        }
-      },
-      "VariantQueryResult": {
-        "type": "object",
-        "properties": {
-          "count": {
-            "type": "integer",
-            "format": "int64",
-            "nullable": true
-          },
-          "exists": {
-            "type": "boolean",
-            "nullable": true
           }
         }
       },
