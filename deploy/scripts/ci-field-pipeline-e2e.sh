@@ -81,6 +81,6 @@ echo "ci-field-pipeline-e2e: reference field bundle"
 
 echo "ci-field-pipeline-e2e: beacon query"
 curl -sf "${BASE}/ga4gh/beacon/v2/g_variants?referenceName=chr1&start=100&referenceBases=A&alternateBases=G" \
-  | python3 -c 'import json,sys; d=json.load(sys.stdin); assert d.get("response",{}).get("exists") in (True, False)'
+  | python3 -c 'import json,sys; d=json.load(sys.stdin); assert d.get("responseSummary",{}).get("exists") in (True, False)'
 
 echo "ci-field-pipeline-e2e: OK"
