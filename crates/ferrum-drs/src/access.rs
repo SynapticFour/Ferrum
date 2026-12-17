@@ -92,6 +92,40 @@ async fn check_read(
         .map_err(|d| read_denied(state, d))
 }
 
+/// Would [`check_object_metadata_access`] let `auth` see this object? Same rules,
+/// but nothing is written to the denial audit: a listing hides the objects the
+/// caller may not see instead of refusing the request, and one denial per hidden
+/// row would flood the audit. Failures of a check itself are still errors.
+pub async fn is_object_visible(
+    state: &AppState,
+    canonical_object_id: &str,
+    auth: Option<&AuthClaims>,
+) -> Result<bool> {
+    if state.access_policies.is_empty() {
+        return Ok(!is_bound(state, canonical_object_id).await?);
+    }
+    if state.require_passport_for_bytes
+        && auth.is_none()
+        && is_bound(state, canonical_object_id).await?
+    {
+        return Ok(false);
+    }
+    match state
+        .access_policies
+        .check_read(&ReadRequest {
+            object_id: canonical_object_id,
+            access: ObjectAccess::Metadata,
+            auth,
+            federated_ads_base: None,
+        })
+        .await
+    {
+        Ok(()) => Ok(true),
+        Err(AccessDenied::Internal(e)) => Err(internal(e)),
+        Err(AccessDenied::MissingBearer(_) | AccessDenied::Forbidden { .. }) => Ok(false),
+    }
+}
+
 /// Byte access (`/access/*`, stream, view): optional Passport for all objects
 /// (ADR-030), then the registered policies.
 pub async fn check_object_byte_access(

@@ -240,21 +240,50 @@ pub async fn list_objects(
     } else {
         None
     };
-    let limit = q.limit.unwrap_or(100).min(1000);
-    let offset = q.offset.unwrap_or(0);
-    let list = state
-        .repo
-        .list_objects(
-            limit,
-            offset,
-            q.mime_type.as_deref(),
-            q.min_size,
-            q.max_size,
-            workspace_id,
-        )
-        .await?;
-    Ok(Json(list))
+    let limit = q.limit.unwrap_or(100).min(1000) as usize;
+    let offset = q.offset.unwrap_or(0) as usize;
+    // Only objects the caller may see, by the same rules as GET /objects/{id}
+    // (dataset and workspace binding, Outbreak Mode, consent, …). `offset` and
+    // `limit` count visible objects, so pages stay full.
+    let claims = auth.as_ref().map(|e| &e.0);
+    let mut visible = Vec::new();
+    let mut skipped = 0usize;
+    let mut raw_offset = 0u32;
+    while visible.len() < limit {
+        let batch = state
+            .repo
+            .list_objects(
+                LIST_BATCH,
+                raw_offset,
+                q.mime_type.as_deref(),
+                q.min_size,
+                q.max_size,
+                workspace_id,
+            )
+            .await?;
+        if batch.is_empty() {
+            break;
+        }
+        raw_offset += LIST_BATCH;
+        for obj in batch {
+            if !ferrum_drs::access::is_object_visible(&state, &obj.id, claims).await? {
+                continue;
+            }
+            if skipped < offset {
+                skipped += 1;
+                continue;
+            }
+            visible.push(obj);
+            if visible.len() == limit {
+                break;
+            }
+        }
+    }
+    Ok(Json(visible))
 }
+
+/// Rows read per round while filling a page of visible objects.
+const LIST_BATCH: u32 = 200;
 
 /// Query params for GET /objects/{object_id}/provenance
 #[derive(Debug, serde::Deserialize, utoipa::IntoParams, ToSchema)]
