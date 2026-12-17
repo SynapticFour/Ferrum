@@ -4,6 +4,7 @@ All notable changes to this project will be documented in this file. The format 
 
 ## [Unreleased]
 
+- **HelixTest pin: v0.2.3** (`1937fb9`), a security release of the conformance runner. API checks now fail when the target redirects to another host or port, and response bodies are capped. Only the pin changes; Ferrum itself is unchanged.
 - **Pins: published v0.5.1 images and HelixTest v0.2.2.** Helm chart 0.5.1 (`v0.5.1-full-infra`), `deploy/.env.example` and the demo compose (`v0.5.1-full-infra@sha256:fd5898a8…`, UI `v0.5.1@sha256:23b3fb09…`). The `drs` image is `v0.5.1-drs@sha256:5dce43aa…`. HelixTest v0.2.2 (`6075fd7`) brings the edge fixture on `/api/v1/drs`, so the `profile-drs` CI job uses `HELIXTEST_REF` again.
 ## [0.5.1] - 2026-12-17
 

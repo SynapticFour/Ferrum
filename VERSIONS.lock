@@ -28,12 +28,13 @@ GA4GH_INFRA_SHA=cd0d06419040ead5420737b6c7b9ed07d261796c
 GA4GH_INFRA_IMAGE_VERSION=0.2.16
 
 # HelixTest — optional customer verification (decision: Option B, not in Ferrum bundle)
-# v0.2.2: v0.2.1 (GA4GH-only checks, Beacon POST /g_variants) plus the edge fixture that
-# seeds test-object-1 with Ferrum's /api/v1/drs stream path (needed with Ferrum v0.5.0+).
+# v0.2.3: security release. API checks fail when the target redirects to another host or
+# port, and response bodies are capped. Ferrum v0.5.0+ needs v0.2.2 or later (edge fixture
+# that seeds test-object-1 with the /api/v1/drs stream path).
 # HELIXTEST_REF is the commit so CI does not depend on when the tag is pushed.
-HELIXTEST_REF=6075fd790f4979a3f73a2bd2607803b38eb09d39
-HELIXTEST_TAG=v0.2.2
-HELIXTEST_SHA=6075fd790f4979a3f73a2bd2607803b38eb09d39
+HELIXTEST_REF=1937fb90d3560c22438d2bcfb43c62e26a9fd2f9
+HELIXTEST_TAG=v0.2.3
+HELIXTEST_SHA=1937fb90d3560c22438d2bcfb43c62e26a9fd2f9
 
 # Solum — optional consent teeth on DRS/WES ([solum] / FERRUM_SOLUM__*). Fail-closed.
 # Tag v0.1.3 (suite 2026.12) builds on Ferrum v0.3.25 and uses crypt4gh-rs. Unset BASE_URL leaves Ferrum behaviour unchanged.
