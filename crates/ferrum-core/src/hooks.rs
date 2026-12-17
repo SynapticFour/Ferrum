@@ -64,6 +64,125 @@ impl std::fmt::Debug for ObjectEventHooks {
     }
 }
 
+/// What a requester wants from an object.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ObjectAccess {
+    /// Object metadata (`GET /objects/{id}`, bundle contents, catalog).
+    Metadata,
+    /// Object bytes (`/access/*`, stream, view).
+    Bytes,
+}
+
+/// May `auth` read `object_id`?
+#[derive(Debug, Clone, Copy)]
+pub struct ReadRequest<'a> {
+    pub object_id: &'a str,
+    pub access: ObjectAccess,
+    pub auth: Option<&'a crate::AuthClaims>,
+    /// Federated ADS base URL for dataset checks (today always `None`, see `federated_ads_base`).
+    pub federated_ads_base: Option<&'a str>,
+}
+
+/// May `auth` create an object bound to `workspace_id`?
+#[derive(Debug, Clone, Copy)]
+pub struct CreateRequest<'a> {
+    pub workspace_id: Option<&'a str>,
+    pub auth: Option<&'a crate::AuthClaims>,
+}
+
+/// Why a policy refused, or that it could not decide.
+#[derive(Debug)]
+pub enum AccessDenied {
+    /// No bearer token where one is required (401). Audited as `missing_bearer`.
+    MissingBearer(String),
+    /// Refused (403). `subject` is what the denial audit records.
+    Forbidden {
+        message: String,
+        subject: Option<String>,
+    },
+    /// The check itself failed (database, upstream service): 500.
+    Internal(anyhow::Error),
+}
+
+impl AccessDenied {
+    /// 403 that the audit records without a subject.
+    pub fn forbidden(message: impl Into<String>) -> Self {
+        Self::Forbidden {
+            message: message.into(),
+            subject: None,
+        }
+    }
+
+    /// 403 that the audit records with the requester's subject.
+    pub fn forbidden_for(claims: &crate::AuthClaims, message: impl Into<String>) -> Self {
+        Self::Forbidden {
+            message: message.into(),
+            subject: claims.sub().map(str::to_string),
+        }
+    }
+
+    pub fn internal(e: impl Into<anyhow::Error>) -> Self {
+        Self::Internal(e.into())
+    }
+}
+
+/// Restricts who may read or create objects (workspaces, dataset grants,
+/// Outbreak Mode, consent, …). Each policy only refuses; a request passes when
+/// every registered policy lets it pass. Both checks default to "no objection".
+#[async_trait]
+pub trait AccessPolicy: Send + Sync {
+    async fn check_read(&self, _req: &ReadRequest<'_>) -> Result<(), AccessDenied> {
+        Ok(())
+    }
+
+    async fn check_create(&self, _req: &CreateRequest<'_>) -> Result<(), AccessDenied> {
+        Ok(())
+    }
+}
+
+/// Registered access policies, checked in order; the first refusal wins.
+#[derive(Clone, Default)]
+pub struct AccessPolicies(Vec<Arc<dyn AccessPolicy>>);
+
+impl AccessPolicies {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn with(mut self, policy: Arc<dyn AccessPolicy>) -> Self {
+        self.0.push(policy);
+        self
+    }
+
+    pub fn push(&mut self, policy: Arc<dyn AccessPolicy>) {
+        self.0.push(policy);
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+
+    pub async fn check_read(&self, req: &ReadRequest<'_>) -> Result<(), AccessDenied> {
+        for policy in &self.0 {
+            policy.check_read(req).await?;
+        }
+        Ok(())
+    }
+
+    pub async fn check_create(&self, req: &CreateRequest<'_>) -> Result<(), AccessDenied> {
+        for policy in &self.0 {
+            policy.check_create(req).await?;
+        }
+        Ok(())
+    }
+}
+
+impl std::fmt::Debug for AccessPolicies {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "AccessPolicies({} registered)", self.0.len())
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -76,6 +195,43 @@ mod tests {
         async fn object_created(&self, event: &ObjectCreated) {
             self.0.lock().unwrap().push(event.object_id.clone());
         }
+    }
+
+    struct Deny;
+
+    #[async_trait]
+    impl AccessPolicy for Deny {
+        async fn check_read(&self, _req: &ReadRequest<'_>) -> Result<(), AccessDenied> {
+            Err(AccessDenied::forbidden("no"))
+        }
+    }
+
+    struct Pass;
+
+    #[async_trait]
+    impl AccessPolicy for Pass {}
+
+    #[tokio::test]
+    async fn access_policies_pass_when_none_registered_and_first_refusal_wins() {
+        let read = ReadRequest {
+            object_id: "o1",
+            access: ObjectAccess::Bytes,
+            auth: None,
+            federated_ads_base: None,
+        };
+        let create = CreateRequest {
+            workspace_id: Some("ws"),
+            auth: None,
+        };
+        assert!(AccessPolicies::new().check_read(&read).await.is_ok());
+        let p = AccessPolicies::new()
+            .with(Arc::new(Pass))
+            .with(Arc::new(Deny));
+        assert!(matches!(
+            p.check_read(&read).await,
+            Err(AccessDenied::Forbidden { ref message, subject: None }) if message == "no"
+        ));
+        assert!(p.check_create(&create).await.is_ok());
     }
 
     #[tokio::test]

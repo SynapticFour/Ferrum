@@ -69,22 +69,12 @@ pub async fn ingest_url(
     if auth.is_none() {
         reject_anonymous_ingest(&state)?;
     }
-    if let Some(ref ws_id) = req.workspace_id {
-        let claims =
-            auth.ok_or_else(|| DrsError::Forbidden("workspace_id requires authentication".into()))?;
-        let sub = claims
-            .0
-            .sub()
-            .ok_or_else(|| DrsError::Forbidden("workspace_id requires authentication".into()))?;
-        let ok = ferrum_core::is_workspace_editor_or_owner(state.repo.pool(), ws_id, sub)
-            .await
-            .map_err(|e| DrsError::Other(e.into()))?;
-        if !ok {
-            return Err(DrsError::Forbidden(
-                "not a workspace editor or owner".into(),
-            ));
-        }
-    }
+    ferrum_drs::access::check_object_create(
+        &state,
+        req.workspace_id.as_deref(),
+        auth.as_ref().map(|e| &e.0),
+    )
+    .await?;
     let policy = ferrum_core::SsrfPolicy::default();
     ferrum_core::validate_url_ssrf(&req.url, &policy)
         .map_err(|e| DrsError::Validation(e.to_string()))?;
@@ -154,22 +144,12 @@ pub async fn ingest_batch(
     if auth.is_none() {
         reject_anonymous_ingest(&state)?;
     }
-    if let Some(ref ws_id) = req.workspace_id {
-        let claims =
-            auth.ok_or_else(|| DrsError::Forbidden("workspace_id requires authentication".into()))?;
-        let sub = claims
-            .0
-            .sub()
-            .ok_or_else(|| DrsError::Forbidden("workspace_id requires authentication".into()))?;
-        let ok = ferrum_core::is_workspace_editor_or_owner(state.repo.pool(), ws_id, sub)
-            .await
-            .map_err(|e| DrsError::Other(e.into()))?;
-        if !ok {
-            return Err(DrsError::Forbidden(
-                "not a workspace editor or owner".into(),
-            ));
-        }
-    }
+    ferrum_drs::access::check_object_create(
+        &state,
+        req.workspace_id.as_deref(),
+        auth.as_ref().map(|e| &e.0),
+    )
+    .await?;
     let mut ids = Vec::new();
     let policy = ferrum_core::SsrfPolicy::default();
     for item in req.items {

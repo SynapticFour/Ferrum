@@ -57,19 +57,17 @@ async fn base_state() -> (AppState, tempfile::TempDir, Arc<DrsRepo>) {
         crypt4gh_decrypt_stream: false,
         ingest: Default::default(),
         object_storage_backend: "local".into(),
-        outbreak: None,
         bandwidth: None,
         transfer_queue: None,
         residency_audit: None,
         denied_audit: None,
         background_gate: None,
-        ads_introspect: None,
-        solum_consent: None,
         ingest_require_auth: false,
         require_passport_for_bytes: false,
         metadata_store_enabled: false,
         pipeline: ferrum_core::PipelineConfig::default(),
         object_events: Default::default(),
+        access_policies: Default::default(),
     };
     (state, tmp, repo)
 }
@@ -121,7 +119,8 @@ async fn granted_allows_bound_object() {
         timeout_secs: 5,
     })
     .unwrap();
-    state.solum_consent = Some(Arc::new(client));
+    state.access_policies =
+        ferrum_drs_policy::policies(state.repo.clone(), None, None, Some(Arc::new(client)));
 
     check_object_byte_access(&state, "obj-teeth", Some(&jwt()), None)
         .await
@@ -154,7 +153,8 @@ async fn revoked_denies_bound_object() {
         timeout_secs: 5,
     })
     .unwrap();
-    state.solum_consent = Some(Arc::new(client));
+    state.access_policies =
+        ferrum_drs_policy::policies(state.repo.clone(), None, None, Some(Arc::new(client)));
 
     let err = check_object_byte_access(&state, "obj-teeth", Some(&jwt()), None)
         .await
@@ -182,7 +182,8 @@ async fn defaults_arm_check_without_metadata() {
         timeout_secs: 5,
     })
     .unwrap();
-    state.solum_consent = Some(Arc::new(client));
+    state.access_policies =
+        ferrum_drs_policy::policies(state.repo.clone(), None, None, Some(Arc::new(client)));
 
     let err = check_object_byte_access(&state, "obj-teeth", Some(&jwt()), None)
         .await

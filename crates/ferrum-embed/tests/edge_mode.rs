@@ -47,7 +47,6 @@ fn drs_state_for_edge(pool: FerrumPool, objects_dir: &std::path::Path) -> ferrum
         crypt4gh_decrypt_stream: true,
         ingest: IngestConfig::default(),
         object_storage_backend: "local".to_string(),
-        outbreak: None,
         bandwidth: Some(Arc::new(ferrum_storage::BandwidthMonitor::new(
             Default::default(),
         ))),
@@ -55,13 +54,12 @@ fn drs_state_for_edge(pool: FerrumPool, objects_dir: &std::path::Path) -> ferrum
         residency_audit: Some(Arc::new(ferrum_core::ResidencyAuditLog::new(pool))),
         denied_audit: None,
         background_gate: Some(Arc::new(ferrum_core::BackgroundWorkGate::default())),
-        ads_introspect: None,
-        solum_consent: None,
         ingest_require_auth: false,
         require_passport_for_bytes: false,
         metadata_store_enabled: false,
         pipeline: ferrum_core::PipelineConfig::default(),
         object_events: Default::default(),
+        access_policies: Default::default(),
     }
 }
 

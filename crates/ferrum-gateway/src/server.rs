@@ -478,19 +478,11 @@ pub async fn run_gateway_server() -> Result<(), Box<dyn std::error::Error + Send
             crypt4gh_decrypt_stream,
             ingest,
             object_storage_backend,
-            outbreak: config.as_ref().filter(|c| c.outbreak.enabled).map(|c| {
-                Arc::new(ferrum_core::OutbreakService::new(
-                    pool.clone(),
-                    c.outbreak.clone(),
-                ))
-            }),
             bandwidth: Some(bandwidth),
             transfer_queue: Some(transfer_queue),
             residency_audit: Some(residency_audit),
             denied_audit: None,
             background_gate: Some(background_gate),
-            ads_introspect: ads_introspect.clone(),
-            solum_consent: solum_consent.clone(),
             ingest_require_auth: ferrum_core::require_auth_from_env_or(
                 config.as_ref().map(|c| c.auth.require_auth).unwrap_or(true),
             ),
@@ -509,6 +501,7 @@ pub async fn run_gateway_server() -> Result<(), Box<dyn std::error::Error + Send
                 .map(|c| c.pipeline.clone())
                 .unwrap_or_default(),
             object_events: ferrum_core::ObjectEventHooks::new(),
+            access_policies: Default::default(),
         })
     } else {
         None
@@ -517,6 +510,23 @@ pub async fn run_gateway_server() -> Result<(), Box<dyn std::error::Error + Send
     let drs_state = drs_state.map(|mut s| {
         let indexer = Arc::new(ferrum_drs_beacon::VcfBeaconIndexer::for_drs(&s));
         s.object_events.push(indexer);
+        // Who may read or create objects (ADR-043 hook): dataset/workspace binding,
+        // Outbreak Mode download approval, Solum consent.
+        s.access_policies = ferrum_drs_policy::policies(
+            s.repo.clone(),
+            ads_introspect.clone(),
+            config
+                .as_ref()
+                .filter(|c| c.outbreak.enabled)
+                .zip(ferrum_pool.as_ref())
+                .map(|(c, pool)| {
+                    Arc::new(ferrum_core::OutbreakService::new(
+                        pool.clone(),
+                        c.outbreak.clone(),
+                    ))
+                }),
+            solum_consent.clone(),
+        );
         s
     });
 

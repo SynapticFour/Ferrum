@@ -2181,6 +2181,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "ferrum-drs-policy"
+version = "0.5.0"
+dependencies = [
+ "anyhow",
+ "async-trait",
+ "ferrum-core",
+ "ferrum-drs",
+ "ferrum-storage",
+ "serde_json",
+ "sqlx",
+ "tempfile",
+ "tokio",
+ "wiremock",
+]
+
+[[package]]
 name = "ferrum-embed"
 version = "0.5.0"
 dependencies = [
@@ -2237,6 +2253,7 @@ dependencies = [
  "ferrum-drs",
  "ferrum-drs-beacon",
  "ferrum-drs-ext",
+ "ferrum-drs-policy",
  "ferrum-embed",
  "ferrum-federation",
  "ferrum-htsget",

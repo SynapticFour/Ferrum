@@ -6,6 +6,7 @@ members = [
     "crates/ferrum-drs",
     "crates/ferrum-drs-beacon",
     "crates/ferrum-drs-ext",
+    "crates/ferrum-drs-policy",
     "crates/ferrum-trs",
     "crates/ferrum-wes",
     "crates/ferrum-tes",

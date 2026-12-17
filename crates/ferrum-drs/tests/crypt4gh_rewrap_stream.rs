@@ -84,19 +84,17 @@ async fn encrypted_app() -> (AppState, tempfile::TempDir, String) {
         crypt4gh_decrypt_stream: true,
         ingest: Default::default(),
         object_storage_backend: "local".into(),
-        outbreak: None,
         bandwidth: Some(bw),
         transfer_queue: None,
         residency_audit: None,
         denied_audit: None,
         background_gate: None,
-        ads_introspect: None,
-        solum_consent: None,
         ingest_require_auth: false,
         require_passport_for_bytes: false,
         metadata_store_enabled: false,
         pipeline: ferrum_core::PipelineConfig::default(),
         object_events: Default::default(),
+        access_policies: Default::default(),
     };
     (state, tmp, header)
 }
@@ -269,19 +267,17 @@ async fn each_object_opens_with_the_server_key_stored_on_that_object() {
         crypt4gh_decrypt_stream: true,
         ingest: Default::default(),
         object_storage_backend: "local".into(),
-        outbreak: None,
         bandwidth: Some(bw),
         transfer_queue: None,
         residency_audit: None,
         denied_audit: None,
         background_gate: None,
-        ads_introspect: None,
-        solum_consent: None,
         ingest_require_auth: false,
         require_passport_for_bytes: false,
         metadata_store_enabled: false,
         pipeline: ferrum_core::PipelineConfig::default(),
         object_events: Default::default(),
+        access_policies: Default::default(),
     };
     for (object_id, payload) in [("file-a", &b"payload-a"[..]), ("file-b", &b"payload-b"[..])] {
         let req = Request::builder()

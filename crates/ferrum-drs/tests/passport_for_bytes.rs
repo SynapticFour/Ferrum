@@ -55,19 +55,17 @@ async fn unbound_object_state(require_passport_for_bytes: bool) -> (AppState, te
         crypt4gh_decrypt_stream: false,
         ingest: Default::default(),
         object_storage_backend: "local".into(),
-        outbreak: None,
         bandwidth: None,
         transfer_queue: None,
         residency_audit: None,
         denied_audit: None,
         background_gate: None,
-        ads_introspect: None,
-        solum_consent: None,
         ingest_require_auth: false,
         require_passport_for_bytes,
         metadata_store_enabled: false,
         pipeline: ferrum_core::PipelineConfig::default(),
         object_events: Default::default(),
+        access_policies: Default::default(),
     };
     (state, tmp)
 }
