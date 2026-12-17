@@ -8,13 +8,13 @@ Each product versions independently. This table is the **last combination we cla
 | ga4gh-infra | Identity | tag **ga4gh-infra-v0.2.16** (`cd0d064`); Compose/GHCR stack images **`:0.2.16`** (crate version 0.2.16) |
 | Solum | Clinical library | tag **v0.1.4**; consumes ferrum-core from Ferrum **v0.4.1** (Solum `config/ci/ferrum-revision.txt`) |
 | Solum-Demo | Runnable clinical demo | Solum **v0.1.3** (`PINNED_VERSIONS.txt` `Solum-ref`); moves to v0.1.4 after this tag |
-| HelixTest | Conformance (GA4GH only; Ferrum-only checks are `tools/ferrum-checks`) | tag **v0.2.1** (Ferrum `HELIXTEST_SHA`) |
+| HelixTest | Conformance (GA4GH only; Ferrum-only checks are `tools/ferrum-checks`) | tag **v0.2.2** (Ferrum `HELIXTEST_SHA`) |
 | ferrum-meta | Schema plane | tag **v0.1.0** / SHA **e34fce4** (`FERRUM_META_SHA`; vendored into Ferrum `profiles/meta/schema/`). Do not vendor `main`. |
 | HELIOS | Signed evidence | tag **v0.1.3** (PyPI `helios-audit==0.1.3`); reads export JSON from disk; no required Ferrum API |
 | BRA | Researcher UI | tag **v0.2.17** (DRS in Ferrum's layout, needed with v0.5.0); optional HTTP to Ferrum/Solum; no Ferrum crate pin |
 | crypt4gh-rs | Crypt4GH crate | tag **v0.4.1-s4.4** (`9bd5460`), `[patch.crates-io]` in Ferrum, Solum, Synaptic-Core (HelixTest no longer uses it from v0.2.0) |
 
-The tag `v0.5.1` (like v0.5.0) pins Solum v0.1.4 (built on Ferrum v0.4.1), ga4gh-infra 0.2.16 and HelixTest v0.2.1. v0.4.0 moved Ferrum-only endpoints to `/api/v1` (ADR-042) and kept the old paths as deprecated aliases; v0.5.0 removes them (G7). Clients that still call the old paths get 404 or 405. The full join is recorded in `synapticfour-business/product/suite/suite-manifest.toml` (suite 2026.12).
+The tag `v0.5.1` (like v0.5.0) pins Solum v0.1.4 (built on Ferrum v0.4.1), ga4gh-infra 0.2.16 and HelixTest v0.2.1; main pins HelixTest v0.2.2 (edge fixture on `/api/v1/drs`). v0.4.0 moved Ferrum-only endpoints to `/api/v1` (ADR-042) and kept the old paths as deprecated aliases; v0.5.0 removes them (G7). Clients that still call the old paths get 404 or 405. The full join is recorded in `synapticfour-business/product/suite/suite-manifest.toml` (suite 2026.12).
 
 Source of truth for Ferrum×infra×HelixTest×meta: this repo’s [`VERSIONS.lock`](../VERSIONS.lock). A product `main` may be ahead of this join.
 

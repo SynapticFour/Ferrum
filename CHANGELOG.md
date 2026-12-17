@@ -4,6 +4,7 @@ All notable changes to this project will be documented in this file. The format 
 
 ## [Unreleased]
 
+- **Pins: published v0.5.1 images and HelixTest v0.2.2.** Helm chart 0.5.1 (`v0.5.1-full-infra`), `deploy/.env.example` and the demo compose (`v0.5.1-full-infra@sha256:fd5898a8…`, UI `v0.5.1@sha256:23b3fb09…`). The `drs` image is `v0.5.1-drs@sha256:5dce43aa…`. HelixTest v0.2.2 (`6075fd7`) brings the edge fixture on `/api/v1/drs`, so the `profile-drs` CI job uses `HELIXTEST_REF` again.
 ## [0.5.1] - 2026-12-17
 
 Tag `v0.5.1`. ADR-043 phase 1: the DRS profile and its image, ready for BRA standalone, plus security fixes. Update soon if you run Ferrum with its own `issuer`/JWKS: since v0.3.26 every signed-in request there got 401 (fixed below).
