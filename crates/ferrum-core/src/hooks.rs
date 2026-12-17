@@ -138,6 +138,12 @@ pub trait AccessPolicy: Send + Sync {
     async fn check_create(&self, _req: &CreateRequest<'_>) -> Result<(), AccessDenied> {
         Ok(())
     }
+
+    /// The team a new object of this caller belongs to, recorded with the object
+    /// (owner isolation). `None`: this policy has no notion of teams.
+    fn owner_team(&self, _claims: &crate::AuthClaims) -> Option<String> {
+        None
+    }
 }
 
 /// Registered access policies, checked in order; the first refusal wins.
@@ -174,6 +180,11 @@ impl AccessPolicies {
             policy.check_create(req).await?;
         }
         Ok(())
+    }
+
+    /// The first team a registered policy derives for this caller.
+    pub fn owner_team(&self, claims: &crate::AuthClaims) -> Option<String> {
+        self.0.iter().find_map(|p| p.owner_team(claims))
     }
 }
 

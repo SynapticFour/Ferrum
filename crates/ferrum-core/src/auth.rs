@@ -425,7 +425,13 @@ impl AuthMiddlewareConfig {
             .or_else(|| std::env::var("FERRUM_AUTH__VISA_JWKS_URL").ok())
             .filter(|s| !s.is_empty());
         Self {
-            jwt_secret: cfg.jwt_secret.as_deref().map(|s| s.as_bytes().to_vec()),
+            // An empty secret is no secret: `FERRUM_AUTH__JWT_SECRET=` (e.g. `${VAR:-}` in
+            // Compose) must not turn on HS256 with an empty key.
+            jwt_secret: cfg
+                .jwt_secret
+                .as_deref()
+                .filter(|s| !s.trim().is_empty())
+                .map(|s| s.as_bytes().to_vec()),
             issuer,
             jwks_url,
             jwks_file,
@@ -1504,6 +1510,34 @@ pub fn auth_layer(config: Option<Arc<AuthMiddlewareConfig>>) -> impl Clone {
             auth_middleware(req, next).await
         })
     })
+}
+
+#[cfg(test)]
+mod jwt_secret_tests {
+    use super::AuthMiddlewareConfig;
+
+    #[test]
+    fn empty_jwt_secret_turns_hs256_off() {
+        for secret in ["", "   "] {
+            let cfg = crate::config::AuthConfig {
+                jwt_secret: Some(secret.into()),
+                ..Default::default()
+            };
+            assert!(
+                AuthMiddlewareConfig::from_crate_config(&cfg)
+                    .jwt_secret
+                    .is_none(),
+                "{secret:?}"
+            );
+        }
+        let cfg = crate::config::AuthConfig {
+            jwt_secret: Some("a-real-secret-of-sufficient-length".into()),
+            ..Default::default()
+        };
+        assert!(AuthMiddlewareConfig::from_crate_config(&cfg)
+            .jwt_secret
+            .is_some());
+    }
 }
 
 #[cfg(test)]

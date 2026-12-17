@@ -534,6 +534,14 @@ pub async fn run_gateway_server() -> Result<(), Box<dyn std::error::Error + Send
                 }),
             solum_consent.clone(),
         );
+        // Owner isolation (BRA standalone): `[drs.isolation] mode = user | team | open`.
+        if let Some(c) = config.as_ref() {
+            s.access_policies = ferrum_drs_policy::with_owner_isolation(
+                std::mem::take(&mut s.access_policies),
+                s.repo.clone(),
+                &c.drs.isolation,
+            );
+        }
         s
     });
 

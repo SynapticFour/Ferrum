@@ -2187,6 +2187,7 @@ dependencies = [
  "anyhow",
  "async-trait",
  "axum",
+ "base64 0.22.1",
  "ferrum-core",
  "ferrum-drs",
  "ferrum-drs-ext",

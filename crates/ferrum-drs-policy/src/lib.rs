@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Access policies for DRS objects (ADR-043). `ferrum-drs` only calls
 //! [`AccessPolicies`]; the rules for workspaces, dataset grants, Outbreak Mode
-//! and Solum consent live here and are registered by the gateway (or any other
+//! Solum consent and owner isolation live here and are registered by the gateway (or any other
 //! host) with [`policies`]. Order matters: the first refusal wins, as before.
 
 use async_trait::async_trait;
 use ferrum_core::{
     is_workspace_editor_or_owner, is_workspace_member, AccessDenied, AccessPolicies, AccessPolicy,
-    AdsIntrospectClient, AuthClaims, CreateRequest, OutbreakService, ReadRequest,
-    SolumConsentClient,
+    AdsIntrospectClient, AuthClaims, CreateRequest, DrsIsolationConfig, DrsIsolationMode,
+    OutbreakService, ReadRequest, SolumConsentClient,
 };
 use ferrum_drs::repo::DrsRepo;
 use std::sync::Arc;
@@ -248,6 +248,136 @@ impl AccessPolicy for SolumConsentPolicy {
             .await
             .map_err(|e| AccessDenied::forbidden(format!("solum consent: {e}")))
     }
+}
+
+/// Owner isolation (ADR-043 step 5; BRA's `ISOLATION_MODE`): in `user` mode a
+/// caller sees the objects they created, in `team` mode those of their team.
+/// Objects without a recorded owner stay hidden; admins see everything.
+pub struct OwnerIsolationPolicy {
+    repo: Arc<DrsRepo>,
+    cfg: DrsIsolationConfig,
+}
+
+impl OwnerIsolationPolicy {
+    pub fn new(repo: Arc<DrsRepo>, cfg: DrsIsolationConfig) -> Self {
+        Self { repo, cfg }
+    }
+
+    /// The caller's team, in BRA's order (see [`DrsIsolationConfig`]).
+    pub fn team_of(&self, claims: &AuthClaims) -> String {
+        if let AuthClaims::Passport { visas, .. } = claims {
+            if let Some(v) = visas.iter().find(|v| v.r#type == "AffiliationAndRole") {
+                return format!("org:{}", v.value);
+            }
+        }
+        let payload = token_payload(claims);
+        let claim = |name: &str| payload.as_ref().and_then(|p| p.get(name));
+        let first_group = match claim(&self.cfg.groups_claim) {
+            Some(serde_json::Value::Array(groups)) => groups
+                .iter()
+                .filter_map(|g| g.as_str().map(str::trim))
+                .find(|g| !g.is_empty())
+                .map(str::to_string),
+            Some(serde_json::Value::String(g)) if !g.trim().is_empty() => {
+                Some(g.trim().to_string())
+            }
+            _ => None,
+        };
+        if let Some(group) = first_group {
+            let prefix = self.cfg.groups_prefix.as_str();
+            return if group.starts_with(prefix) {
+                group
+            } else {
+                format!("{prefix}{group}")
+            };
+        }
+        let org = [self.cfg.organization_claim.as_str(), "organization", "org"]
+            .into_iter()
+            .find_map(|name| {
+                claim(name)
+                    .and_then(|v| v.as_str())
+                    .filter(|v| !v.is_empty())
+            });
+        if let Some(org) = org {
+            return format!("org:{org}");
+        }
+        format!("user:{}", claims.sub().unwrap_or("unknown"))
+    }
+
+    fn active(&self) -> bool {
+        matches!(
+            self.cfg.mode,
+            DrsIsolationMode::User | DrsIsolationMode::Team
+        )
+    }
+}
+
+/// The verified token's payload (the gateway checked the signature before this).
+fn token_payload(claims: &AuthClaims) -> Option<serde_json::Value> {
+    use base64::Engine as _;
+    let token = claims.raw_token()?;
+    let part = token.split('.').nth(1)?;
+    let bytes = base64::engine::general_purpose::URL_SAFE_NO_PAD
+        .decode(part.trim_end_matches('='))
+        .ok()?;
+    serde_json::from_slice(&bytes).ok()
+}
+
+#[async_trait]
+impl AccessPolicy for OwnerIsolationPolicy {
+    async fn check_read(&self, req: &ReadRequest<'_>) -> Result<(), AccessDenied> {
+        if !self.active() {
+            return Ok(());
+        }
+        let claims = req
+            .auth
+            .ok_or_else(|| AccessDenied::forbidden("authentication required (owner isolation)"))?;
+        if claims.is_admin() {
+            return Ok(());
+        }
+        let (owner_sub, owner_team) = self
+            .repo
+            .get_owner(req.object_id)
+            .await
+            .map_err(internal_drs)?;
+        let allowed = match self.cfg.mode {
+            DrsIsolationMode::User => owner_sub.is_some() && owner_sub.as_deref() == claims.sub(),
+            DrsIsolationMode::Team => owner_team.is_some_and(|t| t == self.team_of(claims)),
+            DrsIsolationMode::Off | DrsIsolationMode::Open => true,
+        };
+        if !allowed {
+            return Err(AccessDenied::forbidden_for(
+                claims,
+                "owner isolation: object belongs to another user or team",
+            ));
+        }
+        Ok(())
+    }
+
+    async fn check_create(&self, req: &CreateRequest<'_>) -> Result<(), AccessDenied> {
+        if self.active() && req.auth.and_then(|c| c.sub()).is_none() {
+            return Err(AccessDenied::forbidden(
+                "authentication required to create objects (owner isolation)",
+            ));
+        }
+        Ok(())
+    }
+
+    fn owner_team(&self, claims: &AuthClaims) -> Option<String> {
+        (self.cfg.mode != DrsIsolationMode::Off).then(|| self.team_of(claims))
+    }
+}
+
+/// Add [`OwnerIsolationPolicy`] when `cfg.mode` is not `off`.
+pub fn with_owner_isolation(
+    mut policies: AccessPolicies,
+    repo: Arc<DrsRepo>,
+    cfg: &DrsIsolationConfig,
+) -> AccessPolicies {
+    if cfg.mode != DrsIsolationMode::Off {
+        policies.push(Arc::new(OwnerIsolationPolicy::new(repo, cfg.clone())));
+    }
+    policies
 }
 
 /// The standard policy set, in the order Ferrum has always checked them:
