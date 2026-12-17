@@ -48,6 +48,7 @@ use utoipa_swagger_ui::{Config, SwaggerUi};
         ferrum_drs::handlers::get_object_stream,
         objects::post_object,
         objects::put_object,
+        objects::put_object_owner,
         objects::delete_object,
         objects::list_objects,
         ingest_routes::ingest_file,
@@ -69,6 +70,7 @@ use utoipa_swagger_ui::{Config, SwaggerUi};
         ferrum_drs::types::IngestBatchItem,
         objects::CreatedResponse,
         objects::UpdatedResponse,
+        objects::ObjectOwner,
         objects::DeletedResponse,
         ferrum_drs::ingest::IngestFileResponse,
         ingest_routes::IngestUrlResponse,
@@ -110,6 +112,7 @@ pub const EXT_OPERATIONS: ferrum_core::openapi::ExtOperations = &[
     ("post", "/objects"),
     ("put", "/objects/{object_id}"),
     ("delete", "/objects/{object_id}"),
+    ("put", "/objects/{object_id}/owner"),
     ("get", "/objects/{object_id}/stream"),
     ("get", "/objects/{object_id}/contents"),
     ("get", "/objects/{object_id}/provenance"),
@@ -141,6 +144,15 @@ async fn put_object_json(
     req: Json<ferrum_drs::types::UpdateObjectRequest>,
 ) -> impl axum::response::IntoResponse {
     JsonResult(put_object(state, path, req, auth).await)
+}
+
+async fn put_object_owner_json(
+    state: State<Arc<AppState>>,
+    path: axum::extract::Path<String>,
+    auth: Option<Extension<ferrum_core::AuthClaims>>,
+    req: Json<objects::ObjectOwner>,
+) -> impl axum::response::IntoResponse {
+    JsonResult(objects::put_object_owner(state, path, auth, req).await)
 }
 
 async fn delete_object_json(
@@ -222,6 +234,7 @@ pub fn routers(state: AppState) -> ferrum_core::ServiceRouters {
             "/objects/:object_id",
             put(put_object_json).delete(delete_object_json),
         )
+        .route("/objects/:object_id/owner", put(put_object_owner_json))
         // Streamed to disk and capped by ingest.max_upload_bytes: no body limit here.
         .route(
             "/ingest/file",

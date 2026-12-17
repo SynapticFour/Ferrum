@@ -283,3 +283,76 @@ fn team_rule_matches_bra() {
     );
     assert_eq!(repo_less(team, plain("a")), "user:a");
 }
+
+#[tokio::test]
+async fn others_cannot_change_or_delete_an_object() {
+    use ferrum_drs_ext::objects::{delete_object, put_object};
+    let state = Arc::new(state_with(DrsIsolationMode::User).await);
+    let rename = ferrum_drs::types::UpdateObjectRequest {
+        name: Some("taken".into()),
+        ..serde_json::from_value(serde_json::json!({})).unwrap()
+    };
+    let Err(err) = put_object(
+        State(state.clone()),
+        axum::extract::Path("alice-obj".into()),
+        axum::Json(rename),
+        Some(Extension(plain("bob"))),
+    )
+    .await
+    else {
+        panic!("bob may not rename alice's object");
+    };
+    assert!(err.to_string().contains("owner isolation"), "{err}");
+    let Err(err) = delete_object(
+        State(state.clone()),
+        axum::extract::Path("alice-obj".into()),
+        Some(Extension(plain("bob"))),
+    )
+    .await
+    else {
+        panic!("bob may not delete alice's object");
+    };
+    assert!(err.to_string().contains("owner isolation"), "{err}");
+    let axum::Json(done) = delete_object(
+        State(state.clone()),
+        axum::extract::Path("alice-obj".into()),
+        Some(Extension(plain("alice"))),
+    )
+    .await
+    .expect("alice deletes her object");
+    assert!(done.deleted);
+}
+
+#[tokio::test]
+async fn only_admins_set_an_owner() {
+    use ferrum_drs_ext::objects::{put_object_owner, ObjectOwner};
+    let state = Arc::new(state_with(DrsIsolationMode::User).await);
+    let owner = || ObjectOwner {
+        owner_sub: Some("alice".into()),
+        owner_team: Some("group:lab-a".into()),
+    };
+    let Err(err) = put_object_owner(
+        State(state.clone()),
+        axum::extract::Path("legacy-obj".into()),
+        Some(Extension(plain("alice"))),
+        axum::Json(owner()),
+    )
+    .await
+    else {
+        panic!("non-admin refused");
+    };
+    assert!(err.to_string().contains("ferrum:admin"), "{err}");
+    let axum::Json(set) = put_object_owner(
+        State(state.clone()),
+        axum::extract::Path("legacy-obj".into()),
+        Some(Extension(admin())),
+        axum::Json(owner()),
+    )
+    .await
+    .expect("admin sets owner");
+    assert_eq!(set.owner_sub.as_deref(), Some("alice"));
+    assert_eq!(
+        sees(&state, Some(&plain("alice"))).await,
+        ["alice-obj", "legacy-obj"]
+    );
+}

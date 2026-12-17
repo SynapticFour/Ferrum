@@ -123,6 +123,8 @@ The team comes from the token, in BRA's order:
 3. `organization_claim` → `org:<value>`
 4. otherwise `user:<sub>`, a team of one
 
+`PUT` and `DELETE` on `/api/v1/drs/objects/{id}` first check that the caller may see the object. To import objects whose owner is not the importing admin, use `PUT /api/v1/drs/objects/{id}/owner` with `{"owner_sub": …, "owner_team": …}` (requires `ferrum:admin`).
+
 Set the claim names to the values of BRA's IdP profile, so that both compute the same team:
 
 ```toml

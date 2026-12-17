@@ -172,6 +172,8 @@ pub async fn put_object(
         .resolve_id_or_uri(&object_id)
         .await?
         .ok_or_else(|| DrsError::NotFound(format!("object not found: {}", object_id)))?;
+    // Only an object the caller may see can be changed (owner isolation, workspaces, …).
+    check_object_metadata_access(&state, &canonical, auth.as_ref().map(|e| &e.0), None).await?;
     let updated = state.repo.update_object(&canonical, &req).await?;
     Ok(Json(UpdatedResponse { updated }))
 }
@@ -199,6 +201,8 @@ pub async fn delete_object(
         .resolve_id_or_uri(&object_id)
         .await?
         .ok_or_else(|| DrsError::NotFound(format!("object not found: {}", object_id)))?;
+    // Only an object the caller may see can be deleted (owner isolation, workspaces, …).
+    check_object_metadata_access(&state, &canonical, auth.as_ref().map(|e| &e.0), None).await?;
     let deleted = state.repo.delete_object(&canonical).await?;
     Ok(Json(DeletedResponse { deleted }))
 }
@@ -206,6 +210,58 @@ pub async fn delete_object(
 #[derive(serde::Serialize, ToSchema)]
 pub struct DeletedResponse {
     pub deleted: bool,
+}
+
+/// Owner of an object (owner isolation, `[drs.isolation]`).
+#[derive(Debug, serde::Deserialize, serde::Serialize, ToSchema)]
+pub struct ObjectOwner {
+    pub owner_sub: Option<String>,
+    pub owner_team: Option<String>,
+}
+
+/// Set an object's owner (admin). For imports from another DRS, where the
+/// importing admin is not the owner (e.g. BRA standalone's local DRS).
+#[utoipa::path(
+    put,
+    tag = "handlers",
+    path = "/objects/{object_id}/owner",
+    request_body = ObjectOwner,
+    responses(
+        (status = 200, body = ObjectOwner),
+        (status = 403, description = "Not an admin"),
+        (status = 404, description = "Not found")
+    )
+)]
+pub async fn put_object_owner(
+    State(state): State<Arc<AppState>>,
+    Path(object_id): Path<String>,
+    auth: Option<Extension<ferrum_core::AuthClaims>>,
+    Json(owner): Json<ObjectOwner>,
+) -> Result<Json<ObjectOwner>> {
+    let is_admin = auth.as_ref().is_some_and(|e| e.0.is_admin());
+    if !is_admin {
+        return Err(DrsError::Forbidden(
+            "setting an owner requires ferrum:admin".into(),
+        ));
+    }
+    let canonical = state
+        .repo
+        .resolve_id_or_uri(&object_id)
+        .await?
+        .ok_or_else(|| DrsError::NotFound(format!("object not found: {}", object_id)))?;
+    state
+        .repo
+        .set_owner(
+            &canonical,
+            owner.owner_sub.as_deref(),
+            owner.owner_team.as_deref(),
+        )
+        .await?;
+    let (owner_sub, owner_team) = state.repo.get_owner(&canonical).await?;
+    Ok(Json(ObjectOwner {
+        owner_sub,
+        owner_team,
+    }))
 }
 
 /// List objects (admin) with pagination and filters.

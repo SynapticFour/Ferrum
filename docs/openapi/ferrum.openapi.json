@@ -388,6 +388,54 @@
         }
       }
     },
+    "/api/v1/drs/objects/{object_id}/owner": {
+      "put": {
+        "tags": [
+          "handlers"
+        ],
+        "summary": "Set an object's owner (admin). For imports from another DRS, where the",
+        "description": "importing admin is not the owner (e.g. BRA standalone's local DRS).",
+        "operationId": "put_object_owner",
+        "parameters": [
+          {
+            "name": "object_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ObjectOwner"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ObjectOwner"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not an admin"
+          },
+          "404": {
+            "description": "Not found"
+          }
+        }
+      }
+    },
     "/api/v1/drs/objects/{object_id}/provenance": {
       "get": {
         "tags": [
@@ -2914,6 +2962,20 @@
             "nullable": true
           },
           "stdout": {
+            "type": "string",
+            "nullable": true
+          }
+        }
+      },
+      "ObjectOwner": {
+        "type": "object",
+        "description": "Owner of an object (owner isolation, `[drs.isolation]`).",
+        "properties": {
+          "owner_sub": {
+            "type": "string",
+            "nullable": true
+          },
+          "owner_team": {
             "type": "string",
             "nullable": true
           }
