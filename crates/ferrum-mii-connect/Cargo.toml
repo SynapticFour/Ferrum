@@ -1,6 +1,6 @@
 [package]
 name = "ferrum-mii-connect"
-version = "0.4.1"
+version = "0.5.0"
 edition = "2021"
 rust-version = "1.100"
 description = "MII-KDS conformance validation layer for Ferrum"
