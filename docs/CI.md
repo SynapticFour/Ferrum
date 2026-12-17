@@ -12,6 +12,7 @@ Every workflow has a concurrency group with `cancel-in-progress`. Minutes below 
 | `conformance.yml` | `workflow_dispatch` | 30–60 | When you want the non-pilot HelixTest demo lifecycle. |
 | `africa-conformance.yml` | `workflow_dispatch` | 30–45 | When you want the Africa checks: HelixTest offline profile (GA4GH) and `ferrum-checks` (references, ONT chain). One job times out at 45 minutes. |
 | `mii-conformance.yml` | `workflow_dispatch` | 5–15 | When MII profiles or the connect crate change. |
+| `profile-drs.yml` | `workflow_dispatch` | 25–40 | ADR-043 profile `drs`: `cargo tree` has no crate outside the profile, only DRS routes answer (other services 404), HelixTest DRS (profile `ga4gh-drs`), 256 MiB upload/download memory test. Same steps locally: `deploy/scripts/ci-profile-drs.sh`. When the gateway features, DRS crates or `ferrum-core` change. |
 | `spdx.yml` | `workflow_dispatch` | 1–2 | Optional. `make verify-release` already runs the same check. |
 | `codeql.yml` | `workflow_dispatch` | 10–30 | Before a release when you want a CodeQL pass. No weekly schedule. |
 | `e2e-real.yml` | `workflow_dispatch` | 20–40 | Real-workflow smoke against the demo stack. |

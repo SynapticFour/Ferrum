@@ -64,6 +64,11 @@ pub type TrsRouterParams = ();
 
 /// Beacon router params: pool. When None, Beacon routes return 503.
 pub type BeaconRouterParams = Option<ferrum_core::FerrumPool>;
+/// htsget state; without the `htsget` feature this is always `None`.
+#[cfg(feature = "htsget")]
+pub type HtsgetRouterParams = Option<std::sync::Arc<ferrum_htsget::HtsgetState>>;
+#[cfg(not(feature = "htsget"))]
+pub type HtsgetRouterParams = Option<std::convert::Infallible>;
 
 /// Passports router params: pool. When None, Passports routes return 503.
 #[cfg(feature = "full")]
@@ -126,7 +131,7 @@ fn cors_layer(cfg: Option<&FerrumConfig>, require_auth: bool) -> CorsLayer {
 pub fn app(
     config: Option<&ferrum_core::AppConfig>,
     mut drs_state: Option<ferrum_drs::AppState>,
-    htsget_state: Option<std::sync::Arc<ferrum_htsget::HtsgetState>>,
+    htsget_state: HtsgetRouterParams,
     wes_params: Option<WesRouterParams>,
     tes_params: Option<TesRouterParams>,
     trs_params: Option<TrsRouterParams>,
@@ -342,6 +347,7 @@ pub fn app(
         };
         app = ferrum_core::mount_service(app, "/ga4gh/tes/v1", "/api/v1/tes", tes_routers);
     }
+    #[cfg(feature = "beacon")]
     if hot_reload || cfg.map(|c| c.services.enable_beacon).unwrap_or(true) {
         let outbreak_service = cfg
             .filter(|c| c.outbreak.enabled)
@@ -417,6 +423,7 @@ pub fn app(
         // Crypt4GH is a GA4GH file format, not an API: the whole router is Ferrum-only.
         app = app.nest("/api/v1/crypt4gh", ferrum_crypt4gh::router());
     }
+    #[cfg(feature = "htsget")]
     if hot_reload || cfg.map(|c| c.services.enable_htsget).unwrap_or(true) {
         let hts_router = match htsget_state {
             Some(state) => ferrum_htsget::router(state),
@@ -553,6 +560,8 @@ pub fn app(
     // Config hot-reload gating:
     // Learned from production hot-reload patterns: when config changes, return `503 Service Unavailable`
     // for disabled services without restarting the HTTP server or rebuilding routers.
+    // A service this binary was not built with is not "disabled": it falls through to the
+    // router and answers 404 (ADR-043 profiles).
     if let Some(config_rx) = config_watch_rx {
         app = app.layer(axum::middleware::from_fn(
             move |req: axum::extract::Request, next: axum::middleware::Next| {
@@ -573,25 +582,25 @@ pub fn app(
                         } else if path.starts_with("/ga4gh/wes/v1")
                             || path.starts_with("/api/v1/wes")
                         {
-                            cfg!(feature = "full") && cfg.services.enable_wes
+                            !cfg!(feature = "full") || cfg.services.enable_wes
                         } else if path.starts_with("/ga4gh/tes/v1")
                             || path.starts_with("/api/v1/tes")
                         {
-                            cfg!(feature = "full") && cfg.services.enable_tes
+                            !cfg!(feature = "full") || cfg.services.enable_tes
                         } else if path.starts_with("/ga4gh/trs/v2")
                             || path.starts_with("/api/v1/trs")
                         {
-                            cfg!(feature = "full") && cfg.services.enable_trs
+                            !cfg!(feature = "full") || cfg.services.enable_trs
                         } else if path.starts_with("/ga4gh/beacon/v2")
                             || path.starts_with("/api/v1/beacon")
                         {
-                            cfg.services.enable_beacon
+                            !cfg!(feature = "beacon") || cfg.services.enable_beacon
                         } else if path.starts_with("/passports/v1") {
-                            cfg!(feature = "full") && cfg.services.enable_passports
+                            !cfg!(feature = "full") || cfg.services.enable_passports
                         } else if path.starts_with("/api/v1/crypt4gh") {
                             cfg.services.enable_crypt4gh
                         } else if path.starts_with("/ga4gh/htsget/v1") {
-                            cfg.services.enable_htsget
+                            !cfg!(feature = "htsget") || cfg.services.enable_htsget
                         } else {
                             true
                         }
@@ -694,7 +703,7 @@ pub async fn run(
     bind: SocketAddr,
     config: Option<ferrum_core::AppConfig>,
     drs_state: Option<ferrum_drs::AppState>,
-    htsget_state: Option<std::sync::Arc<ferrum_htsget::HtsgetState>>,
+    htsget_state: HtsgetRouterParams,
     wes_params: Option<WesRouterParams>,
     tes_params: Option<TesRouterParams>,
     trs_params: Option<TrsRouterParams>,

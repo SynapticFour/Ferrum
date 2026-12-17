@@ -1,0 +1,53 @@
+# Profile `drs` (ADR-043): the four proofs a profile needs before it is released.
+#   1. cargo tree has no crate outside the profile
+#   2. only the profile's endpoints answer, every other service is 404
+#   3. HelixTest DRS (profile ga4gh-drs)
+#   4. 256 MiB upload and download stream (gateway peak memory < 64 MiB growth)
+# Everything runs in deploy/scripts/ci-profile-drs.sh, so it can be run locally too.
+
+name: Profile drs
+
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  profile-drs:
+    if: github.actor != 'dependabot[bot]'
+    name: Profile drs (tree, routes, HelixTest DRS, streaming memory)
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/load-versions
+
+      # HelixTest v0.2.1 (VERSIONS.lock) seeds test-object-1 with the pre-v0.5.0 stream
+      # path. The fix is HelixTest #62 on main; use that commit until v0.2.2 is tagged,
+      # then drop this override and use HELIXTEST_REF.
+      - uses: ./.github/actions/clone-helixtest
+        with:
+          ref: 551721976ce4bcb24d3adac1b6082e419b93a7fa
+
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: ./.github/actions/rust-deps
+
+      - name: sqlite3 (HelixTest fixture seed)
+        run: command -v sqlite3 || (sudo apt-get update -q && sudo apt-get install -y -q sqlite3)
+
+      - name: Build ferrum-gateway (profile-drs)
+        run: cargo build --locked --release -p ferrum-gateway --no-default-features --features profile-drs
+
+      - name: Binary size
+        run: ls -l target/release/ferrum-gateway | awk '{printf "profile-drs gateway: %.1f MiB\n", $5/1048576}' >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Profile proofs
+        env:
+          FERRUM_GATEWAY_BIN: ${{ github.workspace }}/target/release/ferrum-gateway
+          HELIXTEST_DIR: ${{ github.workspace }}/helixtest-repo
+        run: bash deploy/scripts/ci-profile-drs.sh

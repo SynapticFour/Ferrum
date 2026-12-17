@@ -6,6 +6,9 @@ use std::sync::Arc;
 use tokio::sync::watch;
 use tokio::task::JoinHandle;
 
+/// How often the watcher checks whether the config is still read.
+const WATCHER_POLL: std::time::Duration = std::time::Duration::from_millis(500);
+
 /// Minimal config file watcher for "hot reload".
 ///
 /// Learned from production: reload config on file change, validate by parsing,
@@ -44,12 +47,16 @@ impl ConfigWatcher {
 
             let mut last_sent = std::time::Instant::now();
             loop {
-                // Block in this async task via recv() is okay because this watcher only needs to
-                // process infrequent events; if you expect high frequency, move recv to spawn_blocking.
-                let res = rx_events.recv();
-                let Ok(ev_res) = res else {
-                    // Sender dropped -> shutdown.
+                // Stop once nobody reads the config any more (the server has shut down).
+                // The runtime waits for blocking tasks when it is dropped, so a watcher
+                // that blocked on `recv()` forever kept the process alive after SIGTERM.
+                if tx.is_closed() {
                     break;
+                }
+                let ev_res = match rx_events.recv_timeout(WATCHER_POLL) {
+                    Ok(ev_res) => ev_res,
+                    Err(std::sync::mpsc::RecvTimeoutError::Timeout) => continue,
+                    Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => break,
                 };
                 let Ok(ev) = ev_res else {
                     continue;
@@ -87,5 +94,23 @@ impl ConfigWatcher {
             return false;
         };
         ev_paths.iter().any(|p| p == path)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn watcher_stops_when_the_receiver_is_dropped() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("config.toml");
+        std::fs::write(&path, "bind = \"127.0.0.1:0\"\n").unwrap();
+        let (rx, handle) = ConfigWatcher::spawn(path);
+        drop(rx);
+        tokio::time::timeout(std::time::Duration::from_secs(5), handle)
+            .await
+            .expect("watcher must stop once nobody reads the config")
+            .unwrap();
     }
 }

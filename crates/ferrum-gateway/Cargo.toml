@@ -14,13 +14,19 @@ path = "src/main.rs"
 default = ["full"]
 # Slim embedded / Edge mode binary: DRS + Beacon + htsget + Crypt4GH on SQLite only.
 # Published as ghcr.io/synapticfour/ferrum:<sha>-edge (see docs/IMAGE-VARIANTS.md).
-edge = ["s3"]
+edge = ["s3", "beacon", "htsget"]
+# ADR-043 profile `drs`: DRS 1.4 + Ferrum DRS API (ingest, catalog, stream, metadata, sync),
+# Crypt4GH, auth, SQLite or Postgres. No Beacon, htsget, federation, reference data,
+# WES, TES or TRS. Build with `--no-default-features --features profile-drs`.
+profile-drs = ["s3", "postgres"]
 # Deprecated alias for `edge` (ADR-018).
 laptop = ["edge"]
 # Full production stack (Postgres-backed WES/TES/TRS/Passports, optional Swagger deps).
 full = [
     "s3",
     "postgres",
+    "beacon",
+    "htsget",
     "wes",
     "tes",
     "trs",
@@ -33,6 +39,15 @@ full = [
 # S3-compatible object storage. In `full` and `edge`. A build with neither
 # (`--no-default-features`, used by ferrum-mobile) is local-files only.
 s3 = ["ferrum-storage/s3"]
+# Beacon v2 with federation, reference data, Outbreak Mode routes, residency audit routes
+# and DRS × Beacon VCF indexing. In `full` and `edge`.
+beacon = [
+    "dep:ferrum-beacon",
+    "dep:ferrum-federation",
+    "dep:ferrum-reference",
+    "dep:ferrum-drs-beacon",
+]
+htsget = ["dep:ferrum-htsget"]
 postgres = ["sqlx/postgres"]
 wes = ["dep:ferrum-wes", "ferrum-wes/discovery"]
 tes = ["dep:ferrum-tes"]
@@ -54,13 +69,13 @@ ferrum-core = { path = "../ferrum-core" }
 ferrum-embed = { path = "../ferrum-embed" }
 ferrum-storage = { path = "../ferrum-storage", default-features = false }
 ferrum-drs = { path = "../ferrum-drs" }
-ferrum-drs-beacon = { path = "../ferrum-drs-beacon" }
+ferrum-drs-beacon = { path = "../ferrum-drs-beacon", optional = true }
 ferrum-drs-policy = { path = "../ferrum-drs-policy" }
 ferrum-drs-ext = { path = "../ferrum-drs-ext" }
-ferrum-htsget = { path = "../ferrum-htsget" }
-ferrum-beacon = { path = "../ferrum-beacon" }
-ferrum-federation = { path = "../ferrum-federation" }
-ferrum-reference = { path = "../ferrum-reference" }
+ferrum-htsget = { path = "../ferrum-htsget", optional = true }
+ferrum-beacon = { path = "../ferrum-beacon", optional = true }
+ferrum-federation = { path = "../ferrum-federation", optional = true }
+ferrum-reference = { path = "../ferrum-reference", optional = true }
 ferrum-crypt4gh = { path = "../ferrum-crypt4gh" }
 ferrum-discovery = { path = "../ferrum-discovery", optional = true }
 ferrum-wes = { path = "../ferrum-wes", optional = true }
@@ -97,3 +112,7 @@ sqlx = { version = "0.9", features = ["runtime-tokio", "sqlite", "migrate"] }
 tokio = { version = "1", features = ["full"] }
 tower = { version = "0.4", features = ["util"] }
 http = "1"
+
+[[test]]
+name = "federated_access"
+required-features = ["discovery"]

@@ -49,7 +49,7 @@ jobs:
           export ANDROID_NDK_HOME="${ANDROID_NDK_LATEST_HOME:-$ANDROID_NDK_ROOT}"
           echo "NDK: $ANDROID_NDK_HOME"
           cargo ndk -t ${{ matrix.abi }} -P "$ANDROID_API" build --locked \
-            --profile release-edge -p ferrum-gateway --no-default-features
+            --profile release-edge -p ferrum-gateway --no-default-features --features beacon,htsget
           mkdir -p dist
           cp target/${{ matrix.target }}/release-edge/ferrum-gateway dist/ferrum-gateway-slim
           cargo ndk -t ${{ matrix.abi }} -P "$ANDROID_API" build --locked \
