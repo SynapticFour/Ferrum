@@ -12,7 +12,7 @@ Each product versions independently. This table is the **last combination we cla
 | ferrum-meta | Schema plane | tag **v0.1.0** / SHA **e34fce4** (`FERRUM_META_SHA`; vendored into Ferrum `profiles/meta/schema/`). Do not vendor `main`. |
 | HELIOS | Signed evidence | tag **v0.1.3** (PyPI `helios-audit==0.1.3`); reads export JSON from disk; no required Ferrum API |
 | BRA | Researcher UI | tag **v0.2.16**; optional HTTP to Ferrum/Solum; no Ferrum crate pin |
-| crypt4gh-rs | Crypt4GH crate | tag **v0.4.1-s4.3** (`9d690c4`), `[patch.crates-io]` in Ferrum, Solum, Synaptic-Core (HelixTest no longer uses it from v0.2.0) |
+| crypt4gh-rs | Crypt4GH crate | tag **v0.4.1-s4.4** (`9bd5460`), `[patch.crates-io]` in Ferrum, Solum, Synaptic-Core (HelixTest no longer uses it from v0.2.0) |
 
 The tag `v0.4.1` (like v0.4.0) pins Solum v0.1.3 (built on Ferrum v0.3.25), ga4gh-infra 0.2.16 and HelixTest v0.2.1. v0.4.0 moves Ferrum-only endpoints to `/api/v1` (ADR-042) and keeps the old paths as deprecated aliases for this release only. The full join is recorded in `synapticfour-business/product/suite/suite-manifest.toml` (suite 2026.12).
 

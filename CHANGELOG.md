@@ -4,6 +4,8 @@ All notable changes to this project will be documented in this file. The format 
 
 ## [Unreleased]
 
+- **crypt4gh-rs v0.4.1-s4.4** (`9bd5460`, was s4.3). Fixes in the library, no Ferrum API change: `encrypt` reads the full input from sources that return short reads (pipes, sockets), low-order public keys are refused, every key is tried on each header packet, `rearrange` with several keys writes one packet per key, and malformed keys or ranges are errors instead of panics. Ferrum passes `None` for "whole input", so the new "empty span is an error" rule does not affect it.
+
 - Helm (chart 0.4.1, tag `v0.4.1-full-infra`), `deploy/.env.example` and the demo compose use the published v0.4.1 images: gateway `v0.4.1-full-infra@sha256:3f0352acecb1ffd22a3e711c6c12d5961117332f1ccc49d6189aca03a50a62d7` and UI `v0.4.1@sha256:f39fcfac0389c3bb6bda3c79a8624b4352ff897dcc00c39f69371df283c0541c`, multi-arch indexes from image workflow 49624829243.
 
 ## [0.4.1] - 2026-12-15
