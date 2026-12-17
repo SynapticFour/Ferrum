@@ -78,6 +78,41 @@ jobs:
       - name: Vendored LinkML must match pin
         run: FERRUM_META_REPO="$GITHUB_WORKSPACE/_ferrum-meta" ./scripts/sync-ferrum-meta-schemas.sh --check
 
+
+  # ADR-043 profile `drs`: dependency tree, routes, HelixTest DRS, 256 MiB streaming memory.
+  # Same steps locally: deploy/scripts/ci-profile-drs.sh.
+  profile-drs:
+    if: github.actor != 'dependabot[bot]'
+    name: Profile drs (tree, routes, HelixTest DRS, streaming memory)
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/load-versions
+      - uses: ./.github/actions/clone-ga4gh-infra
+        with:
+          ref: ${{ env.GA4GH_INFRA_REF }}
+      # HelixTest v0.2.1 (VERSIONS.lock) seeds test-object-1 with the pre-v0.5.0 stream
+      # path. The fix is HelixTest #62 on main; use that commit until v0.2.2 is tagged,
+      # then use HELIXTEST_REF here.
+      - uses: ./.github/actions/clone-helixtest
+        with:
+          ref: 551721976ce4bcb24d3adac1b6082e419b93a7fa
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: ./.github/actions/rust-deps
+      - name: sqlite3 (HelixTest fixture seed)
+        run: command -v sqlite3 || (sudo apt-get update -q && sudo apt-get install -y -q sqlite3)
+      - name: Build ferrum-gateway (profile-drs)
+        run: cargo build --locked --release -p ferrum-gateway --no-default-features --features profile-drs
+      - name: Binary size
+        run: |
+          ls -l target/release/ferrum-gateway \
+            | awk '{printf "profile-drs gateway: %.1f MiB\n", $5/1048576}' >> "$GITHUB_STEP_SUMMARY"
+      - name: Profile proofs
+        env:
+          FERRUM_GATEWAY_BIN: ${{ github.workspace }}/target/release/ferrum-gateway
+          HELIXTEST_DIR: ${{ github.workspace }}/helixtest-repo
+        run: bash deploy/scripts/ci-profile-drs.sh
   test-edge-mode:
     if: github.actor != 'dependabot[bot]'
     runs-on: ubuntu-latest

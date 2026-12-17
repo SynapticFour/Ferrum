@@ -392,6 +392,10 @@ pub async fn run_gateway_server() -> Result<(), Box<dyn std::error::Error + Send
 
     let drs_hostname =
         std::env::var("FERRUM_DRS_HOSTNAME").unwrap_or_else(|_| "localhost".to_string());
+    #[cfg_attr(
+        not(any(feature = "htsget", feature = "full", feature = "discovery")),
+        allow(unused_variables)
+    )]
     let public_base_url = std::env::var("FERRUM_PUBLIC_BASE_URL")
         .ok()
         .map(|s| s.trim().to_string())
@@ -508,8 +512,11 @@ pub async fn run_gateway_server() -> Result<(), Box<dyn std::error::Error + Send
     };
     // DRS × Beacon: index new VCF objects (ADR-043 hook; DRS does not depend on Beacon).
     let drs_state = drs_state.map(|mut s| {
-        let indexer = Arc::new(ferrum_drs_beacon::VcfBeaconIndexer::for_drs(&s));
-        s.object_events.push(indexer);
+        #[cfg(feature = "beacon")]
+        {
+            let indexer = Arc::new(ferrum_drs_beacon::VcfBeaconIndexer::for_drs(&s));
+            s.object_events.push(indexer);
+        }
         // Who may read or create objects (ADR-043 hook): dataset/workspace binding,
         // Outbreak Mode download approval, Solum consent.
         s.access_policies = ferrum_drs_policy::policies(
@@ -530,6 +537,7 @@ pub async fn run_gateway_server() -> Result<(), Box<dyn std::error::Error + Send
         s
     });
 
+    #[cfg(feature = "htsget")]
     let htsget_state = drs_state.as_ref().map(|s| {
         Arc::new(ferrum_htsget::HtsgetState {
             repo: s.repo.clone(),
@@ -540,6 +548,8 @@ pub async fn run_gateway_server() -> Result<(), Box<dyn std::error::Error + Send
             crypt4gh_decrypt_stream: s.crypt4gh_decrypt_stream,
         })
     });
+    #[cfg(not(feature = "htsget"))]
+    let htsget_state: crate::HtsgetRouterParams = None;
 
     #[cfg(feature = "full")]
     fn wes_trs_register_url(resolved_trs: Option<String>) -> Option<String> {

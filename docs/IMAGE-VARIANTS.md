@@ -15,7 +15,9 @@ Lab Kit and operators should **select a published variant**, not compile an ad-h
 
 **full-infra** is the published image that both validates ga4gh-infra Passports and compiles WES/TES/TRS/`/admin` (including `GET /admin/config` for ferrum-ui). From **v0.3.7**, `full-infra` also compiles **`tes-docker`** (Bollard) so `FERRUM_TES_BACKEND=docker` works; set `DOCKER_HOST` (e.g. socket proxy) and optionally `FERRUM_TES_ALLOWED_IMAGES`. Override still via `FERRUM_GATEWAY_FEATURES`.
 
-htsget is part of **edge** at compile time; Lab Kit `field-edge` still sets `FERRUM_SERVICES__ENABLE_HTSGET=false` so the route is off. A Beacon+DRS-only **binary** would need optional `ferrum-htsget` — not a Lab Kit Dockerfile.
+htsget is part of **edge** at compile time; Lab Kit `field-edge` still sets `FERRUM_SERVICES__ENABLE_HTSGET=false` so the route is off. Since ADR-043 step 4, Beacon (with federation, reference data, Outbreak and residency routes) and htsget are gateway features (`beacon`, `htsget`), both in `full` and `edge`; `--no-default-features --features edge` is unchanged.
+
+**Profile `drs` (ADR-043, not published yet):** `--no-default-features --features profile-drs` builds DRS 1.4, the Ferrum DRS API (`/api/v1/drs`, `/api/v1/ingest`, `/api/v1/metadata`, `/api/v1/sync`), Crypt4GH and auth on SQLite or Postgres, without Beacon, htsget, federation, reference data, WES, TES or TRS. Every other service path answers 404. CI proof: job `profile-drs` in `ci.yml` (`deploy/scripts/ci-profile-drs.sh`). The image and binary follow in phase 1 step 5.
 
 ## Local / custom architecture
 
