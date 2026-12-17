@@ -52,7 +52,8 @@ COPY . .
 RUN EXTRA="$(FERRUM_VARIANT="${FERRUM_VARIANT}" FERRUM_GATEWAY_FEATURES="${FERRUM_GATEWAY_FEATURES}" /tmp/gateway-build-flags.sh)" \
     && MUSL_TARGET="$(cat /tmp/musl-target)" \
     && cargo build --locked --release -p ferrum-gateway --target "${MUSL_TARGET}" ${EXTRA} \
-    && cp "/app/target/${MUSL_TARGET}/release/ferrum-gateway" /app/ferrum-gateway-bin
+    && cp "/app/target/${MUSL_TARGET}/release/ferrum-gateway" /app/ferrum-gateway-bin \
+    && mkdir -p /app/data-skel/objects
 
 # Stage 3: distroless static (no shell, minimal surface)
 # Tag: gcr.io/distroless/static-debian12:nonroot
@@ -62,6 +63,9 @@ ARG FERRUM_BUILD_PROFILE=demo
 ARG FERRUM_VARIANT=full
 WORKDIR /app
 COPY --from=builder /app/ferrum-gateway-bin /app/ferrum-gateway
+# Empty /data owned by nonroot (65532): a named volume mounted here starts with these
+# permissions, so SQLite and local object storage work without root or an init container.
+COPY --from=builder --chown=65532:65532 /app/data-skel /data
 ENV FERRUM_BIND=0.0.0.0:8080 \
     FERRUM_BUILD__GIT_SHA=${FERRUM_GIT_SHA} \
     FERRUM_BUILD__PROFILE=${FERRUM_BUILD_PROFILE} \
