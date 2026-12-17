@@ -39,7 +39,7 @@ if [[ ! "$code" =~ ^2 ]]; then
 fi
 
 resp="$(http_body POST "/ga4gh/beacon/v2/g_variants" -d "$payload")"
-exists="$(first_json_field "$resp" "import sys,json; print(json.load(sys.stdin).get('response',{}).get('exists',''))")"
+exists="$(first_json_field "$resp" "import sys,json; print(json.load(sys.stdin).get('responseSummary',{}).get('exists',''))")"
 if [[ "$exists" == "True" ]] || [[ "$exists" == "true" ]]; then
   ui_pass "beacon-query" "chr${chr}:${start} ${ref}>${alt} exists=true"
 else

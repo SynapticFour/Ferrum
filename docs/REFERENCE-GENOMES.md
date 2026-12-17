@@ -64,7 +64,7 @@ The run still executes.
 
 ## Beacon integration
 
-Pathogen Beacon queries include `meta.referenceGenome` when a matching registry entry exists (by `assemblyId` or `organism` filter).
+Pathogen Beacon queries include `info.referenceGenome` when a matching registry entry exists (by `assemblyId` or `organism` filter).
 
 ## Contributing a new entry
 

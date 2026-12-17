@@ -48,10 +48,10 @@ GET /api/v1/beacon/federated/g_variants?referenceName=1&start=1000&referenceBase
 ### Behaviour
 
 - Peers are queried **in parallel** when `fan_out_parallel = true`.
-- Unreachable peers are **non-fatal**; local results are returned and `meta.warnings` lists failed peers.
+- Unreachable peers are **non-fatal**; local results are returned and `info.federation.warnings` lists failed peers.
 - **`union`** (default): `exists = local OR any peer`; counts summed.
 - **`intersection`**: all responders must agree.
-- **`local_first`**: response reflects local data; peer payloads appear in `meta.peerResults`.
+- **`local_first`**: response reflects local data; peer payloads appear in `info.federation.peerResults`.
 - Per-peer rate limit defaults to **10 requests/minute** (`peer_requests_per_minute`).
 
 ## Auth

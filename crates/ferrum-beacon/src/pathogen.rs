@@ -6,8 +6,8 @@
 //! - alphanumeric filters `{ "id": "organism" | "amrGene" | "serotype", "operator": "=", "value": "…" }`
 //!   and `{ "id": "qScore", "operator": ">=", "value": 12 }`.
 //!
-//! Legacy form (deprecated, removed in the next release): `requestParameters` / GET query
-//! fields `organism`, `amrGene`, `serotype`, `minQscore`, and the filter id `PathoGenFilter`.
+//! The v0.4.x legacy form (`requestParameters` / GET fields `organism`, `amrGene`,
+//! `serotype`, `minQscore`, filter id `PathoGenFilter`) was removed in v0.5.0 (G7).
 
 use crate::error::BeaconError;
 use crate::handlers::{BeaconFilter, BeaconFilterExpr, PathogenFilterParams};
@@ -31,9 +31,7 @@ pub const ALPHANUMERIC_TERMS: &[(&str, &str)] = &[
 
 const MAX_TERM_LEN: usize = 128;
 
-/// Merge pathogen constraints from Beacon v2 `filters` into `base` (which already holds
-/// any legacy `requestParameters`). Sets `base.legacy` when the deprecated
-/// `PathoGenFilter` id is used.
+/// Merge pathogen constraints from Beacon v2 `filters` into `base`.
 pub fn merge_pathogen_params(
     mut base: PathogenFilterParams,
     filters: &[BeaconFilterExpr],
@@ -56,8 +54,7 @@ pub fn merge_pathogen_params(
 
 /// True for a filter this module handles (so it must not reach the variant-type path).
 pub fn is_pathogen_filter(f: &BeaconFilter) -> bool {
-    f.id.eq_ignore_ascii_case("PathoGenFilter")
-        || is_ncbi_taxon(&f.id)
+    is_ncbi_taxon(&f.id)
         || (f.operator.is_some() && ALPHANUMERIC_TERMS.iter().any(|(id, _)| *id == f.id))
 }
 
@@ -69,22 +66,6 @@ fn merge_from_beacon_filter(
     out: &mut PathogenFilterParams,
     f: &BeaconFilter,
 ) -> Result<(), BeaconError> {
-    if f.id.eq_ignore_ascii_case("PathoGenFilter") {
-        out.legacy = true;
-        if f.organism.is_some() {
-            out.organism = f.organism.clone();
-        }
-        if f.amr_gene.is_some() {
-            out.amr_gene = f.amr_gene.clone();
-        }
-        if f.serotype.is_some() {
-            out.serotype = f.serotype.clone();
-        }
-        if f.min_qscore.is_some() {
-            out.min_qscore = f.min_qscore;
-        }
-        return Ok(());
-    }
     if is_ncbi_taxon(&f.id) {
         let taxon = ferrum_core::parse_taxon_id(&f.id).ok_or_else(|| {
             BeaconError::Validation(format!("invalid NCBITaxon CURIE '{}'", f.id))
@@ -174,9 +155,6 @@ pub fn has_pathogen_params(p: &PathogenFilterParams) -> bool {
     p.organism.is_some() || p.amr_gene.is_some() || p.serotype.is_some() || p.min_qscore.is_some()
 }
 
-/// Text placed in the response `info` when the deprecated form was used.
-pub const LEGACY_NOTICE: &str = "Deprecated pathogen query form (requestParameters organism/amrGene/serotype/minQscore or filter id PathoGenFilter). Use Beacon filters: NCBITaxon:<id>, and alphanumeric organism, amrGene, serotype (=) and qScore (>=). See /filtering_terms. The old form is removed in the next release (ADR-042).";
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -189,7 +167,7 @@ mod tests {
     }
 
     #[test]
-    fn spec_filters_fill_params_without_legacy_flag() {
+    fn spec_filters_fill_params() {
         let filters = vec![
             BeaconFilterExpr::Single(BeaconFilter::with_id("ncbitaxon:666")),
             alnum("amrGene", "=", serde_json::json!("blaNDM-1")),
@@ -201,7 +179,6 @@ mod tests {
         assert_eq!(p.amr_gene.as_deref(), Some("blaNDM-1"));
         assert_eq!(p.serotype.as_deref(), Some("O1"));
         assert_eq!(p.min_qscore, Some(12.0));
-        assert!(!p.legacy);
     }
 
     #[test]
@@ -216,16 +193,17 @@ mod tests {
     }
 
     #[test]
-    fn pathogen_filter_id_marks_legacy() {
-        let mut f = BeaconFilter::with_id("PathoGenFilter");
-        f.organism = Some("Vibrio_cholerae".into());
+    fn pathogen_filter_id_is_not_a_pathogen_filter_any_more() {
+        // G7: the v0.4.x `PathoGenFilter` id is gone; without an operator it is not a
+        // pathogen filter and constrains nothing here.
+        let f = BeaconFilter::with_id("PathoGenFilter");
+        assert!(!is_pathogen_filter(&f));
         let p = merge_pathogen_params(
             PathogenFilterParams::default(),
             &[BeaconFilterExpr::Single(f)],
         )
         .unwrap();
-        assert!(p.legacy);
-        assert_eq!(p.organism.as_deref(), Some("Vibrio_cholerae"));
+        assert!(!has_pathogen_params(&p));
     }
 
     #[test]

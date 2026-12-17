@@ -134,10 +134,8 @@ async fn test_ont_beacon_filter() {
         serde_json::json!({
             "meta": { "apiVersion": "v2.0.0" },
             "query": {
-                "requestParameters": {
-                    "organism": organism,
-                    "requestedGranularity": "boolean"
-                }
+                "filters": [{ "id": "organism", "operator": "=", "value": organism }],
+                "requestParameters": { "requestedGranularity": "boolean" }
             }
         })
     };
@@ -161,7 +159,7 @@ async fn test_ont_beacon_filter() {
         .await
         .unwrap();
     let v: serde_json::Value = serde_json::from_slice(&body).unwrap();
-    assert_eq!(v["response"]["exists"], true);
+    assert_eq!(v["responseSummary"]["exists"], true);
 
     let tb_resp = app
         .clone()
@@ -181,7 +179,7 @@ async fn test_ont_beacon_filter() {
         .await
         .unwrap();
     let v: serde_json::Value = serde_json::from_slice(&body).unwrap();
-    assert_eq!(v["response"]["exists"], true);
+    assert_eq!(v["responseSummary"]["exists"], true);
 
     let miss_resp = app
         .oneshot(
@@ -200,5 +198,5 @@ async fn test_ont_beacon_filter() {
         .await
         .unwrap();
     let v: serde_json::Value = serde_json::from_slice(&body).unwrap();
-    assert_eq!(v["response"]["exists"], false);
+    assert_eq!(v["responseSummary"]["exists"], false);
 }

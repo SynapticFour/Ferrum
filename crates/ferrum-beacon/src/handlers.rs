@@ -65,15 +65,6 @@ pub struct BeaconFilter {
     /// Beacon v2 ontology filter option; accepted, no hierarchy is stored to expand.
     #[serde(rename = "includeDescendantTerms", default)]
     pub include_descendant_terms: Option<bool>,
-    /// Deprecated `PathoGenFilter` fields (ADR-042; removed in the next release).
-    #[serde(default)]
-    pub organism: Option<String>,
-    #[serde(rename = "amrGene", alias = "amr_gene", default)]
-    pub amr_gene: Option<String>,
-    #[serde(default)]
-    pub serotype: Option<String>,
-    #[serde(rename = "minQscore", alias = "min_qscore", default)]
-    pub min_qscore: Option<f32>,
 }
 
 impl BeaconFilter {
@@ -145,10 +136,12 @@ pub struct VariantQueryResponse {
     /// `responseSummary.numTotalResults`).
     #[serde(rename = "responseSummary")]
     pub response_summary: BeaconBooleanSummary,
-    /// Beacon v2 `info` extension object (e.g. `referenceGenome`, deprecation notices).
+    /// Beacon v2 `info` extension object (e.g. `referenceGenome`, `federation`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub info: Option<serde_json::Value>,
-    /// Ferrum also emits `response.exists` so older clients keep working.
+    /// Local result as computed (exists may be unknown). Not serialized: v0.4.x also sent
+    /// it as `response.exists` / `response.count`; since v0.5.0 only `responseSummary` (G7).
+    #[serde(skip)]
     pub response: VariantQueryResult,
 }
 
@@ -182,38 +175,8 @@ impl VariantQueryResponse {
         info.as_object_mut().expect("object")
     }
 
-    /// Answer the query; when the deprecated pathogen form was used, add a notice to `info`
-    /// and RFC 9745 / RFC 8594 headers.
-    pub fn into_response_with_legacy(self, legacy: bool) -> Response {
-        let notices: &[&str] = if legacy {
-            &[crate::pathogen::LEGACY_NOTICE]
-        } else {
-            &[]
-        };
-        self.into_response_with_notices(notices)
-    }
-
-    /// Answer the query; each deprecated form that was used adds a notice to
-    /// `info.deprecations`, and any notice adds RFC 9745 / RFC 8594 headers.
-    pub fn into_response_with_notices(mut self, notices: &[&str]) -> Response {
-        if notices.is_empty() {
-            return Json(self).into_response();
-        }
-        self.info_mut()
-            .insert("deprecations".into(), serde_json::json!(notices));
-        let mut res = Json(self).into_response();
-        let h = res.headers_mut();
-        if let Ok(v) = axum::http::HeaderValue::from_str(&format!(
-            "@{}",
-            ferrum_core::api_paths::EXTENSION_ALIAS_DEPRECATED_AT
-        )) {
-            h.insert(axum::http::HeaderName::from_static("deprecation"), v);
-        }
-        h.insert(
-            axum::http::HeaderName::from_static("sunset"),
-            axum::http::HeaderValue::from_static(ferrum_core::api_paths::EXTENSION_ALIAS_SUNSET),
-        );
-        res
+    pub fn into_json_response(self) -> Response {
+        Json(self).into_response()
     }
 }
 
@@ -265,16 +228,6 @@ pub struct BeaconRequestParameters {
     /// Beacon v2 requested granularity (e.g. "count"). For completeness.
     #[serde(rename = "requestedGranularity")]
     pub requested_granularity: Option<String>,
-    /// Multi-pathogen filter: NCBI taxonomy ID or free text organism name.
-    #[serde(default)]
-    pub organism: Option<String>,
-    /// AMR gene symbol filter (e.g. blaNDM-1).
-    #[serde(rename = "amrGene", default)]
-    pub amr_gene: Option<String>,
-    #[serde(default)]
-    pub serotype: Option<String>,
-    #[serde(rename = "minQscore", default)]
-    pub min_qscore: Option<f32>,
 }
 
 fn envelope_to_variant_query_with_filters(
@@ -290,16 +243,9 @@ fn envelope_to_variant_query_with_filters(
     if query.requested_granularity.is_some() {
         p.requested_granularity = query.requested_granularity;
     }
-    let pathogen = PathogenFilterParams {
-        legacy: p.organism.is_some()
-            || p.amr_gene.is_some()
-            || p.serotype.is_some()
-            || p.min_qscore.is_some(),
-        organism: p.organism.clone(),
-        amr_gene: p.amr_gene.clone(),
-        serotype: p.serotype.clone(),
-        min_qscore: p.min_qscore,
-    };
+    // Pathogen constraints come from Beacon v2 `filters` only (G7 removed the
+    // `requestParameters` organism/amrGene/serotype/minQscore form).
+    let pathogen = PathogenFilterParams::default();
     (
         VariantQueryRequest {
             assembly_id: p.assembly_id,
@@ -317,8 +263,6 @@ fn envelope_to_variant_query_with_filters(
 
 #[derive(Debug, Clone, Default)]
 pub struct PathogenFilterParams {
-    /// The deprecated form (legacy parameters or `PathoGenFilter`) was used.
-    pub legacy: bool,
     /// Organism name, or `NCBITaxon:<id>`.
     pub organism: Option<String>,
     pub amr_gene: Option<String>,
@@ -502,7 +446,7 @@ pub async fn query_variants(
         return Ok(
             run_pathogen_query(&state, &pathogen, body.granularity.as_deref(), &visible)
                 .await?
-                .into_response_with_legacy(pathogen.legacy),
+                .into_json_response(),
         );
     }
 
@@ -928,13 +872,13 @@ async fn resolve_organism_name(state: &AppState, organism: Option<&str>) -> Opti
 }
 
 /// Response meta plus the matching reference genome id. The id goes to `info.referenceGenome`
-/// (Beacon v2 extension point); `meta.referenceGenome` stays for one release (ADR-042).
+/// (Beacon v2 extension point), not into `meta` (G7).
 async fn beacon_meta_with_reference(
     state: &AppState,
     assembly_id: Option<&str>,
     organism: Option<&str>,
 ) -> (serde_json::Value, Option<String>) {
-    let mut meta = beacon_meta_base();
+    let meta = beacon_meta_base();
     let Some(ref registry) = state.reference_registry else {
         return (meta, None);
     };
@@ -949,9 +893,6 @@ async fn beacon_meta_with_reference(
     } else {
         None
     };
-    if let Some(ref id) = ref_id {
-        meta["referenceGenome"] = serde_json::json!(id);
-    }
     (meta, ref_id)
 }
 
@@ -971,37 +912,18 @@ pub struct GetVariantsQuery {
     pub alternate_bases: Option<String>,
     #[serde(rename = "requestedGranularity")]
     pub requested_granularity: Option<String>,
-    pub organism: Option<String>,
-    #[serde(rename = "amrGene")]
-    pub amr_gene: Option<String>,
-    pub serotype: Option<String>,
-    #[serde(rename = "minQscore")]
-    pub min_qscore: Option<f32>,
     /// Beacon v2 GET filters: comma-separated ids, e.g. `NCBITaxon:666`.
     pub filters: Option<String>,
 }
 
 impl GetVariantsQuery {
     fn pathogen(&self) -> Result<PathogenFilterParams> {
-        let legacy = PathogenFilterParams {
-            legacy: self.organism.is_some()
-                || self.amr_gene.is_some()
-                || self.serotype.is_some()
-                || self.min_qscore.is_some(),
-            organism: self.organism.clone(),
-            amr_gene: self.amr_gene.clone(),
-            serotype: self.serotype.clone(),
-            min_qscore: self.min_qscore,
-        };
         crate::pathogen::merge_pathogen_params(
-            legacy,
+            PathogenFilterParams::default(),
             &crate::pathogen::filters_from_get_param(self.filters.as_deref()),
         )
     }
 }
-
-/// Notice for `federate=true` on the GA4GH path (removed in the next release, ADR-042).
-pub const FEDERATE_NOTICE: &str = "Deprecated: federate=true on /ga4gh/beacon/v2/g_variants is a Ferrum parameter on a Beacon path. Use GET /api/v1/beacon/federated/g_variants with the same query. Removed in the next release (ADR-042).";
 
 #[utoipa::path(get, path = "/g_variants", responses((status = 200, body = VariantQueryResponse)))]
 pub async fn get_g_variants(
@@ -1009,9 +931,8 @@ pub async fn get_g_variants(
     Query(q): Query<GetVariantsQuery>,
     auth: Option<Extension<ferrum_core::AuthClaims>>,
 ) -> Result<Response> {
-    // `federate` here is the deprecated form; the federated query lives under /api/v1.
-    let legacy_federate = q.federate == Some(true);
-    g_variants(&state, q, auth, legacy_federate, legacy_federate).await
+    // Local only. The federated query is Ferrum API: GET /api/v1/beacon/federated/g_variants.
+    g_variants(&state, q, auth, false).await
 }
 
 /// Ferrum federated Beacon query (`GET /api/v1/beacon/federated/g_variants`): the same
@@ -1022,7 +943,7 @@ pub async fn get_federated_g_variants(
     Query(q): Query<GetVariantsQuery>,
     auth: Option<Extension<ferrum_core::AuthClaims>>,
 ) -> Result<Response> {
-    g_variants(&state, q, auth, true, false).await
+    g_variants(&state, q, auth, true).await
 }
 
 async fn g_variants(
@@ -1030,7 +951,6 @@ async fn g_variants(
     q: GetVariantsQuery,
     auth: Option<Extension<ferrum_core::AuthClaims>>,
     federate: bool,
-    legacy_federate: bool,
 ) -> Result<Response> {
     let pathogen = q.pathogen()?;
     let requester = auth.as_ref().and_then(|a| a.0.sub());
@@ -1076,14 +996,7 @@ async fn g_variants(
     if let Some(serde_json::Value::Object(local)) = info {
         resp.info_mut().extend(local);
     }
-    let mut notices = Vec::new();
-    if pathogen.legacy {
-        notices.push(crate::pathogen::LEGACY_NOTICE);
-    }
-    if legacy_federate {
-        notices.push(FEDERATE_NOTICE);
-    }
-    Ok(resp.into_response_with_notices(&notices))
+    Ok(resp.into_json_response())
 }
 
 type LocalResult = (Option<bool>, Option<i64>, Option<serde_json::Value>);

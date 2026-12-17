@@ -47,10 +47,8 @@ async fn test_pathogen_reference_beacon_integration() {
     let body = serde_json::json!({
         "meta": { "apiVersion": "v2.0.0" },
         "query": {
-            "requestParameters": {
-                "organism": "Plasmodium_falciparum",
-                "requestedGranularity": "boolean"
-            }
+            "filters": [{ "id": "organism", "operator": "=", "value": "Plasmodium_falciparum" }],
+            "requestParameters": { "requestedGranularity": "boolean" }
         }
     });
     let req = Request::builder()
@@ -69,6 +67,10 @@ async fn test_pathogen_reference_beacon_integration() {
     .unwrap();
     assert_eq!(v["info"]["referenceGenome"], "Pf3D7_v3");
     // Kept in `meta` for one release (ADR-042).
-    assert_eq!(v["meta"]["referenceGenome"], "Pf3D7_v3");
-    assert_eq!(v["response"]["exists"], true);
+    assert_eq!(v["info"]["referenceGenome"], "Pf3D7_v3");
+    assert!(
+        v["meta"]["referenceGenome"].is_null(),
+        "G7: no copy in meta"
+    );
+    assert_eq!(v["responseSummary"]["exists"], true);
 }

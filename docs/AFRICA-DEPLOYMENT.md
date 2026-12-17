@@ -275,14 +275,15 @@ See [INGEST-LAB-KIT.md](INGEST-LAB-KIT.md#ont-nanopore-ingestion).
 
 ## Multi-Pathogen Surveillance
 
-Beacon v2 accepts optional pathogen filters in `requestParameters`:
+Beacon v2 accepts pathogen constraints as Beacon `filters` (full table in [GA4GH.md](GA4GH.md)):
 
-| Field | Example |
-|-------|---------|
-| `organism` | `Mycobacterium_tuberculosis` |
-| `amrGene` | `blaNDM-1` |
-| `serotype` | `O1` |
-| `minQscore` | `10` |
+| Filter | Example |
+|--------|---------|
+| organism (ontology) | `{"id": "NCBITaxon:1773"}` |
+| organism (name) | `{"id": "organism", "operator": "=", "value": "Mycobacterium_tuberculosis"}` |
+| AMR gene | `{"id": "amrGene", "operator": "=", "value": "blaNDM-1"}` |
+| serotype | `{"id": "serotype", "operator": "=", "value": "O1"}` |
+| minimum Q-score | `{"id": "qScore", "operator": ">=", "value": 10}` |
 
 `organism` matches without regard to case, and underscores count as spaces: `Vibrio_cholerae` finds `Vibrio cholerae`. A value of `NCBITaxon:666` (or `taxid:666`, or `666`) matches the NCBI Taxonomy ID stored with the annotation instead of the name. There is no partial matching: `Vibrio` does not find `Vibrio cholerae`. Outbreak policies compare `trigger_pathogen` the same way.
 
@@ -360,7 +361,7 @@ Ferrum ships a **pluggable reference registry** (`reference_genomes` table) with
 - **List references:** `GET /api/v1/references`
 - **Load FASTA:** ingest via DRS, then `PUT /api/v1/references/{id}/load`
 - **WES warnings:** GRCh38 + African-origin inputs → `REFERENCE_MISMATCH` warning (non-blocking)
-- **Beacon:** pathogen queries include `meta.referenceGenome` when matched
+- **Beacon:** pathogen queries include `info.referenceGenome` when matched
 
 Full reference: [REFERENCE-GENOMES.md](REFERENCE-GENOMES.md).
 

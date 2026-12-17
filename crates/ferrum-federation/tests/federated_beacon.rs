@@ -123,7 +123,7 @@ async fn test_peer_timeout_non_fatal() {
             .unwrap(),
     )
     .unwrap();
-    assert!(v["meta"]["warnings"].is_array());
+    assert!(v["meta"]["warnings"].is_null(), "G7: no copy in meta");
     assert!(v["info"]["federation"]["warnings"].is_array());
     assert!(v["info"].get("deprecations").is_none());
 }
@@ -188,19 +188,18 @@ async fn test_federated_beacon_union() {
         .unwrap();
     let resp = app.oneshot(req).await.unwrap();
     assert_eq!(resp.status(), StatusCode::OK);
-    // ADR-042: federate=true on the Beacon path still works this release, marked deprecated.
-    assert!(resp.headers().get("deprecation").is_some());
+    // G7: `federate=true` on the Beacon path is gone; it is a plain local query (the local
+    // beacon has this variant) and nothing goes to the peer.
+    assert!(resp.headers().get("deprecation").is_none());
     let v: serde_json::Value = serde_json::from_slice(
         &axum::body::to_bytes(resp.into_body(), usize::MAX)
             .await
             .unwrap(),
     )
     .unwrap();
-    assert_eq!(v["response"]["exists"], true);
-    assert!(v["info"]["deprecations"][0]
-        .as_str()
-        .unwrap()
-        .contains("/api/v1/beacon/federated/g_variants"));
+    assert_eq!(v["responseSummary"]["exists"], true);
+    assert!(v["info"]["federation"].is_null());
+    assert!(v["info"]["deprecations"].is_null());
 }
 
 #[test]
@@ -383,7 +382,7 @@ async fn test_federated_beacon_intersection_e2e() {
 
     let req = Request::builder()
         .method(Method::GET)
-        .uri("/g_variants?federate=true&referenceName=1&start=1000&referenceBases=A&alternateBases=T")
+        .uri("/federated/g_variants?referenceName=1&start=1000&referenceBases=A&alternateBases=T")
         .body(axum::body::Body::empty())
         .unwrap();
     let resp = app.oneshot(req).await.unwrap();
@@ -394,7 +393,7 @@ async fn test_federated_beacon_intersection_e2e() {
             .unwrap(),
     )
     .unwrap();
-    assert_eq!(v["response"]["exists"], false);
+    assert_eq!(v["responseSummary"]["exists"], false);
 }
 
 /// Peer mounted under its real public path, endpoint written as in docs/FEDERATION.md
@@ -477,15 +476,15 @@ async fn test_peer_only_variant_found_with_documented_endpoint() {
     let app = local_app_with_peer(peer_url).await;
     let v = get_json(
         app,
-        "/g_variants?federate=true&referenceName=11&start=5227002&referenceBases=T&alternateBases=A",
+        "/federated/g_variants?referenceName=11&start=5227002&referenceBases=T&alternateBases=A",
     )
     .await;
     assert!(
-        v["meta"]["warnings"].is_null(),
+        v["info"]["federation"]["warnings"].is_null(),
         "peer must answer, got warnings {:?}",
-        v["meta"]["warnings"]
+        v["info"]["federation"]["warnings"]
     );
-    assert_eq!(v["response"]["exists"], true);
+    assert_eq!(v["responseSummary"]["exists"], true);
 }
 
 #[tokio::test]
@@ -494,9 +493,9 @@ async fn test_union_count_granularity_sets_exists() {
     let app = local_app_with_peer(peer_url).await;
     let v = get_json(
         app,
-        "/g_variants?federate=true&requestedGranularity=count&referenceName=11&start=5227002&referenceBases=T&alternateBases=A",
+        "/federated/g_variants?requestedGranularity=count&referenceName=11&start=5227002&referenceBases=T&alternateBases=A",
     )
     .await;
-    assert_eq!(v["response"]["count"], 1);
-    assert_eq!(v["response"]["exists"], true);
+    assert_eq!(v["responseSummary"]["numTotalResults"], 1);
+    assert_eq!(v["responseSummary"]["exists"], true);
 }

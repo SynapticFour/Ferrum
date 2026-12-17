@@ -242,9 +242,8 @@ pub fn pathogen_filters(params: &BeaconQueryParams) -> Vec<Value> {
 
 /// Build a minimal Beacon query envelope for federation fan-out.
 ///
-/// Pathogen constraints go out as Beacon v2 `filters`. During the ADR-042 migration
-/// release they are also sent in the old `requestParameters` fields so peers that have
-/// not upgraded yet still answer; the next release sends filters only.
+/// Pathogen constraints go out as Beacon v2 `filters` only. v0.4.x also sent them in
+/// the old `requestParameters` fields for peers older than v0.4.0; v0.5.0 dropped that (G7).
 pub fn query_envelope_from_params(params: &BeaconQueryParams) -> Value {
     json!({
         "meta": { "apiVersion": "v2.0.0" },
@@ -258,10 +257,6 @@ pub fn query_envelope_from_params(params: &BeaconQueryParams) -> Value {
                 "referenceBases": params.reference_bases,
                 "alternateBases": params.alternate_bases,
                 "requestedGranularity": params.granularity,
-                "organism": params.organism,
-                "amrGene": params.amr_gene,
-                "serotype": params.serotype,
-                "minQscore": params.min_qscore,
             }
         }
     })
@@ -287,7 +282,7 @@ mod pathogen_filter_tests {
     use super::*;
 
     #[test]
-    fn envelope_carries_spec_filters_and_legacy_fields() {
+    fn envelope_carries_spec_filters_only() {
         let params = BeaconQueryParams {
             organism: Some("NCBITaxon:666".into()),
             amr_gene: Some("blaNDM-1".into()),
@@ -300,10 +295,12 @@ mod pathogen_filter_tests {
         assert_eq!(filters[1]["id"], "amrGene");
         assert_eq!(filters[1]["operator"], "=");
         assert_eq!(filters[2]["operator"], ">=");
-        assert_eq!(
-            env["query"]["requestParameters"]["organism"],
-            "NCBITaxon:666"
-        );
+        for old in ["organism", "amrGene", "serotype", "minQscore"] {
+            assert!(
+                env["query"]["requestParameters"].get(old).is_none(),
+                "{old}"
+            );
+        }
     }
 
     #[test]
