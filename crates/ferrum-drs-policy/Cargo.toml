@@ -11,8 +11,11 @@ ferrum-core = { path = "../ferrum-core" }
 ferrum-drs = { path = "../ferrum-drs" }
 async-trait = "0.1"
 anyhow = "1"
+base64 = "0.22"
+serde_json = "1"
 
 [dev-dependencies]
+base64 = "0.22"
 ferrum-drs-ext = { path = "../ferrum-drs-ext" }
 axum = "0.7"
 ferrum-storage = { path = "../ferrum-storage", default-features = false }

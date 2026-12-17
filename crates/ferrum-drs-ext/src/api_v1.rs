@@ -248,6 +248,14 @@ pub async fn post_register(
     }
 }
 
+/// A refused create (`ferrum_drs::access::check_object_create`) as this API's error.
+fn create_api_error(e: DrsError) -> IngestApiError {
+    match e {
+        DrsError::Forbidden(m) | DrsError::Unauthorized(m) => IngestApiError::forbidden(m),
+        other => IngestApiError::internal(other.to_string()),
+    }
+}
+
 async fn do_register(
     state: Arc<AppState>,
     auth: Option<Extension<ferrum_core::AuthClaims>>,
@@ -263,28 +271,13 @@ async fn do_register(
         }
     }
 
-    if body.workspace_id.is_some() {
-        if state.access_policies.is_empty() {
-            return Err(IngestApiError::forbidden(
-                "workspace_id: no access policy configured",
-            ));
-        }
-        let req = ferrum_core::CreateRequest {
-            workspace_id: body.workspace_id.as_deref(),
-            auth: auth.as_ref().map(|e| &e.0),
-        };
-        state
-            .access_policies
-            .check_create(&req)
-            .await
-            .map_err(|d| match d {
-                ferrum_core::AccessDenied::MissingBearer(m)
-                | ferrum_core::AccessDenied::Forbidden { message: m, .. } => {
-                    IngestApiError::forbidden(m)
-                }
-                ferrum_core::AccessDenied::Internal(e) => IngestApiError::internal(e.to_string()),
-            })?;
-    }
+    ferrum_drs::access::check_object_create(
+        &state,
+        body.workspace_id.as_deref(),
+        auth.as_ref().map(|e| &e.0),
+    )
+    .await
+    .map_err(create_api_error)?;
 
     let job_id = ulid::Ulid::new().to_string();
     let client_id = body.client_request_id.as_deref();
@@ -307,6 +300,11 @@ async fn do_register(
     let mut self_uris = Vec::new();
     let requester = auth.as_ref().and_then(|e| e.0.sub());
     let r = process_register_items(&state, &body, requester, &mut object_ids, &mut self_uris).await;
+    for id in &object_ids {
+        ferrum_drs::access::record_owner(&state, id, auth.as_ref().map(|e| &e.0))
+            .await
+            .map_err(|e| IngestApiError::internal(e.to_string()))?;
+    }
     match r {
         Ok(()) => {
             let result = json!({
@@ -1377,6 +1375,9 @@ async fn do_ont_ingest(
     auth: Option<Extension<ferrum_core::AuthClaims>>,
 ) -> Result<serde_json::Value, IngestApiError> {
     ensure_ingest_allowed(&state, auth.as_ref())?;
+    ferrum_drs::access::check_object_create(&state, None, auth.as_ref().map(|e| &e.0))
+        .await
+        .map_err(create_api_error)?;
     let storage = state
         .storage
         .clone()
@@ -1525,6 +1526,17 @@ async fn do_ont_ingest(
         }
         raw_id
     };
+
+    let claims = auth.as_ref().map(|e| &e.0);
+    for id in members
+        .iter()
+        .map(|(id, _, _)| id)
+        .chain(std::iter::once(&canonical_id))
+    {
+        ferrum_drs::access::record_owner(&state, id, claims)
+            .await
+            .map_err(IngestApiError::from_drs)?;
+    }
 
     let total_bytes: i64 = members.iter().map(|(_, _, s)| s).sum();
     append_ont_residency_audit(

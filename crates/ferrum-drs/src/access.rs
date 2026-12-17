@@ -178,24 +178,45 @@ pub async fn check_object_metadata_access(
     .await
 }
 
-/// May `auth` create an object bound to `workspace_id`? Runs the registered
-/// policies; with none registered a workspace binding is refused (fail closed).
+/// May `auth` create an object (bound to `workspace_id`, if any)? Runs the
+/// registered policies on every create; with none registered a workspace binding
+/// is refused (fail closed) and everything else is allowed.
 pub async fn check_object_create(
     state: &AppState,
     workspace_id: Option<&str>,
     auth: Option<&AuthClaims>,
 ) -> Result<()> {
-    if workspace_id.is_none() {
-        return Ok(());
-    }
     if state.access_policies.is_empty() {
-        return Err(DrsError::Forbidden(
-            "workspace_id: no access policy configured".into(),
-        ));
+        if workspace_id.is_some() {
+            return Err(DrsError::Forbidden(
+                "workspace_id: no access policy configured".into(),
+            ));
+        }
+        return Ok(());
     }
     state
         .access_policies
         .check_create(&CreateRequest { workspace_id, auth })
         .await
         .map_err(create_denied)
+}
+
+/// Record the creator of a new object: the caller's subject and the team a
+/// registered policy derives for them. Anonymous creates record nothing.
+pub async fn record_owner(
+    state: &AppState,
+    object_id: &str,
+    auth: Option<&AuthClaims>,
+) -> Result<()> {
+    let Some(claims) = auth else {
+        return Ok(());
+    };
+    let Some(sub) = claims.sub() else {
+        return Ok(());
+    };
+    let team = state.access_policies.owner_team(claims);
+    state
+        .repo
+        .set_owner(object_id, Some(sub), team.as_deref())
+        .await
 }

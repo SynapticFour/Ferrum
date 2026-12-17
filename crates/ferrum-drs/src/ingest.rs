@@ -641,6 +641,7 @@ pub async fn process_upload_from_parts(
         StoredSource::Bytes(&data),
     )
     .await?;
+    crate::access::record_owner(&state, &object_id, auth).await?;
 
     if let Some(ref audit) = state.residency_audit {
         let requester = auth.and_then(|c| c.sub());
@@ -819,6 +820,7 @@ pub async fn process_upload_from_spooled(
         StoredSource::File(source_path),
     )
     .await?;
+    crate::access::record_owner(&state, &object_id, auth).await?;
 
     if let Some(ref audit) = state.residency_audit {
         let requester = auth.and_then(|c| c.sub());

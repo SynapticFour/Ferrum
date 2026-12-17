@@ -56,11 +56,11 @@ pub use clock::{clock_status, ClockStatus, DEFAULT_MAX_SKEW_SECS, DEFAULT_NTP_HO
 pub use config::{
     crypt4gh_key_dir, crypt4gh_key_dir_for, default_bind_for_profile, AfricaProfile,
     AggregateStrategy, AppConfig, AuditConfig, AuthConfig, AuthMode, BandwidthConfig,
-    DatabaseConfig, DiscoveryConfig, EmailConfig, EncryptionConfig, FederationConfig, FerrumConfig,
-    FerrumPeerConfig, IngestConfig, MetadataStoreConfig, MultiQCConfig, OperationsConfig,
-    OutbreakConfig, OutbreakPolicy, PowerConfig, PricingConfig, PricingTier, SecurityConfig,
-    ServicesConfig, SolumConfig, StorageConfig, SyncConfig, WesServiceConfig, DEFAULT_BIND,
-    EDGE_DEFAULT_BIND,
+    DatabaseConfig, DiscoveryConfig, DrsConfig, DrsIsolationConfig, DrsIsolationMode, EmailConfig,
+    EncryptionConfig, FederationConfig, FerrumConfig, FerrumPeerConfig, IngestConfig,
+    MetadataStoreConfig, MultiQCConfig, OperationsConfig, OutbreakConfig, OutbreakPolicy,
+    PowerConfig, PricingConfig, PricingTier, SecurityConfig, ServicesConfig, SolumConfig,
+    StorageConfig, SyncConfig, WesServiceConfig, DEFAULT_BIND, EDGE_DEFAULT_BIND,
 };
 pub use db::DatabasePool;
 pub use denied_audit::{

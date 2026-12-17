@@ -72,6 +72,60 @@ pub struct FerrumConfig {
     /// Residency audit extras (denied events, anonymous IP minimization). ADR-032.
     #[serde(default)]
     pub audit: AuditConfig,
+    /// DRS object rules (ADR-043). Env: `FERRUM_DRS__ISOLATION__MODE`, …
+    #[serde(default)]
+    pub drs: DrsConfig,
+}
+
+/// DRS settings beyond the GA4GH specification.
+#[derive(Debug, Clone, Deserialize, Default)]
+#[serde(default)]
+pub struct DrsConfig {
+    /// Who may see objects created by whom (owner isolation, e.g. BRA standalone).
+    pub isolation: DrsIsolationConfig,
+}
+
+/// Owner isolation for DRS objects, the same modes as BRA's `ISOLATION_MODE`:
+/// - `off` (default): no owner rule; workspaces and datasets decide as before.
+/// - `user`: callers see objects they created.
+/// - `team`: callers see objects created by anyone in their team.
+/// - `open`: everyone sees everything (development and demos only).
+///
+/// The team comes from the token in BRA's order: the first `AffiliationAndRole`
+/// visa (`org:<value>`), the first group in `groups_claim` (prefixed with
+/// `groups_prefix`), the organisation claim (`org:<value>`), else `user:<sub>`.
+/// Set the claim names to BRA's IdP profile so both compute the same team.
+/// Objects without a recorded owner are hidden unless the mode is `open`; admins
+/// see everything.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(default)]
+pub struct DrsIsolationConfig {
+    pub mode: DrsIsolationMode,
+    pub groups_claim: String,
+    pub groups_prefix: String,
+    pub organization_claim: String,
+}
+
+impl Default for DrsIsolationConfig {
+    fn default() -> Self {
+        Self {
+            mode: DrsIsolationMode::Off,
+            groups_claim: "groups".into(),
+            groups_prefix: "group:".into(),
+            organization_claim: "organization".into(),
+        }
+    }
+}
+
+/// See [`DrsIsolationConfig`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum DrsIsolationMode {
+    #[default]
+    Off,
+    User,
+    Team,
+    Open,
 }
 
 /// Residency audit operator knobs (ADR-031 / ADR-032).

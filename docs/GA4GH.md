@@ -90,6 +90,49 @@ With external auth, Visas that Ferrum fetches from the issuer's UserInfo endpoin
 
 `POST /ga4gh/drs/v1/objects` does not accept a caller-supplied `access_url`. `create_object_with_id` writes `access_url` as `https://{FERRUM_DRS_HOSTNAME}/ga4gh/drs/v1/objects/{id}/access/{access_id}`. `FERRUM_PUBLIC_BASE_URL` is a separate public prefix (htsget tickets and other links). It does not replace that hostname. To publish a GIAB file, register a catalog object whose bytes contain the NCBI URL (`storage_backend=local`), or `POST /api/v1/ingest/register` with `kind: "url"` so the external URL is the storage key. The DRS access method URL is still the Ferrum access URL, not the GIAB URL.
 
+### Who sees which object
+
+`GET /objects/{id}`, the byte paths and the catalog `GET /api/v1/drs/objects` apply the same rules. The catalog leaves out what the caller may not see, and `offset`/`limit` count visible objects. The rules are registered access policies (ADR-043, crate `ferrum-drs-policy`):
+
+- an object bound to a dataset needs a dataset grant (Passport visa or ADS);
+- an object bound to a workspace needs membership;
+- Outbreak Mode and Solum consent apply when they are configured;
+- owner isolation applies when `[drs.isolation]` is set (below).
+
+Without any policy, bound objects are refused (fail closed).
+
+### Owner isolation (`[drs.isolation]`, BRA standalone)
+
+Ferrum records who created each object: the caller's subject and team. `[drs.isolation] mode` decides who sees it. The modes are the same as BRA's `ISOLATION_MODE`:
+
+| `mode` | Who sees an object |
+|---|---|
+| `off` (default) | No owner rule. Datasets and workspaces decide as above. |
+| `user` | The caller who created it. |
+| `team` | Anyone in the creator's team. |
+| `open` | Everyone (development and demos only). |
+
+In `user` and `team` mode:
+- creating an object needs a signed-in caller;
+- objects without a recorded owner (created before this release, or anonymously) stay hidden;
+- admins (`ferrum:admin`) see everything.
+
+The team comes from the token, in BRA's order:
+1. the first `AffiliationAndRole` visa → `org:<value>`
+2. the first entry of `groups_claim`, prefixed with `groups_prefix`
+3. `organization_claim` → `org:<value>`
+4. otherwise `user:<sub>`, a team of one
+
+Set the claim names to the values of BRA's IdP profile, so that both compute the same team:
+
+```toml
+[drs.isolation]
+mode = "team"                      # FERRUM_DRS__ISOLATION__MODE
+groups_claim = "groups"            # FERRUM_DRS__ISOLATION__GROUPS_CLAIM
+groups_prefix = "group:"           # FERRUM_DRS__ISOLATION__GROUPS_PREFIX
+organization_claim = "organization" # FERRUM_DRS__ISOLATION__ORGANIZATION_CLAIM
+```
+
 ### Versioned ingest API (Lab Kit / automation)
 
 Stable routes on the **gateway** (same auth as DRS). Errors: JSON `{ "code", "message", "details?" }`. Reference: [INGEST-LAB-KIT.md](INGEST-LAB-KIT.md).

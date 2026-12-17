@@ -128,6 +128,7 @@ pub async fn post_object(
         }
     }
     let id = state.repo.create_object(&req).await?;
+    ferrum_drs::access::record_owner(&state, &id, auth.as_ref().map(|e| &e.0)).await?;
     // JSON create must trigger the same Beacon/htsget hooks as multipart ingest (N4 / UPSTREAM).
     ferrum_drs::pipeline_hooks::schedule_post_ingest_hooks(
         state.clone(),

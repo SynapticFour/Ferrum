@@ -225,6 +225,37 @@ impl DrsRepo {
         Ok(row.and_then(|r| r.0))
     }
 
+    /// Who created this object: `(owner_sub, owner_team)`, both `None` for objects
+    /// created before ADR-043 step 5 or without a signed-in caller.
+    pub async fn get_owner(&self, object_id: &str) -> Result<(Option<String>, Option<String>)> {
+        let row: Option<(Option<String>, Option<String>)> = pool_query!(self, |p| {
+            sqlx::query_as("SELECT owner_sub, owner_team FROM drs_objects WHERE id = $1")
+                .bind(object_id)
+                .fetch_optional(p)
+                .await
+        })?;
+        Ok(row.unwrap_or((None, None)))
+    }
+
+    /// Record who created this object (set once, right after creation).
+    pub async fn set_owner(
+        &self,
+        object_id: &str,
+        owner_sub: Option<&str>,
+        owner_team: Option<&str>,
+    ) -> Result<()> {
+        pool_query!(self, |p| {
+            sqlx::query("UPDATE drs_objects SET owner_sub = $1, owner_team = $2 WHERE id = $3")
+                .bind(owner_sub)
+                .bind(owner_team)
+                .bind(object_id)
+                .execute(p)
+                .await
+                .map(|r| r.rows_affected())
+        })?;
+        Ok(())
+    }
+
     /// Link a DRS object to a published ADS dataset id.
     pub async fn set_dataset_id(&self, object_id: &str, dataset_id: &str) -> Result<()> {
         let rows = match &self.pool {
