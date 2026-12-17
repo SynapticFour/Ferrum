@@ -36,6 +36,10 @@ Ferrum-Lab-Kit wraps the same script (`lab-kit build image`). Override cargo fea
 
 `FERRUM_GATEWAY_FEATURES` always implies `--no-default-features`.
 
+## Data directory
+
+Every image has an empty `/data` (with `/data/objects`) owned by the nonroot user (65532). Mount a named volume there and point SQLite and local storage at it (`FERRUM_DATABASE__SQLITE_PATH=/data/ferrum.db`, `FERRUM_STORAGE__BASE_PATH=/data/objects`). Docker gives a new named volume the image's permissions, so neither root nor an init container is needed. A bind mount keeps the host's permissions: make it writable for uid 65532.
+
 ## Docker build args (`deploy/Dockerfile` and `deploy/Dockerfile.gateway`)
 
 | ARG | Meaning |
