@@ -96,6 +96,7 @@ async fn encrypted_app() -> (AppState, tempfile::TempDir, String) {
         require_passport_for_bytes: false,
         metadata_store_enabled: false,
         pipeline: ferrum_core::PipelineConfig::default(),
+        object_events: Default::default(),
     };
     (state, tmp, header)
 }
@@ -280,6 +281,7 @@ async fn each_object_opens_with_the_server_key_stored_on_that_object() {
         require_passport_for_bytes: false,
         metadata_store_enabled: false,
         pipeline: ferrum_core::PipelineConfig::default(),
+        object_events: Default::default(),
     };
     for (object_id, payload) in [("file-a", &b"payload-a"[..]), ("file-b", &b"payload-b"[..])] {
         let req = Request::builder()

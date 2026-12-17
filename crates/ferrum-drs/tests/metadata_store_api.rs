@@ -59,6 +59,7 @@ fn enabled_state(pool: FerrumPool) -> AppState {
         require_passport_for_bytes: false,
         metadata_store_enabled: true,
         pipeline: Default::default(),
+        object_events: Default::default(),
     }
 }
 

@@ -69,6 +69,7 @@ async fn base_state() -> (AppState, tempfile::TempDir, Arc<DrsRepo>) {
         require_passport_for_bytes: false,
         metadata_store_enabled: false,
         pipeline: ferrum_core::PipelineConfig::default(),
+        object_events: Default::default(),
     };
     (state, tmp, repo)
 }

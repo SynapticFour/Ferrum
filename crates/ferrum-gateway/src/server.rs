@@ -508,10 +508,17 @@ pub async fn run_gateway_server() -> Result<(), Box<dyn std::error::Error + Send
                 .as_ref()
                 .map(|c| c.pipeline.clone())
                 .unwrap_or_default(),
+            object_events: ferrum_core::ObjectEventHooks::new(),
         })
     } else {
         None
     };
+    // DRS × Beacon: index new VCF objects (ADR-043 hook; DRS does not depend on Beacon).
+    let drs_state = drs_state.map(|mut s| {
+        let indexer = Arc::new(ferrum_drs_beacon::VcfBeaconIndexer::for_drs(&s));
+        s.object_events.push(indexer);
+        s
+    });
 
     let htsget_state = drs_state.as_ref().map(|s| {
         Arc::new(ferrum_htsget::HtsgetState {

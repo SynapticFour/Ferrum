@@ -10,8 +10,8 @@
 use crate::presign::S3Presigner;
 use crate::repo::DrsRepo;
 use ferrum_core::{
-    BackgroundWorkGate, DeniedAuditSink, IngestConfig, OutbreakService, PipelineConfig,
-    ProvenanceStore, ResidencyAuditLog,
+    BackgroundWorkGate, DeniedAuditSink, IngestConfig, ObjectEventHooks, OutbreakService,
+    PipelineConfig, ProvenanceStore, ResidencyAuditLog,
 };
 use ferrum_storage::{BandwidthMonitor, ObjectStorage, TransferQueue};
 use std::path::PathBuf;
@@ -56,6 +56,8 @@ pub struct AppState {
     pub require_passport_for_bytes: bool,
     /// When true, `/api/v1/metadata/*` is enabled (set by gateway from `[metadata_store]`).
     pub metadata_store_enabled: bool,
-    /// Post-ingest QC / Beacon / htsget automation (Phase 5).
+    /// Post-ingest QC / htsget automation (Phase 5).
     pub pipeline: PipelineConfig,
+    /// Hooks called after an object is created (ADR-043), e.g. Beacon VCF indexing.
+    pub object_events: ObjectEventHooks,
 }

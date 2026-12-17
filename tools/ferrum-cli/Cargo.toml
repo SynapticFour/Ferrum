@@ -14,6 +14,7 @@ path = "src/main.rs"
 
 [dependencies]
 ferrum-drs = { path = "../../crates/ferrum-drs" }
+ferrum-drs-beacon = { path = "../../crates/ferrum-drs-beacon" }
 ferrum-crypt4gh = { path = "../../crates/ferrum-crypt4gh" }
 ferrum-beacon = { path = "../../crates/ferrum-beacon" }
 ferrum-ont = { path = "../../crates/ferrum-ont" }
