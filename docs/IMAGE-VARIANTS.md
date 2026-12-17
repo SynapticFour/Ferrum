@@ -9,6 +9,7 @@ Lab Kit and operators should **select a published variant**, not compile an ad-h
 | **full** | default (`full`) | Beacon, DRS, htsget, WES, TES, TRS, Passports, discovery, `/admin`, … | `:<sha>`, `:<sha>-full`, `:latest`, `:full`, version tags |
 | **edge** | `--no-default-features --features edge` | DRS + Beacon + htsget + Crypt4GH on SQLite | `:<sha>-edge`, `:edge` |
 | **edge-infra** | `--no-default-features --features edge,external-auth` | edge + ga4gh-infra clearinghouse + service-registry | `:<sha>-edge-infra`, `:edge-infra` |
+| **drs** | `--no-default-features --features profile-drs` | ADR-043 profile `drs`: DRS 1.4, Ferrum DRS API (`/api/v1/drs`, ingest, metadata, sync), Crypt4GH, auth; SQLite or Postgres. No Beacon, htsget, WES, TES, TRS. Used by BRA standalone. | `:<sha>-drs`, `:drs`, `:<tag>-drs` |
 | **full-infra** | default `full` + `--features external-auth,tes-docker` | full surfaces **plus** broker Passport clearinghouse / service-registry hooks **and** Bollard TES | `:<sha>-full-infra`, `:full-infra`, `:<tag>-full-infra` |
 
 `:<sha>` without a suffix is always **full** (backward compatible).
@@ -17,7 +18,7 @@ Lab Kit and operators should **select a published variant**, not compile an ad-h
 
 htsget is part of **edge** at compile time; Lab Kit `field-edge` still sets `FERRUM_SERVICES__ENABLE_HTSGET=false` so the route is off. Since ADR-043 step 4, Beacon (with federation, reference data, Outbreak and residency routes) and htsget are gateway features (`beacon`, `htsget`), both in `full` and `edge`; `--no-default-features --features edge` is unchanged.
 
-**Profile `drs` (ADR-043, not published yet):** `--no-default-features --features profile-drs` builds DRS 1.4, the Ferrum DRS API (`/api/v1/drs`, `/api/v1/ingest`, `/api/v1/metadata`, `/api/v1/sync`), Crypt4GH and auth on SQLite or Postgres, without Beacon, htsget, federation, reference data, WES, TES or TRS. Every other service path answers 404. CI proof: job `profile-drs` in `ci.yml` (`deploy/scripts/ci-profile-drs.sh`). The image and binary follow in phase 1 step 5.
+**Profile `drs` (ADR-043):** the **drs** image. `--no-default-features --features profile-drs` builds DRS 1.4, the Ferrum DRS API (`/api/v1/drs`, `/api/v1/ingest`, `/api/v1/metadata`, `/api/v1/sync`), Crypt4GH and auth on SQLite or Postgres, without Beacon, htsget, federation, reference data, WES, TES or TRS. Every other service path answers 404. CI proof: job `profile-drs` in `ci.yml` (`deploy/scripts/ci-profile-drs.sh`). Owner isolation for BRA standalone: `[drs.isolation]` in [GA4GH.md](GA4GH.md#owner-isolation-drsisolation-bra-standalone).
 
 ## Local / custom architecture
 
@@ -39,7 +40,7 @@ Ferrum-Lab-Kit wraps the same script (`lab-kit build image`). Override cargo fea
 
 | ARG | Meaning |
 |-----|---------|
-| `FERRUM_VARIANT` | `full` (default), `edge`, `edge-infra`, `full-infra` |
+| `FERRUM_VARIANT` | `full` (default), `edge`, `edge-infra`, `full-infra`, `drs` |
 | `FERRUM_GATEWAY_FEATURES` | Optional cargo feature list; overrides `FERRUM_VARIANT` |
 | `TARGETARCH` | `amd64` / `arm64` (BuildKit). Selects musl target in `deploy/Dockerfile`. |
 | `FERRUM_GIT_SHA` | Recorded as `FERRUM_BUILD__GIT_SHA` |

@@ -7,9 +7,9 @@ on:
   workflow_dispatch:
     inputs:
       variants:
-        description: "JSON array of gateway variants (full|edge|edge-infra|full-infra). Showcase pin is edge-infra. Dispatch default omits full-infra; pass [\"full-infra\"] to build only it. A v* tag publishes all four."
+        description: "JSON array of gateway variants (full|edge|edge-infra|full-infra|drs). Showcase pin is edge-infra. Dispatch default omits full-infra; pass [\"full-infra\"] to build only it. A v* tag publishes all five."
         required: false
-        default: '["full","edge","edge-infra"]'
+        default: '["full","edge","edge-infra","drs"]'
         type: string
 
 permissions:
@@ -33,7 +33,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        variant: ${{ fromJSON(github.event_name == 'workflow_dispatch' && github.event.inputs.variants || '["full","edge","edge-infra","full-infra"]') }}
+        variant: ${{ fromJSON(github.event_name == 'workflow_dispatch' && github.event.inputs.variants || '["full","edge","edge-infra","full-infra","drs"]') }}
         arch: [amd64, arm64]
     steps:
       - uses: actions/checkout@v7
@@ -83,7 +83,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        variant: ${{ fromJSON(github.event_name == 'workflow_dispatch' && github.event.inputs.variants || '["full","edge","edge-infra","full-infra"]') }}
+        variant: ${{ fromJSON(github.event_name == 'workflow_dispatch' && github.event.inputs.variants || '["full","edge","edge-infra","full-infra","drs"]') }}
     steps:
       # Exact names: a pattern like gateway-digest-full-* also matches full-infra.
       - uses: actions/download-artifact@v8
