@@ -4,6 +4,8 @@ All notable changes to this project will be documented in this file. The format 
 
 ## [Unreleased]
 
+- **ADR-043 phase 1, step 1: object-event hooks; DRS no longer depends on Beacon.** `ferrum-core` gets the first hook trait, `ObjectEvents` (`object_created`), and DRS calls the hooks registered in its state after ingest. Beacon indexing of new VCF objects moves from `ferrum_drs::pipeline_hooks` into the new crate `ferrum-drs-beacon` (`VcfBeaconIndexer`, `index_stored_vcf`), which the gateway registers as a hook and the CLI and the ADS publish path call directly. Behaviour is unchanged; `cargo tree -p ferrum-drs` no longer contains `ferrum-beacon`.
+
 ## [0.5.0] - 2026-12-17
 
 Tag `v0.5.0`. **Breaking:** the ADR-042 deprecated forms announced in v0.4.0 are removed (G7): Ferrum-only endpoints answer only under `/api/v1`, and the Beacon v0.4.x legacy forms and response fields are gone (details below). Clients that still call the old paths get 404 or 405. crypt4gh-rs v0.4.1-s4.4. Pins: Solum v0.1.4 (was v0.1.3), ga4gh-infra 0.2.16, HelixTest v0.2.1. Consumers checked before this release: BRA v0.2.17, Ferrum-GA4GH-Demo `68b1b5c`, HelixTest edge fixture, Lab Kit and Showcase use the new paths. Helm, `deploy/.env.example` and the demo compose keep the published v0.4.1 images until the image workflow publishes this tag.

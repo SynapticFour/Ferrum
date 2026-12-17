@@ -183,7 +183,7 @@ pub async fn pipeline_index_beacon(
         .map_err(|e| e.to_string())?;
     // ADR-041: uploads are Crypt4GH by default; decrypt through a pipe with the node key.
     let key_dir = ferrum_core::crypt4gh_key_dir(&cfg);
-    let n = ferrum_drs::pipeline_hooks::index_stored_vcf(
+    let n = ferrum_drs_beacon::index_stored_vcf(
         &repo,
         object_id,
         &dataset,

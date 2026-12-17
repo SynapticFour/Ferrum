@@ -26,6 +26,7 @@ pub mod pool;
 pub mod userinfo_visas;
 #[cfg(feature = "libdeflate")]
 pub use noodles_bgzf;
+pub mod hooks;
 pub mod ops;
 pub mod organism;
 pub mod outbreak;
@@ -81,6 +82,7 @@ pub use edge_accounts::{
 pub use error::{FerrumError, Result};
 pub use gisaid::{missing_gisaid_fields, validate_gisaid_metadata, GISAID_REQUIRED_FIELDS};
 pub use health::{health_router, set_health_clock_config, set_health_data_path};
+pub use hooks::{ObjectCreated, ObjectEventHooks, ObjectEvents};
 pub use ops::{
     create_field_backup, resolve_sqlite_path, restore_field_backup, verify_local_checksums,
     BackupManifest, IntegrityReport, PlaintextOpener,

@@ -50,6 +50,7 @@ async fn app(root: &std::path::Path, encrypt: bool) -> axum::Router {
         require_passport_for_bytes: false,
         metadata_store_enabled: false,
         pipeline: ferrum_core::PipelineConfig::default(),
+        object_events: Default::default(),
     };
     if encrypt {
         ferrum_drs::ingest::prepare_node_key(&state, true)

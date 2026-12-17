@@ -214,7 +214,7 @@ pub async fn index_variants_for_publish(
         .map(|(_, _, enc)| enc)
         .unwrap_or(false);
     let key_dir = ferrum_core::crypt4gh_key_dir(config);
-    match ferrum_drs::pipeline_hooks::index_stored_vcf(
+    match ferrum_drs_beacon::index_stored_vcf(
         &drs,
         object_id,
         ads_dataset_id,

@@ -67,6 +67,7 @@ async fn unbound_object_state(require_passport_for_bytes: bool) -> (AppState, te
         require_passport_for_bytes,
         metadata_store_enabled: false,
         pipeline: ferrum_core::PipelineConfig::default(),
+        object_events: Default::default(),
     };
     (state, tmp)
 }

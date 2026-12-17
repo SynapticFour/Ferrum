@@ -101,6 +101,7 @@ async fn outbreak_drs_state() -> AppState {
         require_passport_for_bytes: false,
         metadata_store_enabled: false,
         pipeline: ferrum_core::PipelineConfig::default(),
+        object_events: Default::default(),
     }
 }
 

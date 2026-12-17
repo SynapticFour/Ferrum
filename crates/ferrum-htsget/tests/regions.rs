@@ -85,6 +85,7 @@ async fn fixture() -> Fixture {
         require_passport_for_bytes: false,
         metadata_store_enabled: false,
         pipeline: ferrum_core::PipelineConfig::default(),
+        object_events: Default::default(),
     };
     let htsget = Arc::new(HtsgetState {
         repo: repo.clone(),

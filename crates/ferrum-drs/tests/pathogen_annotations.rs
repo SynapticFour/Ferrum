@@ -72,6 +72,7 @@ async fn setup(ingest_require_auth: bool) -> (axum::Router, sqlx::SqlitePool, Ar
         require_passport_for_bytes: false,
         metadata_store_enabled: false,
         pipeline: ferrum_core::PipelineConfig::default(),
+        object_events: Default::default(),
     };
     (ingest_api_v1_router(Arc::new(state)), pool, repo)
 }
