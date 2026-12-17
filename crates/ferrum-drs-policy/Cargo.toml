@@ -13,6 +13,8 @@ async-trait = "0.1"
 anyhow = "1"
 
 [dev-dependencies]
+ferrum-drs-ext = { path = "../ferrum-drs-ext" }
+axum = "0.7"
 ferrum-storage = { path = "../ferrum-storage", default-features = false }
 tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
 sqlx = { version = "0.9", features = ["runtime-tokio", "sqlite"] }

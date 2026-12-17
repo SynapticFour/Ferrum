@@ -2186,8 +2186,10 @@ version = "0.5.0"
 dependencies = [
  "anyhow",
  "async-trait",
+ "axum",
  "ferrum-core",
  "ferrum-drs",
+ "ferrum-drs-ext",
  "ferrum-storage",
  "serde_json",
  "sqlx",
