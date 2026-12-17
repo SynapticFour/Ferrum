@@ -5,6 +5,7 @@ All notable changes to this project will be documented in this file. The format 
 ## [Unreleased]
 
 - **ADR-043 phase 1, step 1: object-event hooks; DRS no longer depends on Beacon.** `ferrum-core` gets the first hook trait, `ObjectEvents` (`object_created`), and DRS calls the hooks registered in its state after ingest. Beacon indexing of new VCF objects moves from `ferrum_drs::pipeline_hooks` into the new crate `ferrum-drs-beacon` (`VcfBeaconIndexer`, `index_stored_vcf`), which the gateway registers as a hook and the CLI and the ADS publish path call directly. Behaviour is unchanged; `cargo tree -p ferrum-drs` no longer contains `ferrum-beacon`.
+- **ADR-043 phase 1, step 2: new crate `ferrum-drs-ext`; `ferrum-drs` carries the GA4GH spec and the DRS library only.** Everything under `/api/v1/drs` moves to `ferrum-drs-ext`: ingest jobs and chunked uploads, ONT ingest, metadata store, field sync, the object list/write/provenance/bundle handlers and the ingest file/url/batch handlers, plus the combined OpenAPI document (`DrsApiDoc`, `EXT_OPERATIONS`) and `routers()`. `ferrum-drs` keeps the spec handlers, the upload, streaming and access engine as a library, and a new `spec_router()`; it no longer depends on `ferrum-ont` or `ferrum-meta-connect` (`cargo tree -p ferrum-drs`: core, crypt4gh, storage). Pure move: routes, responses and the published OpenAPI documents are unchanged.
 
 ## [0.5.0] - 2026-12-17
 

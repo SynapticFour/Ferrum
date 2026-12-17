@@ -10,12 +10,12 @@
 use crate::metadata::{
     link_object_metadata_ref, store_ferrum_meta_bundle_versioned, unlink_object_metadata_ref,
 };
-use crate::state::AppState;
 use axum::extract::{Extension, Path as AxPath, Query, State};
 use axum::http::{HeaderMap, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing::get;
 use axum::{Json, Router};
+use ferrum_drs::state::AppState;
 use ferrum_meta_connect::{submission_alias, validate_submission, MetaProfile};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -102,36 +102,36 @@ impl ApiError {
         }
     }
 
-    fn from_drs(e: crate::error::DrsError) -> Self {
+    fn from_drs(e: ferrum_drs::error::DrsError) -> Self {
         match e {
-            crate::error::DrsError::NotFound(m) => Self::not_found(m),
-            crate::error::DrsError::Unauthorized(m) => Self {
+            ferrum_drs::error::DrsError::NotFound(m) => Self::not_found(m),
+            ferrum_drs::error::DrsError::Unauthorized(m) => Self {
                 status: StatusCode::UNAUTHORIZED,
                 code: "unauthorized",
                 message: m,
                 details: None,
             },
-            crate::error::DrsError::Forbidden(m) => Self::forbidden(m),
-            crate::error::DrsError::Validation(m) => Self::validation(m),
-            crate::error::DrsError::Conflict(m) => Self::conflict(m),
-            crate::error::DrsError::TransferQueued(m) => Self {
+            ferrum_drs::error::DrsError::Forbidden(m) => Self::forbidden(m),
+            ferrum_drs::error::DrsError::Validation(m) => Self::validation(m),
+            ferrum_drs::error::DrsError::Conflict(m) => Self::conflict(m),
+            ferrum_drs::error::DrsError::TransferQueued(m) => Self {
                 status: StatusCode::TOO_MANY_REQUESTS,
                 code: "transfer_queued",
                 message: m,
                 details: None,
             },
-            crate::error::DrsError::Database(se) => Self::internal(se.to_string()),
-            crate::error::DrsError::Other(o) => Self::internal(o.to_string()),
+            ferrum_drs::error::DrsError::Database(se) => Self::internal(se.to_string()),
+            ferrum_drs::error::DrsError::Other(o) => Self::internal(o.to_string()),
         }
     }
 
     fn from_store(
-        e: crate::error::DrsError,
+        e: ferrum_drs::error::DrsError,
         document: &Value,
         profile: Option<MetaProfile>,
     ) -> Self {
         match e {
-            crate::error::DrsError::Validation(m)
+            ferrum_drs::error::DrsError::Validation(m)
                 if m.contains("ferrum-meta validation failed") =>
             {
                 let report = validate_submission(document, profile);

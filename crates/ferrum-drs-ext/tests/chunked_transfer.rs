@@ -5,8 +5,8 @@ use ferrum_core::{FerrumPool, ResidencyAuditLog};
 use ferrum_drs::checkpoint::{create_checkpoint, load_checkpoint, update_checkpoint_progress};
 use ferrum_drs::handlers::get_object_stream;
 use ferrum_drs::ingest::{process_upload_from_parts, ParsedMultipartUpload};
-use ferrum_drs::ingest_chunk::process_chunked_upload_from_parts;
 use ferrum_drs::state::AppState;
+use ferrum_drs_ext::ingest_chunk::process_chunked_upload_from_parts;
 use ferrum_storage::{
     BandwidthClass, BandwidthMonitor, LocalStorage, ObjectStorage, TransferQueue,
 };

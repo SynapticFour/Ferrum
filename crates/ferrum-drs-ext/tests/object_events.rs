@@ -66,7 +66,7 @@ async fn ingest_calls_object_created_hooks() {
         },
         object_events: ObjectEventHooks::new().with(recorder.clone()),
     };
-    let app = ferrum_drs::routers(state).ext;
+    let app = ferrum_drs_ext::routers(state).ext;
 
     let boundary = "hook-test";
     let body = format!(

@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //! ferrum-meta bundle validation and persistence at ingest.
 
-use crate::error::DrsError;
-use crate::repo::DrsRepo;
+use ferrum_drs::error::DrsError;
+use ferrum_drs::repo::DrsRepo;
 use ferrum_meta_connect::{detect_profile, submission_alias, validate_submission, MetaProfile};
 use serde_json::Value;
 

@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Resumable chunked upload ingest (`POST /api/v1/ingest/upload/chunk`).
 
-use crate::checkpoint::{
+use ferrum_drs::checkpoint::{
     create_checkpoint, delete_checkpoint, load_checkpoint, purge_stale_upload_sessions,
     update_checkpoint_progress, UPLOAD_SESSION_TTL_SECS,
 };
-use crate::error::{DrsError, Result};
-use crate::ingest::{process_upload_from_spooled, ParsedMultipartUpload};
-use crate::state::AppState;
+use ferrum_drs::error::{DrsError, Result};
+use ferrum_drs::ingest::{process_upload_from_spooled, ParsedMultipartUpload};
+use ferrum_drs::state::AppState;
 use ferrum_storage::{BandwidthClass, TransferDirection};
 use serde::Serialize;
 use sha2::{Digest, Sha256};

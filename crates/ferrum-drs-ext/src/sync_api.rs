@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 //! HTTP API for field sync queue (`/api/v1/sync/*`).
 
-use crate::state::AppState;
 use axum::extract::{Query, State};
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use ferrum_core::{enqueue_all_local, enqueue_object, list_queue_items, FerrumConfig, SyncConfig};
+use ferrum_drs::state::AppState;
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 

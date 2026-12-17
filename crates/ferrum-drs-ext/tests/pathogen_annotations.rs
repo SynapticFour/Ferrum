@@ -6,10 +6,10 @@ use axum::body::Body;
 use axum::http::{Request, StatusCode};
 use ferrum_core::dialect::sql_pathogen_count;
 use ferrum_core::{DbDialect, FerrumPool, OrganismFilter};
-use ferrum_drs::api_v1::ingest_api_v1_router;
 use ferrum_drs::repo::DrsRepo;
 use ferrum_drs::types::CreateObjectRequest;
 use ferrum_drs::AppState;
+use ferrum_drs_ext::api_v1::ingest_api_v1_router;
 use std::sync::Arc;
 use tower::ServiceExt;
 
