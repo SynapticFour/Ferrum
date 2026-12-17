@@ -249,25 +249,25 @@ pub fn app(
                     app,
                     "/ga4gh/drs/v1",
                     "/api/v1/drs",
-                    ferrum_drs::routers(state.clone()),
+                    ferrum_drs_ext::routers(state.clone()),
                 );
                 app = app.nest(
                     "/api/v1/ingest",
-                    ferrum_drs::ingest_api_v1_router(std::sync::Arc::new(state.clone())),
+                    ferrum_drs_ext::ingest_api_v1_router(std::sync::Arc::new(state.clone())),
                 );
                 app = app.nest(
                     "/api/v1/sync",
-                    ferrum_drs::sync_api_router(std::sync::Arc::new(state.clone())),
+                    ferrum_drs_ext::sync_api_router(std::sync::Arc::new(state.clone())),
                 );
                 if cfg.map(|c| c.metadata_store.enabled).unwrap_or(false) {
                     app = app.nest(
                         "/api/v1/metadata",
-                        ferrum_drs::metadata_api_router(std::sync::Arc::new(state.clone())),
+                        ferrum_drs_ext::metadata_api_router(std::sync::Arc::new(state.clone())),
                     );
                 } else {
                     app = app.nest(
                         "/api/v1/metadata",
-                        ferrum_drs::metadata_api_router_disabled(),
+                        ferrum_drs_ext::metadata_api_router_disabled(),
                     );
                 }
             }
@@ -276,16 +276,19 @@ pub fn app(
                     app,
                     "/ga4gh/drs/v1",
                     "/api/v1/drs",
-                    ferrum_drs::routers_unconfigured(),
+                    ferrum_drs_ext::routers_unconfigured(),
                 );
                 app = app.nest(
                     "/api/v1/ingest",
-                    ferrum_drs::ingest_api_v1_router_unconfigured(),
+                    ferrum_drs_ext::ingest_api_v1_router_unconfigured(),
                 );
-                app = app.nest("/api/v1/sync", ferrum_drs::sync_api_router_unconfigured());
+                app = app.nest(
+                    "/api/v1/sync",
+                    ferrum_drs_ext::sync_api_router_unconfigured(),
+                );
                 app = app.nest(
                     "/api/v1/metadata",
-                    ferrum_drs::metadata_api_router_disabled(),
+                    ferrum_drs_ext::metadata_api_router_disabled(),
                 );
             }
         }
@@ -804,7 +807,7 @@ pub async fn run(
                 )
                 .await
                 {
-                    ferrum_drs::ingest_chunk::purge_upload_assemblies(&tokens).await;
+                    ferrum_drs_ext::ingest_chunk::purge_upload_assemblies(&tokens).await;
                     if let Some(ref st) = storage {
                         for token in tokens {
                             let _ = st.delete(&format!("drs/uploads/{token}")).await;

@@ -6,9 +6,9 @@
 
 use axum::body::Body;
 use ferrum_core::{FerrumPool, ResidencyAuditLog};
-use ferrum_drs::ingest_api_v1_router;
 use ferrum_drs::repo::DrsRepo;
 use ferrum_drs::AppState;
+use ferrum_drs_ext::ingest_api_v1_router;
 use http::Request;
 use sqlx::SqlitePool;
 use std::sync::Arc;

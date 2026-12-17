@@ -117,7 +117,7 @@ Also:
 
 - Auth gates consistent with ingest / analyze roles
 - Soft feature flag: if disabled, routes **501**
-- Tests: `crates/ferrum-drs/tests/metadata_store_api.rs`
+- Tests: `crates/ferrum-drs-ext/tests/metadata_store_api.rs`
 
 **Exit:** curl/CLI can store and retrieve a submission without going through file ingest. ✅
 

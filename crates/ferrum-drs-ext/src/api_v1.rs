@@ -2,19 +2,19 @@
 //! Lab Kit–oriented versioned ingest API (`/api/v1/ingest/*`).
 //! Structured JSON errors: `code`, `message`, optional `details`.
 
-use crate::error::DrsError;
-use crate::ingest::{process_upload_from_spooled, ParsedMultipartUpload};
 use crate::ingest_chunk::process_chunked_upload_from_parts;
 use crate::metadata::{link_object_metadata_ref, provenance_destination, store_ferrum_meta_bundle};
-use crate::state::AppState;
-use crate::types::{ChecksumInput, CreateObjectRequest};
-use crate::uri;
 use axum::extract::{DefaultBodyLimit, Extension, Multipart, Path as AxPath, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::Json;
 use axum::Router;
+use ferrum_drs::error::DrsError;
+use ferrum_drs::ingest::{process_upload_from_spooled, ParsedMultipartUpload};
+use ferrum_drs::state::AppState;
+use ferrum_drs::types::{ChecksumInput, CreateObjectRequest};
+use ferrum_drs::uri;
 use ferrum_meta_connect::{parse_submission_document, MetaProfile};
 use futures_util::StreamExt;
 use serde::{Deserialize, Serialize};
@@ -216,7 +216,7 @@ pub struct IngestJobResponse {
     pub error: Option<serde_json::Value>,
 }
 
-fn job_row_to_response(row: &crate::repo::DrsIngestJobRow) -> IngestJobResponse {
+fn job_row_to_response(row: &ferrum_drs::repo::DrsIngestJobRow) -> IngestJobResponse {
     IngestJobResponse {
         job_id: row.id.clone(),
         status: row.status.clone(),
@@ -640,7 +640,8 @@ async fn do_upload_chunk(
         match field.name().unwrap_or("") {
             "workspace_id" => {
                 if let Ok(t) =
-                    crate::ingest::read_small_text(field, crate::ingest::FORM_TEXT_MAX).await
+                    ferrum_drs::ingest::read_small_text(field, ferrum_drs::ingest::FORM_TEXT_MAX)
+                        .await
                 {
                     let t = t.trim().to_string();
                     if !t.is_empty() {
@@ -650,7 +651,8 @@ async fn do_upload_chunk(
             }
             "client_request_id" => {
                 if let Ok(t) =
-                    crate::ingest::read_small_text(field, crate::ingest::FORM_TEXT_MAX).await
+                    ferrum_drs::ingest::read_small_text(field, ferrum_drs::ingest::FORM_TEXT_MAX)
+                        .await
                 {
                     let t = t.trim().to_string();
                     if !t.is_empty() {
@@ -667,7 +669,8 @@ async fn do_upload_chunk(
             }
             "name" => {
                 if let Ok(t) =
-                    crate::ingest::read_small_text(field, crate::ingest::FORM_TEXT_MAX).await
+                    ferrum_drs::ingest::read_small_text(field, ferrum_drs::ingest::FORM_TEXT_MAX)
+                        .await
                 {
                     let t = t.trim().to_string();
                     if !t.is_empty() {
@@ -677,21 +680,24 @@ async fn do_upload_chunk(
             }
             "encrypt" => {
                 if let Ok(v) =
-                    crate::ingest::read_small_text(field, crate::ingest::FORM_TEXT_MAX).await
+                    ferrum_drs::ingest::read_small_text(field, ferrum_drs::ingest::FORM_TEXT_MAX)
+                        .await
                 {
                     parsed.encrypt = Some(v.eq_ignore_ascii_case("true") || v == "1");
                 }
             }
             "already_encrypted" => {
                 if let Ok(v) =
-                    crate::ingest::read_small_text(field, crate::ingest::FORM_TEXT_MAX).await
+                    ferrum_drs::ingest::read_small_text(field, ferrum_drs::ingest::FORM_TEXT_MAX)
+                        .await
                 {
                     parsed.already_encrypted = Some(v.eq_ignore_ascii_case("true") || v == "1");
                 }
             }
             "crypt4gh_key_id" => {
                 if let Ok(v) =
-                    crate::ingest::read_small_text(field, crate::ingest::FORM_TEXT_MAX).await
+                    ferrum_drs::ingest::read_small_text(field, ferrum_drs::ingest::FORM_TEXT_MAX)
+                        .await
                 {
                     let id = v.trim().to_string();
                     if !id.is_empty() {
@@ -701,14 +707,16 @@ async fn do_upload_chunk(
             }
             "expected_sha256" => {
                 if let Ok(v) =
-                    crate::ingest::read_small_text(field, crate::ingest::FORM_TEXT_MAX).await
+                    ferrum_drs::ingest::read_small_text(field, ferrum_drs::ingest::FORM_TEXT_MAX)
+                        .await
                 {
                     parsed.expected_sha256 = Some(v.trim().to_string());
                 }
             }
             "upload_token" | "resume_token" => {
                 if let Ok(v) =
-                    crate::ingest::read_small_text(field, crate::ingest::FORM_TEXT_MAX).await
+                    ferrum_drs::ingest::read_small_text(field, ferrum_drs::ingest::FORM_TEXT_MAX)
+                        .await
                 {
                     let t = v.trim().to_string();
                     if !t.is_empty() {
@@ -718,7 +726,8 @@ async fn do_upload_chunk(
             }
             "chunk_offset" => {
                 if let Ok(v) =
-                    crate::ingest::read_small_text(field, crate::ingest::FORM_TEXT_MAX).await
+                    ferrum_drs::ingest::read_small_text(field, ferrum_drs::ingest::FORM_TEXT_MAX)
+                        .await
                 {
                     if let Ok(n) = v.trim().parse::<i64>() {
                         parsed.chunk_offset = Some(n);
@@ -727,7 +736,8 @@ async fn do_upload_chunk(
             }
             "total_bytes" => {
                 if let Ok(v) =
-                    crate::ingest::read_small_text(field, crate::ingest::FORM_TEXT_MAX).await
+                    ferrum_drs::ingest::read_small_text(field, ferrum_drs::ingest::FORM_TEXT_MAX)
+                        .await
                 {
                     if let Ok(n) = v.trim().parse::<i64>() {
                         parsed.total_bytes = Some(n);
@@ -778,7 +788,8 @@ async fn do_upload(
         match name_h.as_str() {
             "workspace_id" => {
                 if let Ok(t) =
-                    crate::ingest::read_small_text(field, crate::ingest::FORM_TEXT_MAX).await
+                    ferrum_drs::ingest::read_small_text(field, ferrum_drs::ingest::FORM_TEXT_MAX)
+                        .await
                 {
                     let t = t.trim().to_string();
                     if !t.is_empty() {
@@ -788,7 +799,8 @@ async fn do_upload(
             }
             "client_request_id" => {
                 if let Ok(t) =
-                    crate::ingest::read_small_text(field, crate::ingest::FORM_TEXT_MAX).await
+                    ferrum_drs::ingest::read_small_text(field, ferrum_drs::ingest::FORM_TEXT_MAX)
+                        .await
                 {
                     let t = t.trim().to_string();
                     if !t.is_empty() {
@@ -806,7 +818,8 @@ async fn do_upload(
             }
             "name" => {
                 if let Ok(t) =
-                    crate::ingest::read_small_text(field, crate::ingest::FORM_TEXT_MAX).await
+                    ferrum_drs::ingest::read_small_text(field, ferrum_drs::ingest::FORM_TEXT_MAX)
+                        .await
                 {
                     let t = t.trim().to_string();
                     if !t.is_empty() {
@@ -816,21 +829,24 @@ async fn do_upload(
             }
             "encrypt" => {
                 if let Ok(v) =
-                    crate::ingest::read_small_text(field, crate::ingest::FORM_TEXT_MAX).await
+                    ferrum_drs::ingest::read_small_text(field, ferrum_drs::ingest::FORM_TEXT_MAX)
+                        .await
                 {
                     parsed.encrypt = Some(v.eq_ignore_ascii_case("true") || v == "1");
                 }
             }
             "already_encrypted" => {
                 if let Ok(v) =
-                    crate::ingest::read_small_text(field, crate::ingest::FORM_TEXT_MAX).await
+                    ferrum_drs::ingest::read_small_text(field, ferrum_drs::ingest::FORM_TEXT_MAX)
+                        .await
                 {
                     parsed.already_encrypted = Some(v.eq_ignore_ascii_case("true") || v == "1");
                 }
             }
             "crypt4gh_key_id" => {
                 if let Ok(v) =
-                    crate::ingest::read_small_text(field, crate::ingest::FORM_TEXT_MAX).await
+                    ferrum_drs::ingest::read_small_text(field, ferrum_drs::ingest::FORM_TEXT_MAX)
+                        .await
                 {
                     let id = v.trim().to_string();
                     if !id.is_empty() {
@@ -840,7 +856,8 @@ async fn do_upload(
             }
             "expected_sha256" => {
                 if let Ok(v) =
-                    crate::ingest::read_small_text(field, crate::ingest::FORM_TEXT_MAX).await
+                    ferrum_drs::ingest::read_small_text(field, ferrum_drs::ingest::FORM_TEXT_MAX)
+                        .await
                 {
                     parsed.expected_sha256 = Some(v.trim().to_string());
                 }
@@ -981,7 +998,7 @@ async fn store_uploaded_object(
     let object_id = ulid::Ulid::new().to_string();
     let storage_key = format!("drs/{}", object_id);
     // DRS needs a checksum from the start (G9): SHA-256 of the uploaded plaintext.
-    let sha256 = crate::ingest::streaming_sha256_hex(file_path)
+    let sha256 = ferrum_drs::ingest::streaming_sha256_hex(file_path)
         .await
         .map_err(|e| IngestApiError::validation(e.to_string()))?;
     let create = CreateObjectRequest {
@@ -989,7 +1006,7 @@ async fn store_uploaded_object(
         description: fields.description,
         mime_type: mime_type.or(fields.mime_type),
         size,
-        checksums: vec![crate::ingest::plaintext_sha256(sha256)],
+        checksums: vec![ferrum_drs::ingest::plaintext_sha256(sha256)],
         aliases: None,
         storage_backend: fields.storage_backend,
         storage_key: storage_key.clone(),
@@ -1371,14 +1388,14 @@ async fn do_ont_ingest(
         match field.name().unwrap_or("") {
             "ont_metadata" => {
                 ont_metadata = Some(
-                    crate::ingest::read_small_text(field, crate::ingest::FORM_TEXT_MAX)
+                    ferrum_drs::ingest::read_small_text(field, ferrum_drs::ingest::FORM_TEXT_MAX)
                         .await
                         .map_err(|e| IngestApiError::validation(e.to_string()))?,
                 );
             }
             "ferrum_meta" => {
                 ferrum_meta_raw = Some(
-                    crate::ingest::read_small_text(field, crate::ingest::FORM_TEXT_MAX)
+                    ferrum_drs::ingest::read_small_text(field, ferrum_drs::ingest::FORM_TEXT_MAX)
                         .await
                         .map_err(|e| IngestApiError::validation(e.to_string()))?,
                 );
@@ -1527,7 +1544,7 @@ async fn do_ont_ingest(
     let _ = auth;
 
     for (id, name, _) in &members {
-        crate::pipeline_hooks::schedule_post_ingest_hooks(
+        ferrum_drs::pipeline_hooks::schedule_post_ingest_hooks(
             Arc::clone(&state),
             id.clone(),
             Some(name.clone()),

@@ -35,7 +35,7 @@ use tokio::io::{AsyncReadExt, AsyncWrite};
 use tokio::sync::mpsc;
 use tokio_stream::wrappers::ReceiverStream;
 
-fn federated_ads_base(_headers: &HeaderMap) -> Option<&str> {
+pub fn federated_ads_base(_headers: &HeaderMap) -> Option<&str> {
     // Client-supplied X-ADS-Base-URL is ignored (SSRF / credential forwarding).
     // Dataset ADS checks use the operator-configured AdsIntrospectClient only.
     None
@@ -57,7 +57,7 @@ pub struct StreamQuery {
 }
 
 /// GA4GH service-info (DRS).
-#[utoipa::path(get, path = "/service-info", responses((status = 200, body = ferrum_core::ServiceInfo)))]
+#[utoipa::path(get, path = "/service-info", tag = "handlers", responses((status = 200, body = ferrum_core::ServiceInfo)))]
 pub async fn get_service_info() -> Json<ServiceInfo> {
     Json(ServiceInfo {
         id: "ferrum-drs".to_string(),
@@ -79,6 +79,7 @@ pub async fn get_service_info() -> Json<ServiceInfo> {
 /// Get DRS object by id, alias, or drs://hostname/id URI. Use ?expand=true for bundle contents.
 #[utoipa::path(
     get,
+    tag = "handlers",
     path = "/objects/{object_id}",
     params(ExpandQuery),
     responses((status = 200, body = DrsObject, description = "Object metadata and access methods"), (status = 404, description = "Not found"))
@@ -151,80 +152,15 @@ pub struct ExpandQuery {
     pub expand: Option<bool>,
 }
 
-/// Query params for GET /objects/{object_id}/contents.
-/// Returns direct bundle members with cursor pagination.
-#[derive(Debug, serde::Deserialize, utoipa::IntoParams, ToSchema)]
-pub struct BundleContentsQuery {
-    /// Opaque cursor (base64) for pagination.
-    pub page_token: Option<String>,
-    /// Max items per page.
-    pub page_size: Option<u32>,
-}
-
-/// Paginated list of direct bundle members.
-#[derive(Debug, serde::Serialize, ToSchema)]
-pub struct BundleContentsPage {
-    pub contents: Vec<ContentsObject>,
-    pub next_page_token: Option<String>,
-}
-
 /// OPTIONS /objects/{object_id}: authorization discovery (DRS 1.4). Returns 204 when not supported.
 #[utoipa::path(
     get,
+    tag = "handlers",
     path = "/objects/{object_id}",
     responses((status = 204, description = "Authorizations not supported"))
 )]
 pub async fn options_object() -> impl IntoResponse {
     StatusCode::NO_CONTENT
-}
-
-/// GET /objects/{object_id}/contents — list direct bundle contents with cursor pagination.
-#[utoipa::path(
-    get,
-    path = "/objects/{object_id}/contents",
-    params(BundleContentsQuery),
-    responses((status = 200, body = BundleContentsPage, description = "Bundle contents page"), (status = 404, description = "Not found"))
-)]
-pub async fn list_bundle_contents(
-    State(state): State<Arc<AppState>>,
-    Path(object_id): Path<String>,
-    Query(params): Query<BundleContentsQuery>,
-    headers: HeaderMap,
-    auth: Option<Extension<ferrum_core::AuthClaims>>,
-) -> Result<Json<BundleContentsPage>> {
-    tracing::info!(object_id = %object_id, "DRS list_bundle_contents");
-    let resolved = state.repo.resolve_id_or_uri(&object_id).await?;
-    let canonical =
-        resolved.ok_or_else(|| DrsError::NotFound(format!("object not found: {}", object_id)))?;
-
-    check_object_metadata_access(
-        &state,
-        &canonical,
-        auth.as_ref().map(|e| &e.0),
-        federated_ads_base(&headers),
-    )
-    .await?;
-
-    let page_size = params.page_size.unwrap_or(100);
-    let (contents, next_page_token) = state
-        .repo
-        .list_bundle_contents_page(&canonical, params.page_token.as_deref(), page_size)
-        .await?;
-
-    let client_ip = headers
-        .get("x-forwarded-for")
-        .or_else(|| headers.get("x-real-ip"))
-        .and_then(|v| v.to_str().ok())
-        .map(|s| s.split(',').next().unwrap_or(s).trim().to_string());
-    let _ = state
-        .repo
-        .log_access(&canonical, None, "GET/contents", 200, client_ip.as_deref())
-        .await;
-
-    Ok(Json(BundleContentsPage {
-        contents,
-        next_page_token,
-    }))
 }
 
 /// Get access URL for an access_id (e.g. presigned URL).
@@ -239,6 +175,7 @@ pub async fn list_bundle_contents(
 /// If presigning fails, the request returns an error (fail-closed).
 #[utoipa::path(
     get,
+    tag = "handlers",
     path = "/objects/{object_id}/access/{access_id}",
     responses((
         status = 200,
@@ -368,6 +305,7 @@ pub async fn get_access(
 /// GET /objects/{object_id}/view — serve object body as HTML for browser viewing. Only for mime_type text/html; same auth as normal access.
 #[utoipa::path(
     get,
+    tag = "handlers",
     path = "/objects/{object_id}/view",
     responses((status = 200, description = "HTML body"), (status = 400, description = "Not text/html"), (status = 404), (status = 501, description = "View not supported (e.g. encrypted or remote storage)"))
 )]
@@ -576,6 +514,7 @@ impl AsyncWrite for BoundedBodyWriter {
 /// `ferrum_drs::stream`, events `drs.stream.started` / `drs.stream.finished`.
 #[utoipa::path(
     get,
+    tag = "handlers",
     path = "/objects/{object_id}/stream",
     responses(
         (status = 200, description = "Binary body: object bytes (plaintext after Crypt4GH decrypt when applicable); not JSON. Response may include X-Ferrum-DRS-Stream-Path."),
@@ -1317,251 +1256,4 @@ fn parse_range_header(
     } else {
         None
     }
-}
-
-/// Fail closed when `require_auth` is on and the request has no bearer claims.
-/// `workspace_id` does not skip this check. ADR-032: records `missing_bearer`.
-fn reject_anonymous_mutation(
-    state: &AppState,
-    auth: &Option<Extension<ferrum_core::AuthClaims>>,
-) -> Result<()> {
-    if ferrum_core::require_auth_enabled() && auth.is_none() {
-        if let Some(sink) = state.denied_audit.as_ref() {
-            sink.record_spawn(ferrum_core::DeniedReason::MissingBearer, None, None, None);
-        }
-        return Err(DrsError::Unauthorized(
-            "Bearer authentication required when require_auth is enabled".into(),
-        ));
-    }
-    Ok(())
-}
-
-/// Create object (admin).
-#[utoipa::path(
-    post,
-    path = "/objects",
-    request_body = CreateObjectRequest,
-    responses((status = 200, body = CreatedResponse))
-)]
-pub async fn post_object(
-    State(state): State<Arc<AppState>>,
-    Json(req): Json<CreateObjectRequest>,
-    auth: Option<Extension<ferrum_core::AuthClaims>>,
-) -> Result<Json<CreatedResponse>> {
-    reject_anonymous_mutation(&state, &auth)?;
-    if let Some(ref ws_id) = req.workspace_id {
-        let sub = auth
-            .as_ref()
-            .and_then(|c| c.sub())
-            .ok_or_else(|| DrsError::Forbidden("workspace_id requires authentication".into()))?;
-        let ok = ferrum_core::is_workspace_editor_or_owner(state.repo.pool(), ws_id, sub)
-            .await
-            .map_err(|e| DrsError::Other(e.into()))?;
-        if !ok {
-            return Err(DrsError::Forbidden(
-                "not a workspace editor or owner".into(),
-            ));
-        }
-    }
-    if let Some(ref name) = req.name {
-        ferrum_core::validate_drs_name(name).map_err(|e| DrsError::Validation(e.to_string()))?;
-    }
-    if let Some(ref aliases) = req.aliases {
-        for a in aliases {
-            ferrum_core::validate_drs_name(a).map_err(|e| DrsError::Validation(e.to_string()))?;
-        }
-    }
-    let id = state.repo.create_object(&req).await?;
-    // JSON create must trigger the same Beacon/htsget hooks as multipart ingest (N4 / UPSTREAM).
-    crate::pipeline_hooks::schedule_post_ingest_hooks(
-        state.clone(),
-        id.clone(),
-        req.name.clone(),
-        req.mime_type.clone(),
-    );
-    Ok(Json(CreatedResponse { id }))
-}
-
-#[derive(serde::Serialize, ToSchema)]
-pub struct CreatedResponse {
-    pub id: String,
-}
-
-/// Update object (admin).
-#[utoipa::path(
-    put,
-    path = "/objects/{object_id}",
-    request_body = UpdateObjectRequest,
-    responses((status = 200, body = UpdatedResponse), (status = 404, description = "Not found"))
-)]
-pub async fn put_object(
-    State(state): State<Arc<AppState>>,
-    Path(object_id): Path<String>,
-    Json(req): Json<UpdateObjectRequest>,
-    auth: Option<Extension<ferrum_core::AuthClaims>>,
-) -> Result<Json<UpdatedResponse>> {
-    reject_anonymous_mutation(&state, &auth)?;
-    if let Some(ref name) = req.name {
-        ferrum_core::validate_drs_name(name).map_err(|e| DrsError::Validation(e.to_string()))?;
-    }
-    if let Some(ref aliases) = req.aliases {
-        for a in aliases {
-            ferrum_core::validate_drs_name(a).map_err(|e| DrsError::Validation(e.to_string()))?;
-        }
-    }
-    let canonical = state
-        .repo
-        .resolve_id_or_uri(&object_id)
-        .await?
-        .ok_or_else(|| DrsError::NotFound(format!("object not found: {}", object_id)))?;
-    let updated = state.repo.update_object(&canonical, &req).await?;
-    Ok(Json(UpdatedResponse { updated }))
-}
-
-#[derive(serde::Serialize, ToSchema)]
-pub struct UpdatedResponse {
-    pub updated: bool,
-}
-
-/// Delete object (admin).
-#[utoipa::path(
-    delete,
-    path = "/objects/{object_id}",
-    responses((status = 200, body = DeletedResponse), (status = 404, description = "Not found"))
-)]
-pub async fn delete_object(
-    State(state): State<Arc<AppState>>,
-    Path(object_id): Path<String>,
-    auth: Option<Extension<ferrum_core::AuthClaims>>,
-) -> Result<Json<DeletedResponse>> {
-    reject_anonymous_mutation(&state, &auth)?;
-    let canonical = state
-        .repo
-        .resolve_id_or_uri(&object_id)
-        .await?
-        .ok_or_else(|| DrsError::NotFound(format!("object not found: {}", object_id)))?;
-    let deleted = state.repo.delete_object(&canonical).await?;
-    Ok(Json(DeletedResponse { deleted }))
-}
-
-#[derive(serde::Serialize, ToSchema)]
-pub struct DeletedResponse {
-    pub deleted: bool,
-}
-
-/// List objects (admin) with pagination and filters.
-#[utoipa::path(
-    get,
-    path = "/objects",
-    responses((status = 200, body = [DrsObject]))
-)]
-pub async fn list_objects(
-    State(state): State<Arc<AppState>>,
-    Query(q): Query<ListObjectsQuery>,
-    auth: Option<Extension<ferrum_core::AuthClaims>>,
-) -> Result<Json<Vec<DrsObject>>> {
-    let require_auth = matches!(
-        std::env::var("FERRUM_AUTH__REQUIRE_AUTH").as_deref(),
-        Ok("true")
-    );
-    let workspace_id = if let Some(ref ws_id) = q.workspace_id {
-        if require_auth {
-            let sub = auth.as_ref().and_then(|c| c.sub()).ok_or_else(|| {
-                DrsError::Forbidden("workspace_id requires authentication".into())
-            })?;
-            let is_member = ferrum_core::get_workspace_member_role(state.repo.pool(), ws_id, sub)
-                .await
-                .map_err(|e| DrsError::Other(e.into()))?
-                .is_some();
-            if !is_member {
-                return Err(DrsError::Forbidden("not a member of this workspace".into()));
-            }
-        }
-        q.workspace_id.as_deref()
-    } else {
-        None
-    };
-    let limit = q.limit.unwrap_or(100).min(1000);
-    let offset = q.offset.unwrap_or(0);
-    let list = state
-        .repo
-        .list_objects(
-            limit,
-            offset,
-            q.mime_type.as_deref(),
-            q.min_size,
-            q.max_size,
-            workspace_id,
-        )
-        .await?;
-    Ok(Json(list))
-}
-
-/// Query params for GET /objects/{object_id}/provenance
-#[derive(Debug, serde::Deserialize, utoipa::IntoParams, ToSchema)]
-pub struct ProvenanceQuery {
-    /// upstream | downstream | both
-    #[serde(default = "default_direction")]
-    pub direction: String,
-    #[serde(default = "default_depth")]
-    pub depth: Option<u32>,
-}
-
-fn default_direction() -> String {
-    "upstream".to_string()
-}
-fn default_depth() -> Option<u32> {
-    Some(10)
-}
-
-/// GET /objects/{object_id}/provenance — lineage graph (upstream/downstream/both).
-#[utoipa::path(
-    get,
-    path = "/objects/{object_id}/provenance",
-    params(ProvenanceQuery),
-    responses((status = 200, description = "Provenance graph"), (status = 404, description = "Not found"), (status = 503, description = "Provenance not configured"))
-)]
-pub async fn get_object_provenance(
-    State(state): State<Arc<AppState>>,
-    Path(object_id): Path<String>,
-    Query(q): Query<ProvenanceQuery>,
-) -> Result<Json<ProvenanceResponse>> {
-    let store = state
-        .provenance_store
-        .as_ref()
-        .ok_or_else(|| DrsError::Other(anyhow::anyhow!("provenance not configured")))?;
-    let canonical = state
-        .repo
-        .resolve_id_or_uri(&object_id)
-        .await?
-        .ok_or_else(|| DrsError::NotFound(format!("object not found: {}", object_id)))?;
-    let depth = q.depth.unwrap_or(10).clamp(1, 20);
-    let graph = match q.direction.as_str() {
-        "downstream" => store.downstream(&canonical, depth).await?,
-        "both" => store.both(&canonical, depth).await?,
-        _ => store.upstream(&canonical, depth).await?,
-    };
-    Ok(Json(ProvenanceResponse {
-        object_id: canonical,
-        direction: q.direction.clone(),
-        graph: ProvenanceGraphResponse {
-            nodes: graph.nodes.clone(),
-            edges: graph.edges.clone(),
-            mermaid: graph.to_mermaid(),
-        },
-    }))
-}
-
-#[derive(serde::Serialize, ToSchema)]
-pub struct ProvenanceResponse {
-    pub object_id: String,
-    pub direction: String,
-    pub graph: ProvenanceGraphResponse,
-}
-
-#[derive(serde::Serialize, ToSchema)]
-pub struct ProvenanceGraphResponse {
-    pub nodes: Vec<ferrum_core::ProvenanceNode>,
-    pub edges: Vec<ferrum_core::ProvenanceEdge>,
-    pub mermaid: String,
 }

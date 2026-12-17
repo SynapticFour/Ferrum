@@ -17,6 +17,7 @@ ferrum-beacon = { path = "../../crates/ferrum-beacon" }
 ferrum-cohorts = { path = "../../crates/ferrum-cohorts" }
 ferrum-crypt4gh = { path = "../../crates/ferrum-crypt4gh" }
 ferrum-drs = { path = "../../crates/ferrum-drs" }
+ferrum-drs-ext = { path = "../../crates/ferrum-drs-ext" }
 ferrum-htsget = { path = "../../crates/ferrum-htsget" }
 ferrum-passports = { path = "../../crates/ferrum-passports" }
 ferrum-tes = { path = "../../crates/ferrum-tes" }

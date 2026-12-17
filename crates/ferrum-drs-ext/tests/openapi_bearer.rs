@@ -5,7 +5,7 @@ use utoipa::OpenApi;
 
 #[test]
 fn openapi_declares_optional_bearer_auth() {
-    let json = serde_json::to_value(ferrum_drs::DrsApiDoc::openapi()).expect("serialize");
+    let json = serde_json::to_value(ferrum_drs_ext::DrsApiDoc::openapi()).expect("serialize");
     assert_eq!(
         json["components"]["securitySchemes"]["bearerAuth"]["scheme"],
         "bearer"

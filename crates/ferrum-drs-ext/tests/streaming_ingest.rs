@@ -57,7 +57,7 @@ async fn app(root: &std::path::Path, encrypt: bool) -> axum::Router {
             .await
             .expect("node key");
     }
-    ferrum_drs::routers(state).ext
+    ferrum_drs_ext::routers(state).ext
 }
 
 /// Peak resident memory of this process (Linux), in bytes.

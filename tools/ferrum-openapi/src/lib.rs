@@ -40,8 +40,8 @@ fn products() -> [Product; 6] {
             spec_prefix: "/ga4gh/drs/v1",
             ext_prefix: "/api/v1/drs",
             spec_url: "https://ga4gh.github.io/data-repository-service-schemas/",
-            doc: ferrum_drs::DrsApiDoc::openapi,
-            ext: ferrum_drs::EXT_OPERATIONS,
+            doc: ferrum_drs_ext::DrsApiDoc::openapi,
+            ext: ferrum_drs_ext::EXT_OPERATIONS,
         },
         Product {
             key: "wes",

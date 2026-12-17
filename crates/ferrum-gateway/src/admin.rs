@@ -426,7 +426,7 @@ pub fn admin_router(
             },
             ingest: SanitizedIngest {
                 max_upload_bytes: c.ingest.effective_max_upload_bytes(),
-                max_chunk_bytes: ferrum_drs::ingest_chunk::INGEST_CHUNK_CEILING_BYTES,
+                max_chunk_bytes: ferrum_drs_ext::ingest_chunk::INGEST_CHUNK_CEILING_BYTES,
             },
             discovery: Some(SanitizedDiscovery {
                 enabled: c.discovery.enabled,
