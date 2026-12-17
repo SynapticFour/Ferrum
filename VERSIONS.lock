@@ -14,7 +14,7 @@
 #   - deploy/scripts/run-helixtest-local.sh
 
 # Ferrum release tag (customer bundles, hosted-pilot FERRUM_REF)
-FERRUM_VERSION=v0.4.1
+FERRUM_VERSION=v0.5.0
 
 # ga4gh-infra — separate download (decision: Option B). Git ref for clone/build.
 # On origin: ga4gh-infra-v0.2.16 → cd0d06419040ead5420737b6c7b9ed07d261796c
@@ -37,9 +37,9 @@ HELIXTEST_SHA=a40d1506a4d99e7e75c5b551efd2dbff898bfb9f
 
 # Solum — optional consent teeth on DRS/WES ([solum] / FERRUM_SOLUM__*). Fail-closed.
 # Tag v0.1.3 (suite 2026.12) builds on Ferrum v0.3.25 and uses crypt4gh-rs. Unset BASE_URL leaves Ferrum behaviour unchanged.
-SOLUM_REF=v0.1.3
-SOLUM_TAG=v0.1.3
-SOLUM_SHA=48e39bca149041a22353b8fafac2e750ed3557b1
+SOLUM_REF=v0.1.4
+SOLUM_TAG=v0.1.4
+SOLUM_SHA=84dbcde59478272ad809cd135613beac19b764bf
 
 # ferrum-meta — LinkML schema plane. Vendored into profiles/meta/schema/ and
 # compiled into ferrum-meta-connect via include_str!. Pin git tag v0.1.0
