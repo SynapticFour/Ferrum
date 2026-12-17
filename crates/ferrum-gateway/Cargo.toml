@@ -55,6 +55,7 @@ ferrum-embed = { path = "../ferrum-embed" }
 ferrum-storage = { path = "../ferrum-storage", default-features = false }
 ferrum-drs = { path = "../ferrum-drs" }
 ferrum-drs-beacon = { path = "../ferrum-drs-beacon" }
+ferrum-drs-policy = { path = "../ferrum-drs-policy" }
 ferrum-drs-ext = { path = "../ferrum-drs-ext" }
 ferrum-htsget = { path = "../ferrum-htsget" }
 ferrum-beacon = { path = "../ferrum-beacon" }

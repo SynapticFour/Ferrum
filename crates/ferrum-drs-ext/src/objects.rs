@@ -113,20 +113,12 @@ pub async fn post_object(
     auth: Option<Extension<ferrum_core::AuthClaims>>,
 ) -> Result<Json<CreatedResponse>> {
     reject_anonymous_mutation(&state, &auth)?;
-    if let Some(ref ws_id) = req.workspace_id {
-        let sub = auth
-            .as_ref()
-            .and_then(|c| c.sub())
-            .ok_or_else(|| DrsError::Forbidden("workspace_id requires authentication".into()))?;
-        let ok = ferrum_core::is_workspace_editor_or_owner(state.repo.pool(), ws_id, sub)
-            .await
-            .map_err(|e| DrsError::Other(e.into()))?;
-        if !ok {
-            return Err(DrsError::Forbidden(
-                "not a workspace editor or owner".into(),
-            ));
-        }
-    }
+    ferrum_drs::access::check_object_create(
+        &state,
+        req.workspace_id.as_deref(),
+        auth.as_ref().map(|e| &e.0),
+    )
+    .await?;
     if let Some(ref name) = req.name {
         ferrum_core::validate_drs_name(name).map_err(|e| DrsError::Validation(e.to_string()))?;
     }

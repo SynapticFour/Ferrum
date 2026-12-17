@@ -10,7 +10,7 @@
 use crate::presign::S3Presigner;
 use crate::repo::DrsRepo;
 use ferrum_core::{
-    BackgroundWorkGate, DeniedAuditSink, IngestConfig, ObjectEventHooks, OutbreakService,
+    AccessPolicies, BackgroundWorkGate, DeniedAuditSink, IngestConfig, ObjectEventHooks,
     PipelineConfig, ProvenanceStore, ResidencyAuditLog,
 };
 use ferrum_storage::{BandwidthMonitor, ObjectStorage, TransferQueue};
@@ -34,8 +34,6 @@ pub struct AppState {
     pub ingest: IngestConfig,
     /// Value stored in `storage_references.storage_backend` for bytes written via ingest (e.g. `local`, `s3`).
     pub object_storage_backend: String,
-    /// Outbreak Mode download approval (optional; set by gateway when `[outbreak] enabled`).
-    pub outbreak: Option<Arc<OutbreakService>>,
     /// Rolling bandwidth estimation for adaptive chunk sizes and compression.
     pub bandwidth: Option<Arc<BandwidthMonitor>>,
     /// Large transfer deferral queue for VeryLow bandwidth links.
@@ -46,10 +44,6 @@ pub struct AppState {
     pub denied_audit: Option<Arc<DeniedAuditSink>>,
     /// Solar/battery gate for pausing background checksum/index work (optional; set by gateway).
     pub background_gate: Option<Arc<BackgroundWorkGate>>,
-    /// Optional ADS introspection for published datasets (ga4gh-infra co-deploy).
-    pub ads_introspect: Option<Arc<ferrum_core::AdsIntrospectClient>>,
-    /// Optional Solum consent status client (H2.1 Teeth).
-    pub solum_consent: Option<Arc<ferrum_core::SolumConsentClient>>,
     /// When true, ingest routes require collector/admin role (set by gateway from auth config).
     pub ingest_require_auth: bool,
     /// When true, `/stream` and `/access/*` require a Passport even for unbound objects (ADR-030).
@@ -60,4 +54,7 @@ pub struct AppState {
     pub pipeline: PipelineConfig,
     /// Hooks called after an object is created (ADR-043), e.g. Beacon VCF indexing.
     pub object_events: ObjectEventHooks,
+    /// Who may read or create objects (ADR-043): workspaces, dataset grants, Outbreak Mode,
+    /// consent. Bound objects are refused when none is registered (fail closed).
+    pub access_policies: AccessPolicies,
 }

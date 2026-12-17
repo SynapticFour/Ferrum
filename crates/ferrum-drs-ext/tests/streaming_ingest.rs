@@ -38,19 +38,17 @@ async fn app(root: &std::path::Path, encrypt: bool) -> axum::Router {
         crypt4gh_decrypt_stream: true,
         ingest,
         object_storage_backend: "local".into(),
-        outbreak: None,
         bandwidth: None,
         transfer_queue: None,
         residency_audit: None,
         denied_audit: None,
         background_gate: None,
-        ads_introspect: None,
-        solum_consent: None,
         ingest_require_auth: false,
         require_passport_for_bytes: false,
         metadata_store_enabled: false,
         pipeline: ferrum_core::PipelineConfig::default(),
         object_events: Default::default(),
+        access_policies: Default::default(),
     };
     if encrypt {
         ferrum_drs::ingest::prepare_node_key(&state, true)

@@ -13,7 +13,7 @@ use ferrum_drs::types::CreateObjectRequest;
 use ferrum_storage::{LocalStorage, ObjectStorage};
 use std::sync::Arc;
 
-async fn outbreak_drs_state() -> AppState {
+async fn outbreak_drs_state() -> (AppState, Arc<OutbreakService>) {
     let pool = sqlx::sqlite::SqlitePoolOptions::new()
         .connect("sqlite::memory:")
         .await
@@ -79,7 +79,7 @@ async fn outbreak_drs_state() -> AppState {
         .await
         .expect("activate");
 
-    AppState {
+    let state = AppState {
         repo,
         storage: Some(storage as Arc<dyn ObjectStorage>),
         s3_presigner: None,
@@ -89,20 +89,22 @@ async fn outbreak_drs_state() -> AppState {
         crypt4gh_decrypt_stream: false,
         ingest: Default::default(),
         object_storage_backend: "local".into(),
-        outbreak: Some(outbreak),
         bandwidth: None,
         transfer_queue: None,
         residency_audit: None,
         denied_audit: None,
         background_gate: None,
-        ads_introspect: None,
-        solum_consent: None,
         ingest_require_auth: false,
         require_passport_for_bytes: false,
         metadata_store_enabled: false,
         pipeline: ferrum_core::PipelineConfig::default(),
         object_events: Default::default(),
-    }
+        access_policies: Default::default(),
+    };
+    let mut state = state;
+    state.access_policies =
+        ferrum_drs_policy::policies(state.repo.clone(), None, Some(outbreak.clone()), None);
+    (state, outbreak)
 }
 
 fn who_claims() -> AuthClaims {
@@ -125,7 +127,7 @@ fn who_claims() -> AuthClaims {
 
 #[tokio::test]
 async fn test_outbreak_download_requires_approval() {
-    let state = outbreak_drs_state().await;
+    let (state, _outbreak) = outbreak_drs_state().await;
     let err = check_object_byte_access(&state, "obj-mpox-1", Some(&who_claims()), None)
         .await
         .expect_err("should block");
@@ -134,8 +136,7 @@ async fn test_outbreak_download_requires_approval() {
 
 #[tokio::test]
 async fn test_outbreak_download_allowed_after_approval() {
-    let state = outbreak_drs_state().await;
-    let outbreak = state.outbreak.as_ref().unwrap();
+    let (state, outbreak) = outbreak_drs_state().await;
     outbreak
         .approve_download(
             "mpox_who_emergency",

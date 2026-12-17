@@ -49,14 +49,11 @@ async fn ingest_calls_object_created_hooks() {
             max_upload_bytes: None,
         },
         object_storage_backend: "local".into(),
-        outbreak: None,
         bandwidth: None,
         transfer_queue: None,
         residency_audit: None,
         denied_audit: None,
         background_gate: None,
-        ads_introspect: None,
-        solum_consent: None,
         ingest_require_auth: false,
         require_passport_for_bytes: false,
         metadata_store_enabled: false,
@@ -65,6 +62,7 @@ async fn ingest_calls_object_created_hooks() {
             ..Default::default()
         },
         object_events: ObjectEventHooks::new().with(recorder.clone()),
+        access_policies: Default::default(),
     };
     let app = ferrum_drs_ext::routers(state).ext;
 

@@ -263,17 +263,27 @@ async fn do_register(
         }
     }
 
-    if let Some(ref ws_id) = body.workspace_id {
-        let claims = auth
-            .as_ref()
-            .and_then(|e| e.0.sub())
-            .ok_or_else(|| IngestApiError::forbidden("workspace_id requires authentication"))?;
-        let ok = ferrum_core::is_workspace_editor_or_owner(state.repo.pool(), ws_id, claims)
-            .await
-            .map_err(|e| IngestApiError::internal(e.to_string()))?;
-        if !ok {
-            return Err(IngestApiError::forbidden("not a workspace editor or owner"));
+    if body.workspace_id.is_some() {
+        if state.access_policies.is_empty() {
+            return Err(IngestApiError::forbidden(
+                "workspace_id: no access policy configured",
+            ));
         }
+        let req = ferrum_core::CreateRequest {
+            workspace_id: body.workspace_id.as_deref(),
+            auth: auth.as_ref().map(|e| &e.0),
+        };
+        state
+            .access_policies
+            .check_create(&req)
+            .await
+            .map_err(|d| match d {
+                ferrum_core::AccessDenied::MissingBearer(m)
+                | ferrum_core::AccessDenied::Forbidden { message: m, .. } => {
+                    IngestApiError::forbidden(m)
+                }
+                ferrum_core::AccessDenied::Internal(e) => IngestApiError::internal(e.to_string()),
+            })?;
     }
 
     let job_id = ulid::Ulid::new().to_string();

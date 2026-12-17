@@ -582,19 +582,7 @@ pub async fn process_upload_from_parts(
             )));
         }
     }
-    if let Some(ref ws_id) = parsed.workspace_id {
-        let sub = auth
-            .and_then(|c| c.sub())
-            .ok_or_else(|| DrsError::Forbidden("workspace_id requires authentication".into()))?;
-        let ok = ferrum_core::is_workspace_editor_or_owner(state.repo.pool(), ws_id, sub)
-            .await
-            .map_err(|e| DrsError::Other(e.into()))?;
-        if !ok {
-            return Err(DrsError::Forbidden(
-                "not a workspace editor or owner".into(),
-            ));
-        }
-    }
+    crate::access::check_object_create(&state, parsed.workspace_id.as_deref(), auth).await?;
     let crypt4gh_key_id =
         recorded_crypt4gh_key_id(&state, encrypt, parsed.crypt4gh_key_id.as_deref())?;
     // DRS `size` is the size of the bytes a client downloads from /stream, which
@@ -742,19 +730,7 @@ pub async fn process_upload_from_spooled(
         .encrypt
         .unwrap_or(state.ingest.default_encrypt_upload);
 
-    if let Some(ref ws_id) = parsed.workspace_id {
-        let sub = auth
-            .and_then(|c| c.sub())
-            .ok_or_else(|| DrsError::Forbidden("workspace_id requires authentication".into()))?;
-        let ok = ferrum_core::is_workspace_editor_or_owner(state.repo.pool(), ws_id, sub)
-            .await
-            .map_err(|e| DrsError::Other(e.into()))?;
-        if !ok {
-            return Err(DrsError::Forbidden(
-                "not a workspace editor or owner".into(),
-            ));
-        }
-    }
+    crate::access::check_object_create(&state, parsed.workspace_id.as_deref(), auth).await?;
 
     let object_id = ulid::Ulid::new().to_string();
     let storage_key = format!("drs/{}", object_id);
