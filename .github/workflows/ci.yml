@@ -92,12 +92,9 @@ jobs:
       - uses: ./.github/actions/clone-ga4gh-infra
         with:
           ref: ${{ env.GA4GH_INFRA_REF }}
-      # HelixTest v0.2.1 (VERSIONS.lock) seeds test-object-1 with the pre-v0.5.0 stream
-      # path. The fix is HelixTest #62 on main; use that commit until v0.2.2 is tagged,
-      # then use HELIXTEST_REF here.
       - uses: ./.github/actions/clone-helixtest
         with:
-          ref: 551721976ce4bcb24d3adac1b6082e419b93a7fa
+          ref: ${{ env.HELIXTEST_REF }}
       - uses: dtolnay/rust-toolchain@stable
       - uses: ./.github/actions/rust-deps
       - name: sqlite3 (HelixTest fixture seed)
