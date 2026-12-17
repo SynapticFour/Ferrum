@@ -1,8 +1,9 @@
 [allowlist]
-description = "Allow fixture private keys used in crypt4gh test vectors"
+description = "Allow fixture private keys used in test vectors (crypt4gh; RS256 OIDC test key)"
 paths = [
   '''^crates/ferrum-crypt4gh/tests/keys/python_ref_alice\.sec$''',
   '''^crates/ferrum-crypt4gh/tests/keys/python_ref_bob\.sec$''',
   '''^crates/ferrum-crypt4gh/tests/keys/openssh_test_ed25519$''',
-  '''^crates/ferrum-crypt4gh/tests/keys/python_passphrase\.sec$'''
+  '''^crates/ferrum-crypt4gh/tests/keys/python_passphrase\.sec$''',
+  '''^crates/ferrum-core/tests/fixtures/test-rs256\.key\.pem$'''
 ]
