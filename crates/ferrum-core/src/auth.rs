@@ -1025,7 +1025,9 @@ fn apply_audience(validation: &mut Validation, cfg: &AuthMiddlewareConfig) {
 fn passport_decode_validation(alg: Algorithm, cfg: &AuthMiddlewareConfig) -> Validation {
     let mut validation = Validation::new(alg);
     validation.validate_exp = true;
-    validation.algorithms = vec![Algorithm::RS256, Algorithm::ES256];
+    // Exactly the header's algorithm (already limited to RS256/ES256 above): jsonwebtoken 12
+    // refuses a list that holds an algorithm of another key family than the JWK.
+    validation.algorithms = vec![alg];
     if let Some(iss) = cfg.issuer.as_deref() {
         validation.set_issuer(&[iss.trim_end_matches('/')]);
     }
@@ -1470,7 +1472,9 @@ async fn verify_visa_jwt(
     let mut validation = Validation::new(alg);
     validation.validate_exp = true;
     validation.validate_aud = false;
-    validation.algorithms = vec![Algorithm::RS256, Algorithm::ES256];
+    // Exactly the header's algorithm (already limited to RS256/ES256 above): jsonwebtoken 12
+    // refuses a list that holds an algorithm of another key family than the JWK.
+    validation.algorithms = vec![alg];
 
     for attempt in 0..2 {
         let set = fetch_jwks_cached(cfg, attempt > 0).await?;
@@ -1510,6 +1514,69 @@ pub fn auth_layer(config: Option<Arc<AuthMiddlewareConfig>>) -> impl Clone {
             auth_middleware(req, next).await
         })
     })
+}
+
+#[cfg(test)]
+mod rs256_oidc_tests {
+    //! An ordinary OIDC access token (RS256, JWKS, `iss`, `aud`) must pass the
+    //! built-in check. jsonwebtoken 12 refused it while the allowed list also held
+    //! ES256 (another key family), so every such token got 401 (since v0.3.26).
+    use super::{decode_jwt_or_passport, AuthClaims, AuthMiddlewareConfig};
+    use jsonwebtoken::{encode, Algorithm, EncodingKey, Header};
+
+    /// Test-only key (tests/fixtures, allowlisted in .gitleaks.toml).
+    const KEY: &str = include_str!("../tests/fixtures/test-rs256.key.pem");
+    const JWKS: &str = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/tests/fixtures/test-rs256.jwks.json"
+    );
+
+    fn cfg() -> AuthMiddlewareConfig {
+        AuthMiddlewareConfig::from_crate_config(&crate::config::AuthConfig {
+            issuer: Some("https://idp.test".into()),
+            jwks_file: Some(JWKS.into()),
+            audience: Some("bra".into()),
+            max_token_age_hours: 24,
+            ..Default::default()
+        })
+    }
+
+    fn token(aud: &str) -> String {
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_secs() as i64;
+        let mut header = Header::new(Algorithm::RS256);
+        header.kid = Some("test-rs256".into());
+        let claims = serde_json::json!({
+            "sub": "alice", "iss": "https://idp.test", "aud": aud,
+            "iat": now, "exp": now + 600, "groups": ["lab-a"],
+        });
+        encode(
+            &header,
+            &claims,
+            &EncodingKey::from_rsa_pem(KEY.as_bytes()).unwrap(),
+        )
+        .unwrap()
+    }
+
+    #[tokio::test]
+    async fn rs256_oidc_token_is_accepted() {
+        let t = token("bra");
+        let claims = decode_jwt_or_passport(&t, &cfg())
+            .await
+            .expect("RS256 OIDC token must verify");
+        assert_eq!(claims.sub(), Some("alice"));
+        assert!(matches!(claims, AuthClaims::Passport { .. }));
+        assert_eq!(claims.raw_token(), Some(t.as_str()));
+    }
+
+    #[tokio::test]
+    async fn rs256_token_for_another_audience_is_refused() {
+        assert!(decode_jwt_or_passport(&token("other"), &cfg())
+            .await
+            .is_err());
+    }
 }
 
 #[cfg(test)]
