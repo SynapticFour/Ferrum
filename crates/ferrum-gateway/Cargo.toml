@@ -73,6 +73,9 @@ discovery = ["dep:ferrum-discovery", "ferrum-wes?/discovery"]
 external-auth = ["ferrum-core/clearinghouse", "discovery"]
 
 [dependencies]
+ferrum-audit = { path = "../ferrum-audit" }
+ferrum-outbreak = { path = "../ferrum-outbreak" }
+ferrum-power = { path = "../ferrum-power" }
 clap = { version = "4", features = ["derive"] }
 ferrum-core = { path = "../ferrum-core" }
 ferrum-embed = { path = "../ferrum-embed" }

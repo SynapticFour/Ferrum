@@ -4,21 +4,18 @@
 
 use crate::client::{query_envelope_from_params, FederationClient};
 use async_trait::async_trait;
-use ferrum_core::{BeaconFederation, BeaconQueryParams, FederatedBeaconAnswer, ResidencyAuditLog};
+use ferrum_core::{AuditSink, BeaconFederation, BeaconQueryParams, FederatedBeaconAnswer};
 use serde_json::{json, Value};
 use std::sync::Arc;
 
 /// The hook the gateway registers with Beacon when federation is configured.
 pub struct BeaconPeerFederation {
     client: Arc<FederationClient>,
-    residency_audit: Option<Arc<ResidencyAuditLog>>,
+    residency_audit: Option<Arc<dyn AuditSink>>,
 }
 
 impl BeaconPeerFederation {
-    pub fn new(
-        client: Arc<FederationClient>,
-        residency_audit: Option<Arc<ResidencyAuditLog>>,
-    ) -> Self {
+    pub fn new(client: Arc<FederationClient>, residency_audit: Option<Arc<dyn AuditSink>>) -> Self {
         Self {
             client,
             residency_audit,

@@ -4,7 +4,8 @@
 //! Seeded from evidence/2026-10/p7-claims-behavior: 20 trials of 8 concurrent
 //! appends each ended with chain_valid false and 0 append errors.
 
-use ferrum_core::{FerrumPool, ResidencyAuditLog};
+use ferrum_audit::ResidencyAuditLog;
+use ferrum_core::FerrumPool;
 use sqlx::sqlite::{SqliteConnectOptions, SqlitePoolOptions};
 use std::sync::Arc;
 use std::time::Duration;

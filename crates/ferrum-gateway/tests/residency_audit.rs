@@ -2,15 +2,17 @@
 //! Residency audit HTTP and event wiring tests.
 
 use axum::http::{Method, Request, StatusCode};
+use ferrum_audit::ResidencyAuditLog;
 use ferrum_core::{
     auth::{AuthClaims, PassportClaims},
-    FerrumPool, OutbreakConfig, OutbreakPolicy, OutbreakService, ResidencyAuditLog,
+    FerrumPool, OutbreakConfig, OutbreakPolicy,
 };
 use ferrum_drs::ingest::{process_upload_from_parts, ParsedMultipartUpload};
 use ferrum_drs::repo::DrsRepo;
 use ferrum_drs::state::AppState;
 use ferrum_gateway::audit::audit_router;
 use ferrum_gateway::outbreak::outbreak_router;
+use ferrum_outbreak::OutbreakService;
 use ferrum_storage::{LocalStorage, ObjectStorage};
 use std::sync::Arc;
 use tower::ServiceExt;
@@ -343,7 +345,7 @@ async fn test_residency_get_anonymous_ok_when_require_auth_off() {
 #[tokio::test]
 async fn test_authorization_denied_event_minimizes_ip_and_stores_no_token() {
     let (_, audit) = audit_pool().await;
-    let sink = ferrum_core::DeniedAuditSink::new(
+    let sink = ferrum_audit::DeniedAuditSink::new(
         audit.clone(),
         &ferrum_core::AuditConfig {
             anonymous_client_ip: "truncated".into(),
@@ -388,7 +390,7 @@ async fn test_authorization_denied_event_minimizes_ip_and_stores_no_token() {
 #[tokio::test]
 async fn test_authorization_denied_default_omits_ip() {
     let (_, audit) = audit_pool().await;
-    let sink = ferrum_core::DeniedAuditSink::new(audit.clone(), &Default::default());
+    let sink = ferrum_audit::DeniedAuditSink::new(audit.clone(), &Default::default());
     assert!(
         sink.record(
             ferrum_core::DeniedReason::MissingBearer,

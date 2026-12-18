@@ -7,6 +7,8 @@ description = "Embedded SQLite and local storage backends for offline / laptop F
 license = "Apache-2.0"
 
 [dependencies]
+ferrum-audit = { path = "../ferrum-audit" }
+ferrum-power = { path = "../ferrum-power" }
 async-trait = "0.1"
 ferrum-core = { path = "../ferrum-core" }
 ferrum-storage = { path = "../ferrum-storage", default-features = false }

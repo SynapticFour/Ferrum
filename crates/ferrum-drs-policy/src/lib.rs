@@ -8,9 +8,10 @@ use async_trait::async_trait;
 use ferrum_core::{
     is_workspace_editor_or_owner, is_workspace_member, AccessDenied, AccessPolicies, AccessPolicy,
     AdsIntrospectClient, AuthClaims, CreateRequest, DrsIsolationConfig, DrsIsolationMode,
-    OutbreakService, ReadRequest, SolumConsentClient,
+    ReadRequest, SolumConsentClient,
 };
 use ferrum_drs::repo::DrsRepo;
+use ferrum_outbreak::OutbreakService;
 use std::sync::Arc;
 
 fn internal_drs(e: ferrum_drs::error::DrsError) -> AccessDenied {

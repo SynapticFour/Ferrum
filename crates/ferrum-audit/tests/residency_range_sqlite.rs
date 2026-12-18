@@ -3,7 +3,8 @@
 //! bounds. Rows are stored as `...T08:00:00.123456Z`; the bounds used to be bound
 //! as `...+00:00`, which sorts below the stored text of the same instant.
 
-use ferrum_core::{FerrumPool, ResidencyAuditLog};
+use ferrum_audit::ResidencyAuditLog;
+use ferrum_core::FerrumPool;
 use sqlx::sqlite::SqlitePoolOptions;
 use time::Duration;
 

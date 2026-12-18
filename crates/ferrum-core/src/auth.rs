@@ -173,8 +173,8 @@ impl AuthClaims {
 
     /// Identities for matching Outbreak Mode `emergency_recipients`: issuer, subject, and
     /// verified affiliations (`AffiliationAndRole` visa values and broker groups).
-    pub fn recipient_identities(&self) -> Vec<crate::outbreak::RecipientIdentity<'_>> {
-        use crate::outbreak::RecipientIdentity as R;
+    pub fn recipient_identities(&self) -> Vec<crate::hooks::RecipientIdentity<'_>> {
+        use crate::hooks::RecipientIdentity as R;
         let mut ids = Vec::new();
         if let Some(iss) = self.issuer() {
             ids.push(R::Issuer(iss));
@@ -390,7 +390,7 @@ pub struct AuthMiddlewareConfig {
     /// JWKS URL for [`Self::visa_issuer`] (Visa Registry `/jwks.json`).
     pub visa_jwks_url: Option<String>,
     /// Optional ADR-032 sink for `authorization_denied` residency events (set by the gateway).
-    pub denied_audit: Option<Arc<crate::denied_audit::DeniedAuditSink>>,
+    pub denied_audit: Option<Arc<dyn crate::DeniedAccessSink>>,
 }
 
 impl AuthMiddlewareConfig {
@@ -596,8 +596,8 @@ pub async fn auth_middleware_with_config(
                     };
                     if revoked {
                         if let Some(sink) = cfg.denied_audit.as_ref() {
-                            sink.record_spawn(
-                                crate::denied_audit::DeniedReason::InvalidToken,
+                            Arc::clone(sink).record_spawn(
+                                crate::DeniedReason::InvalidToken,
                                 claims.sub().map(str::to_string),
                                 None,
                                 client_ip_hint(&request),
@@ -617,12 +617,12 @@ pub async fn auth_middleware_with_config(
                         let reason =
                             if matches!(e.kind(), jsonwebtoken::errors::ErrorKind::InvalidAudience)
                             {
-                                crate::denied_audit::DeniedReason::WrongAudience
+                                crate::DeniedReason::WrongAudience
                             } else {
-                                crate::denied_audit::DeniedReason::InvalidToken
+                                crate::DeniedReason::InvalidToken
                             };
                         // Token did not validate: no trusted subject/audience to record.
-                        sink.record_spawn(reason, None, None, client_ip_hint(&request));
+                        Arc::clone(sink).record_spawn(reason, None, None, client_ip_hint(&request));
                     }
                     return unauthorized_json("invalid or expired token");
                 }

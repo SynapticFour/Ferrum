@@ -60,7 +60,7 @@ helixtest --all --mode ferrum-africa --africa-profile all
 | WES `REFERENCE_MISMATCH` | `cargo test -p ferrum-reference --test wes_mismatch` |
 | Bandwidth classes | `cargo test -p ferrum-storage --test bandwidth` |
 | Power / emergency 503 | `cargo test -p ferrum-gateway --test power_limit`, `ci-field-ops-e2e.sh` |
-| Residency audit chain | `cargo test -p ferrum-core --test africa_network` |
+| Residency audit chain | `cargo test -p ferrum-power --test africa_network` |
 
 Workflow: `.github/workflows/africa-conformance.yml` + `deploy/scripts/ci-field-ecosystem-e2e.sh`.
 

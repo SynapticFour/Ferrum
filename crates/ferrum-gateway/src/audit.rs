@@ -6,10 +6,9 @@ use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::routing::get;
 use axum::{Json, Router};
+use ferrum_audit::{residency_delete_blocked, ResidencyAuditLog};
 use ferrum_core::timefmt::parse_rfc3339;
-use ferrum_core::{
-    residency_delete_blocked, AuthClaims, DeniedAuditSink, DeniedReason, ResidencyAuditLog,
-};
+use ferrum_core::{AuthClaims, DeniedReason};
 use serde::Deserialize;
 use std::sync::Arc;
 use time::OffsetDateTime;
@@ -23,12 +22,12 @@ pub struct ResidencyQuery {
 #[derive(Clone)]
 struct AuditRouterState {
     audit: Arc<ResidencyAuditLog>,
-    denied_audit: Option<Arc<DeniedAuditSink>>,
+    denied_audit: Option<Arc<dyn ferrum_core::DeniedAccessSink>>,
 }
 
 pub fn audit_router(
     audit: Arc<ResidencyAuditLog>,
-    denied_audit: Option<Arc<DeniedAuditSink>>,
+    denied_audit: Option<Arc<dyn ferrum_core::DeniedAccessSink>>,
 ) -> Router {
     Router::new()
         .route(
@@ -53,7 +52,7 @@ async fn get_residency(
     // ADR-031: listing requires a bearer when require_auth is on. `/residency/verify` stays open.
     if ferrum_core::require_auth_enabled() && auth.is_none() {
         if let Some(sink) = state.denied_audit.as_ref() {
-            sink.record_spawn(DeniedReason::MissingBearer, None, None, None);
+            Arc::clone(sink).record_spawn(DeniedReason::MissingBearer, None, None, None);
         }
         return Err(unauthorized(
             "Bearer authentication required to list residency audit entries",

@@ -163,7 +163,7 @@ async fn build_object_storage(
 /// data directory. A missing directory is skipped. Other file names stay.
 fn sweep_interrupted_writes(cfg: &ferrum_core::FerrumConfig) {
     let mut dirs = vec![(ferrum_core::resolve_objects_root(cfg), true)];
-    if let Some(note) = ferrum_core::power::checkpoint_path() {
+    if let Some(note) = ferrum_power::power::checkpoint_path() {
         if let Some(dir) = note.parent() {
             dirs.push((dir.to_path_buf(), false));
         }
@@ -469,8 +469,8 @@ pub async fn run_gateway_server() -> Result<(), Box<dyn std::error::Error + Send
             .unwrap_or_default();
         let bandwidth = Arc::new(ferrum_storage::BandwidthMonitor::new(bandwidth_cfg));
         let transfer_queue = Arc::new(ferrum_storage::TransferQueue::new(300));
-        let residency_audit = Arc::new(ferrum_core::ResidencyAuditLog::new(pool.clone()));
-        let background_gate = Arc::new(ferrum_core::BackgroundWorkGate::default());
+        let residency_audit = Arc::new(ferrum_audit::ResidencyAuditLog::new(pool.clone()));
+        let background_gate = ferrum_power::node_background_gate();
 
         Some(ferrum_drs::AppState {
             repo,
@@ -527,7 +527,7 @@ pub async fn run_gateway_server() -> Result<(), Box<dyn std::error::Error + Send
                 .filter(|c| c.outbreak.enabled)
                 .zip(ferrum_pool.as_ref())
                 .map(|(c, pool)| {
-                    Arc::new(ferrum_core::OutbreakService::new(
+                    Arc::new(ferrum_outbreak::OutbreakService::new(
                         pool.clone(),
                         c.outbreak.clone(),
                     ))

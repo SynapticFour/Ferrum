@@ -1,0 +1,26 @@
+[package]
+name = "ferrum-power"
+version = "0.5.3"
+edition = "2021"
+rust-version = "1.100"
+description = "Power-aware operation (ADR-018 edge): power monitors, modes and the background-work gate"
+license = "Apache-2.0"
+
+[dependencies]
+tokio.workspace = true
+ferrum-core = { path = "../ferrum-core" }
+async-trait = "0.1"
+serde_json = "1"
+time = { workspace = true }
+tracing = "0.1"
+libc = "0.2"
+serde = { version = "1", features = ["derive"] }
+
+[dev-dependencies]
+config = "0.14"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+ferrum-audit = { path = "../ferrum-audit" }
+sqlx = { version = "0.9", features = ["runtime-tokio", "sqlite", "migrate"] }
+tempfile = "3"
+tokio.workspace = true

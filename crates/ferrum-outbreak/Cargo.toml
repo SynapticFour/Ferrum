@@ -1,0 +1,25 @@
+[package]
+name = "ferrum-outbreak"
+version = "0.5.3"
+edition = "2021"
+rust-version = "1.100"
+description = "Outbreak Mode (ADR-015) and GISAID packaging; implements the core EmergencyAccess hook"
+license = "Apache-2.0"
+
+[dependencies]
+tokio.workspace = true
+flate2 = "1"
+tar = "0.4.46"
+ferrum-core = { path = "../ferrum-core" }
+async-trait = "0.1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sqlx = { version = "0.9", features = ["runtime-tokio", "postgres", "sqlite", "migrate", "time"] }
+ulid = "1"
+url = "2"
+tracing = "0.1"
+time = { workspace = true }
+
+[dev-dependencies]
+tempfile = "3"
+tokio.workspace = true

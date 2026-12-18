@@ -7,18 +7,16 @@ pub mod auth;
 pub mod clock;
 pub mod config;
 pub mod db;
-pub mod denied_audit;
 pub mod dialect;
 pub mod disk;
 mod durable;
 #[cfg(feature = "openapi")]
 pub mod openapi;
 pub use durable::{
-    publish_staged_file, stage_bytes_beside, stage_file_beside, sweep_stale_partials,
-    STALE_PARTIAL_MAX_AGE,
+    durable_write, publish_staged_file, stage_bytes_beside, stage_file_beside,
+    sweep_stale_partials, STALE_PARTIAL_MAX_AGE,
 };
 pub mod error;
-pub mod gisaid;
 pub mod health;
 pub mod io;
 pub mod pool;
@@ -28,11 +26,8 @@ pub use noodles_bgzf;
 pub mod hooks;
 pub mod ops;
 pub mod organism;
-pub mod outbreak;
 pub mod pipeline;
-pub mod power;
 pub mod provenance;
-pub mod residency;
 pub mod security;
 pub mod solum_consent;
 pub mod ssrf;
@@ -60,10 +55,6 @@ pub use config::{
     EDGE_DEFAULT_BIND,
 };
 pub use db::DatabasePool;
-pub use denied_audit::{
-    minimize_client_ip, record_authorization_denied, ClientIpMode, DeniedAuditSink,
-    DeniedRateLimiter, DeniedReason, EVENT_AUTHORIZATION_DENIED,
-};
 pub use dialect::{
     chromosomes_json, empty_json_array, now, sql_alias_lookup, sql_beacon_variant_count_coord,
     sql_beacon_variant_count_exact, sql_beacon_variant_exists_coord,
@@ -73,12 +64,12 @@ pub use dialect::{
     sql_update_drs_object,
 };
 pub use error::{FerrumError, Result};
-pub use gisaid::{missing_gisaid_fields, validate_gisaid_metadata, GISAID_REQUIRED_FIELDS};
 pub use health::{health_router, set_health_clock_config, set_health_data_path};
 pub use hooks::{
-    AccessDenied, AccessPolicies, AccessPolicy, BeaconFederation, BeaconQueryParams, CatalogObject,
-    CatalogStorageRef, CreateRequest, FederatedBeaconAnswer, HubRewrap, ObjectAccess,
-    ObjectCatalog, ObjectCreated, ObjectEventHooks, ObjectEvents, ReadRequest, ReferenceLookup,
+    AccessDenied, AccessPolicies, AccessPolicy, AuditSink, BackgroundWork, BeaconFederation,
+    BeaconQueryParams, CatalogObject, CatalogStorageRef, CreateRequest, DeniedAccessSink,
+    DeniedReason, EmergencyAccess, FederatedBeaconAnswer, HubRewrap, ObjectAccess, ObjectCatalog,
+    ObjectCreated, ObjectEventHooks, ObjectEvents, ReadRequest, RecipientIdentity, ReferenceLookup,
     RunHooks, RunSubmission, RunSubmitHooks, RunWarning,
 };
 pub use ops::{
@@ -88,27 +79,12 @@ pub use ops::{
 pub use organism::{
     normalize_organism, organism_key, organisms_match, parse_taxon_id, OrganismFilter,
 };
-pub use outbreak::{
-    build_gisaid_package, ActivateRequest, ActivationView, ApproveDownloadRequest,
-    DeactivateRequest, DownloadApprovalView, EmergencyMatch, GisaidEntry, OutbreakAuditView,
-    OutbreakService, PathogenPackageRow, RecipientIdentity,
-};
 pub use pipeline::{
     classify_htsget_file, is_htsget_supported, is_vcf_like, HtsgetFileKind, PipelineConfig,
 };
 pub use pool::{postgres_pool_from_config, DbDialect, FerrumPool};
-pub use power::{
-    allows_background_work, checkpoint_path, default_power_monitor, max_concurrent_requests,
-    parse_power_status_json, power_monitor_for, resolve_power_mode, write_emergency_checkpoint,
-    AcpiPowerMonitor, BackgroundWorkGate, FerrumPowerMode, FilePowerMonitor, FilePowerReading,
-    LinuxPowerMonitor, MacOsPowerMonitor, PowerLevel, PowerMonitor, PowerSource, StubPowerMonitor,
-};
 pub use provenance::{
     EdgeType, NodeType, ProvenanceEdge, ProvenanceGraph, ProvenanceNode, ProvenanceStore,
-};
-pub use residency::{
-    last_transaction_id, residency_delete_blocked, verify_chain, ResidencyAuditEntry,
-    ResidencyAuditLog, ResidencyAuditQueryResult, ResidencyVerifyResult, GENESIS_HASH,
 };
 pub use security::{
     safe_join, validate_drs_name, validate_object_key, ResourceAuthorizer, SecurityEvent,

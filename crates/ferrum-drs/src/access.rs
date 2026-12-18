@@ -15,7 +15,7 @@ use ferrum_core::{
 
 fn record_denied(state: &AppState, reason: DeniedReason, subject: Option<String>) {
     if let Some(sink) = state.denied_audit.as_ref() {
-        sink.record_spawn(reason, subject, None, None);
+        std::sync::Arc::clone(sink).record_spawn(reason, subject, None, None);
     }
 }
 

@@ -14,8 +14,7 @@
 //! Client addresses are taken from `X-Forwarded-For` / `X-Real-IP` when present; those headers
 //! are client-controlled unless a trusted proxy overwrites them, so treat them as hints.
 
-use crate::config::AuditConfig;
-use crate::residency::ResidencyAuditLog;
+use ferrum_core::config::AuditConfig;
 use std::net::IpAddr;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -23,25 +22,7 @@ use std::time::{Duration, Instant};
 /// Residency `event_type` for denied authorization attempts.
 pub const EVENT_AUTHORIZATION_DENIED: &str = "authorization_denied";
 
-/// Why authorization was denied (ADR-032).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum DeniedReason {
-    MissingBearer,
-    InvalidToken,
-    WrongAudience,
-    Forbidden,
-}
-
-impl DeniedReason {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            DeniedReason::MissingBearer => "missing_bearer",
-            DeniedReason::InvalidToken => "invalid_token",
-            DeniedReason::WrongAudience => "wrong_audience",
-            DeniedReason::Forbidden => "forbidden",
-        }
-    }
-}
+pub use ferrum_core::hooks::DeniedReason;
 
 /// How to record the client address on denied events.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -150,7 +131,7 @@ fn sanitize_field(s: &str) -> String {
 
 /// Append one `authorization_denied` event. No rate limiting here; see [`DeniedAuditSink`].
 pub async fn record_authorization_denied(
-    audit: &ResidencyAuditLog,
+    audit: &dyn ferrum_core::AuditSink,
     reason: DeniedReason,
     subject: Option<&str>,
     audience: Option<&str>,
@@ -176,13 +157,13 @@ pub async fn record_authorization_denied(
 
 /// Rate-limited, config-aware writer used by the auth middleware.
 pub struct DeniedAuditSink {
-    audit: Arc<ResidencyAuditLog>,
+    audit: Arc<dyn ferrum_core::AuditSink>,
     limiter: DeniedRateLimiter,
     ip_mode: ClientIpMode,
 }
 
 impl DeniedAuditSink {
-    pub fn new(audit: Arc<ResidencyAuditLog>, cfg: &AuditConfig) -> Self {
+    pub fn new(audit: Arc<dyn ferrum_core::AuditSink>, cfg: &AuditConfig) -> Self {
         Self {
             audit,
             limiter: DeniedRateLimiter::new(cfg.denied_events_per_minute),
@@ -202,7 +183,14 @@ impl DeniedAuditSink {
             return false;
         }
         let ip = raw_client_ip.and_then(|ip| minimize_client_ip(ip, self.ip_mode));
-        record_authorization_denied(&self.audit, reason, subject, audience, ip.as_deref()).await;
+        record_authorization_denied(
+            self.audit.as_ref(),
+            reason,
+            subject,
+            audience,
+            ip.as_deref(),
+        )
+        .await;
         true
     }
 
@@ -221,7 +209,7 @@ impl DeniedAuditSink {
         let ip = raw_client_ip.and_then(|ip| minimize_client_ip(&ip, this.ip_mode));
         tokio::spawn(async move {
             record_authorization_denied(
-                &this.audit,
+                this.audit.as_ref(),
                 reason,
                 subject.as_deref(),
                 audience.as_deref(),
@@ -237,6 +225,18 @@ impl std::fmt::Debug for DeniedAuditSink {
         f.debug_struct("DeniedAuditSink")
             .field("ip_mode", &self.ip_mode)
             .finish_non_exhaustive()
+    }
+}
+
+impl ferrum_core::DeniedAccessSink for DeniedAuditSink {
+    fn record_spawn(
+        self: Arc<Self>,
+        reason: DeniedReason,
+        subject: Option<String>,
+        audience: Option<String>,
+        raw_client_ip: Option<String>,
+    ) {
+        DeniedAuditSink::record_spawn(&self, reason, subject, audience, raw_client_ip)
     }
 }
 

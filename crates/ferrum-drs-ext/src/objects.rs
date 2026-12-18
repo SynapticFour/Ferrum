@@ -90,7 +90,12 @@ fn reject_anonymous_mutation(
 ) -> Result<()> {
     if ferrum_core::require_auth_enabled() && auth.is_none() {
         if let Some(sink) = state.denied_audit.as_ref() {
-            sink.record_spawn(ferrum_core::DeniedReason::MissingBearer, None, None, None);
+            std::sync::Arc::clone(sink).record_spawn(
+                ferrum_core::DeniedReason::MissingBearer,
+                None,
+                None,
+                None,
+            );
         }
         return Err(DrsError::Unauthorized(
             "Bearer authentication required when require_auth is enabled".into(),

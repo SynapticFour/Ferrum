@@ -2,8 +2,9 @@
 //! Beacon POST query residency audit wiring.
 
 use axum::http::{Method, Request, StatusCode};
+use ferrum_audit::ResidencyAuditLog;
 use ferrum_beacon::router_with_services;
-use ferrum_core::{FerrumPool, ResidencyAuditLog};
+use ferrum_core::FerrumPool;
 use http::header;
 use std::sync::Arc;
 use tower::ServiceExt;

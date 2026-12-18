@@ -1,12 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Process-death checks for the emergency shutdown note and field backups.
+//! Process-death checks for field backups.
 //!
-//! Seeded from evidence/2026-10/p7-claims-behavior: `std::fs::write` left 0-byte
-//! CHECKPOINT files, and `create_field_backup` left gzip members that ended
-//! early. `kill` here is sudden process death, not a power cut. Startup does
-//! not read the note.
+//! Seeded from evidence/2026-10/p7-claims-behavior: `create_field_backup` left gzip
+//! members that ended early. `kill` here is sudden process death, not a power cut.
+//! The emergency shutdown note has the same test in `ferrum-power`.
 
-use ferrum_core::{create_field_backup, write_emergency_checkpoint, FerrumConfig};
+use ferrum_core::{create_field_backup, FerrumConfig};
 use flate2::read::GzDecoder;
 use std::fs::{self, File};
 use std::io::Read;
@@ -51,22 +50,6 @@ fn spawn_stage(stage: &str, workdir: &Path) -> std::process::Child {
 }
 
 #[tokio::test]
-async fn fault_child_checkpoint() {
-    if std::env::var("FERRUM_FAULT_STAGE").ok().as_deref() != Some("fault_child_checkpoint") {
-        return;
-    }
-    let dir = std::env::var("FERRUM_FAULT_WORKDIR").expect("workdir");
-    std::env::set_var("HOME", &dir);
-    fs::write(Path::new(&dir).join("ready"), b"1").unwrap();
-    let start = Instant::now();
-    let mut n = 0i64;
-    while start.elapsed() < Duration::from_secs(2) {
-        write_emergency_checkpoint(Some(n)).await.unwrap();
-        n += 1;
-    }
-}
-
-#[tokio::test]
 async fn fault_child_backup() {
     if std::env::var("FERRUM_FAULT_STAGE").ok().as_deref() != Some("fault_child_backup") {
         return;
@@ -107,46 +90,6 @@ async fn fault_child_backup() {
     while start.elapsed() < Duration::from_secs(2) {
         create_field_backup(&cfg, &archive, true).unwrap();
     }
-}
-
-#[test]
-fn killed_checkpoint_writer_leaves_json_or_no_final_file() {
-    if std::env::var("FERRUM_FAULT_STAGE").is_ok() {
-        return;
-    }
-    let mut interrupted = 0u32;
-    for _ in 0..8 {
-        let dir = tempfile::tempdir().unwrap();
-        let mut child = spawn_stage("fault_child_checkpoint", dir.path());
-        wait_ready(&mut child, &dir.path().join("ready"));
-        thread::sleep(Duration::from_millis(40));
-        let _ = child.kill();
-        let status = child.wait().unwrap();
-        if !status.success() {
-            interrupted += 1;
-        }
-        let note = dir.path().join(".ferrum").join("CHECKPOINT");
-        if note.is_file() {
-            let bytes = fs::read(&note).unwrap();
-            assert!(!bytes.is_empty(), "CHECKPOINT must not be 0 bytes");
-            let value: serde_json::Value =
-                serde_json::from_slice(&bytes).expect("CHECKPOINT must be JSON");
-            assert!(value.get("message").is_some());
-            assert!(value.get("last_transaction_id").is_some());
-        }
-        let ferrum_dir = dir.path().join(".ferrum");
-        if ferrum_dir.is_dir() {
-            for entry in fs::read_dir(&ferrum_dir).unwrap() {
-                let entry = entry.unwrap();
-                let name = entry.file_name().to_string_lossy().into_owned();
-                if name.contains(".ferrum-partial-") {
-                    continue;
-                }
-                assert_eq!(name, "CHECKPOINT", "unexpected file {name}");
-            }
-        }
-    }
-    assert!(interrupted > 0, "expected at least one killed writer");
 }
 
 #[test]

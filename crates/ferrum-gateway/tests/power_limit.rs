@@ -2,8 +2,9 @@
 //! Power middleware tests.
 
 use axum::{routing::get, Router};
-use ferrum_core::{FerrumPowerMode, PowerConfig, PowerLevel, PowerSource, StubPowerMonitor};
+use ferrum_core::PowerConfig;
 use ferrum_gateway::power::{power_limit_middleware, PowerState};
+use ferrum_power::{FerrumPowerMode, PowerLevel, PowerSource, StubPowerMonitor};
 use http::{Method, Request, StatusCode};
 use std::sync::Arc;
 use tokio::sync::Semaphore;
@@ -17,7 +18,7 @@ fn power_state_with_mode(mode: FerrumPowerMode) -> Arc<tokio::sync::Mutex<PowerS
     });
     Arc::new(tokio::sync::Mutex::new(PowerState {
         mode,
-        semaphore: Arc::new(Semaphore::new(ferrum_core::max_concurrent_requests(mode))),
+        semaphore: Arc::new(Semaphore::new(ferrum_power::max_concurrent_requests(mode))),
         monitor,
         config: PowerConfig {
             enabled: true,

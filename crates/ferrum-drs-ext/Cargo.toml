@@ -7,6 +7,8 @@ description = "Ferrum API around DRS (ADR-043): ingest jobs and chunked uploads,
 license = "Apache-2.0"
 
 [dependencies]
+ferrum-audit = { path = "../ferrum-audit" }
+ferrum-outbreak = { path = "../ferrum-outbreak" }
 ferrum-sync = { path = "../ferrum-sync" }
 ferrum-core = { path = "../ferrum-core", features = ["openapi"] }
 ferrum-drs = { path = "../ferrum-drs" }
@@ -33,6 +35,7 @@ base64 = "0.22.1"
 time = { workspace = true }
 
 [dev-dependencies]
+ferrum-power = { path = "../ferrum-power" }
 bytes = "1"
 async-trait = "0.1"
 zstd = "0.13"

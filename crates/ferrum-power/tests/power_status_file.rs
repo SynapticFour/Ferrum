@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Battery status file (Android / Termux path): parsing, staleness, thermal LowPower.
 
-use ferrum_core::{
+use ferrum_core::PowerConfig;
+use ferrum_power::{
     parse_power_status_json, power_monitor_for, resolve_power_mode, FerrumPowerMode,
-    FilePowerMonitor, PowerConfig, PowerLevel, PowerMonitor, PowerSource, StubPowerMonitor,
+    FilePowerMonitor, PowerLevel, PowerMonitor, PowerSource, StubPowerMonitor,
 };
 use std::time::Duration;
 

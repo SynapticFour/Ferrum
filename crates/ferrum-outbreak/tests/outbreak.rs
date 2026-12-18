@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-use ferrum_core::{
-    build_gisaid_package, ActivateRequest, DeactivateRequest, GisaidEntry, OutbreakConfig,
-    OutbreakPolicy, OutbreakService,
+use ferrum_core::{OutbreakConfig, OutbreakPolicy};
+use ferrum_outbreak::{
+    build_gisaid_package, ActivateRequest, DeactivateRequest, GisaidEntry, OutbreakService,
 };
 
 async fn sqlite_service(policies: Vec<OutbreakPolicy>) -> OutbreakService {
@@ -260,7 +260,7 @@ async fn test_emergency_access_by_affiliation() {
         .run(&pool)
         .await
         .unwrap();
-    let svc = ferrum_core::OutbreakService::new(
+    let svc = ferrum_outbreak::OutbreakService::new(
         ferrum_core::FerrumPool::Sqlite(pool),
         ferrum_core::OutbreakConfig {
             enabled: true,
@@ -273,7 +273,7 @@ async fn test_emergency_access_by_affiliation() {
             }],
         },
     );
-    svc.activate(&ferrum_core::ActivateRequest {
+    svc.activate(&ferrum_outbreak::ActivateRequest {
         policy: "cholera".into(),
         activated_by: "ops".into(),
     })

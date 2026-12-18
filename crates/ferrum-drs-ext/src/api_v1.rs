@@ -345,13 +345,13 @@ async fn process_register_items(
     let policy = ferrum_core::SsrfPolicy::default();
     let metadata_ref = resolve_register_metadata_ref(state, body).await?;
     if let Some(ref gm) = body.gisaid_metadata {
-        ferrum_core::validate_gisaid_metadata(gm)
+        ferrum_outbreak::validate_gisaid_metadata(gm)
             .map_err(|e| IngestApiError::validation(e.to_string()))?;
     }
     for item in &body.items {
         let gisaid_metadata = resolve_gisaid_metadata(body, item);
         if let Some(ref gm) = gisaid_metadata {
-            ferrum_core::validate_gisaid_metadata(gm)
+            ferrum_outbreak::validate_gisaid_metadata(gm)
                 .map_err(|e| IngestApiError::validation(e.to_string()))?;
         }
         match item {

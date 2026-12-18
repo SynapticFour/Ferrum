@@ -7,6 +7,7 @@ description = "Field sync (ADR-019, ADR-041): Edge to hub queue, push with Crypt
 license = "Apache-2.0"
 
 [dependencies]
+ferrum-audit = { path = "../ferrum-audit" }
 ferrum-core = { path = "../ferrum-core" }
 anyhow = "1"
 flate2 = "1"

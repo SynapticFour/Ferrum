@@ -6,9 +6,9 @@ use crate::sync_queue::{
     hub_push_error_message, load_metadata_document, load_object_sync_info, mark_completed,
     mark_failed, mark_in_progress, normalize_target_url, SyncQueueItem,
 };
+use ferrum_audit::residency::ResidencyAuditLog;
 use ferrum_core::error::{FerrumError, Result};
 use ferrum_core::pool::FerrumPool;
-use ferrum_core::residency::ResidencyAuditLog;
 use ferrum_core::HubRewrap;
 use reqwest::multipart::{Form, Part};
 use std::io::SeekFrom;

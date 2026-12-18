@@ -8,9 +8,7 @@ use axum::{
     Extension, Json, Router,
 };
 use ferrum_beacon::repo::BeaconRepo;
-use ferrum_core::{
-    is_workspace_editor_or_owner, AuthClaims, BackgroundWorkGate, FerrumConfig, FerrumPool,
-};
+use ferrum_core::{is_workspace_editor_or_owner, AuthClaims, FerrumConfig, FerrumPool};
 use ferrum_drs::repo::DrsRepo;
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
@@ -20,7 +18,7 @@ use tracing::warn;
 pub struct PublishState {
     pub pool: sqlx::PgPool,
     pub config: Arc<FerrumConfig>,
-    pub background_gate: Option<Arc<BackgroundWorkGate>>,
+    pub background_gate: Option<Arc<dyn ferrum_core::BackgroundWork>>,
     pub federation: Option<Arc<ferrum_federation::FederationClient>>,
 }
 
@@ -245,7 +243,7 @@ pub async fn index_variants_for_publish(
 
 fn spawn_vcf_index_job(
     pool: sqlx::PgPool,
-    background_gate: Option<Arc<BackgroundWorkGate>>,
+    background_gate: Option<Arc<dyn ferrum_core::BackgroundWork>>,
     object_id: String,
     ads_dataset_id: String,
     config: Arc<FerrumConfig>,
@@ -475,7 +473,7 @@ async fn get_publish_index_status(
 pub fn publish_router(
     pool: sqlx::PgPool,
     config: &FerrumConfig,
-    background_gate: Option<Arc<BackgroundWorkGate>>,
+    background_gate: Option<Arc<dyn ferrum_core::BackgroundWork>>,
     federation: Option<Arc<ferrum_federation::FederationClient>>,
 ) -> Router {
     let state = Arc::new(PublishState {

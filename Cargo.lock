@@ -1904,12 +1904,31 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "da7c62ceae207dd37ea5b845da6a0696c799f85e97da1ab5b7910be3c1c80223"
 
 [[package]]
+name = "ferrum-audit"
+version = "0.5.3"
+dependencies = [
+ "async-trait",
+ "ferrum-core",
+ "hex",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "sqlx",
+ "tempfile",
+ "time",
+ "tokio",
+ "tracing",
+]
+
+[[package]]
 name = "ferrum-beacon"
 version = "0.5.3"
 dependencies = [
  "anyhow",
  "axum",
+ "ferrum-audit",
  "ferrum-core",
+ "ferrum-outbreak",
  "flate2",
  "http 1.6.0",
  "hyper",
@@ -1967,6 +1986,7 @@ dependencies = [
  "ferrum-meta-connect",
  "ferrum-mii-connect",
  "ferrum-ont",
+ "ferrum-outbreak",
  "ferrum-reference",
  "ferrum-sync",
  "flate2",
@@ -2159,11 +2179,14 @@ dependencies = [
  "axum",
  "base64 0.22.1",
  "bytes",
+ "ferrum-audit",
  "ferrum-core",
  "ferrum-crypt4gh",
  "ferrum-drs",
  "ferrum-meta-connect",
  "ferrum-ont",
+ "ferrum-outbreak",
+ "ferrum-power",
  "ferrum-storage",
  "ferrum-sync",
  "futures-util",
@@ -2196,6 +2219,7 @@ dependencies = [
  "ferrum-core",
  "ferrum-drs",
  "ferrum-drs-ext",
+ "ferrum-outbreak",
  "ferrum-storage",
  "serde_json",
  "sqlx",
@@ -2225,10 +2249,12 @@ version = "0.5.3"
 dependencies = [
  "async-trait",
  "axum",
+ "ferrum-audit",
  "ferrum-beacon",
  "ferrum-core",
  "ferrum-drs",
  "ferrum-gateway",
+ "ferrum-power",
  "ferrum-storage",
  "http-body-util",
  "hyper",
@@ -2269,6 +2295,7 @@ version = "0.5.3"
 dependencies = [
  "axum",
  "clap",
+ "ferrum-audit",
  "ferrum-beacon",
  "ferrum-cohorts",
  "ferrum-core",
@@ -2281,7 +2308,9 @@ dependencies = [
  "ferrum-embed",
  "ferrum-federation",
  "ferrum-htsget",
+ "ferrum-outbreak",
  "ferrum-passports",
+ "ferrum-power",
  "ferrum-reference",
  "ferrum-storage",
  "ferrum-tes",
@@ -2412,6 +2441,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "ferrum-outbreak"
+version = "0.5.3"
+dependencies = [
+ "async-trait",
+ "ferrum-core",
+ "flate2",
+ "serde",
+ "serde_json",
+ "sqlx",
+ "tar",
+ "tempfile",
+ "time",
+ "tokio",
+ "tracing",
+ "ulid",
+ "url",
+]
+
+[[package]]
 name = "ferrum-passports"
 version = "0.5.3"
 dependencies = [
@@ -2438,6 +2486,24 @@ dependencies = [
  "utoipa",
  "utoipa-swagger-ui",
  "uuid",
+]
+
+[[package]]
+name = "ferrum-power"
+version = "0.5.3"
+dependencies = [
+ "async-trait",
+ "config",
+ "ferrum-audit",
+ "ferrum-core",
+ "libc",
+ "serde",
+ "serde_json",
+ "sqlx",
+ "tempfile",
+ "time",
+ "tokio",
+ "tracing",
 ]
 
 [[package]]
@@ -2502,6 +2568,7 @@ name = "ferrum-sync"
 version = "0.5.3"
 dependencies = [
  "anyhow",
+ "ferrum-audit",
  "ferrum-core",
  "flate2",
  "reqwest",

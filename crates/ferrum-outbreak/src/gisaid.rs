@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! GISAID metadata validation and required-field checks for outbreak packaging.
 
-use crate::error::{FerrumError, Result};
+use ferrum_core::error::{FerrumError, Result};
 use serde_json::Value;
 
 pub const GISAID_REQUIRED_FIELDS: &[&str] = &[

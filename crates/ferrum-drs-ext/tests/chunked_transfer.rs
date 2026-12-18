@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Chunked resume, low-bandwidth compression, and transfer queue tests.
 
-use ferrum_core::{FerrumPool, ResidencyAuditLog};
+use ferrum_audit::ResidencyAuditLog;
+use ferrum_core::FerrumPool;
 use ferrum_drs::checkpoint::{create_checkpoint, load_checkpoint, update_checkpoint_progress};
 use ferrum_drs::handlers::get_object_stream;
 use ferrum_drs::ingest::{process_upload_from_parts, ParsedMultipartUpload};
@@ -317,8 +318,8 @@ async fn test_chunked_upload_resume_and_sha256() {
 #[tokio::test]
 async fn test_checksum_deferred_in_low_power() {
     let (mut state, _tmp) = drs_test_state().await;
-    state.background_gate = Some(Arc::new(ferrum_core::BackgroundWorkGate::new(
-        ferrum_core::FerrumPowerMode::LowPower,
+    state.background_gate = Some(Arc::new(ferrum_power::BackgroundWorkGate::new(
+        ferrum_power::FerrumPowerMode::LowPower,
     )));
     let resp = process_upload_from_parts(
         Arc::new(state.clone()),

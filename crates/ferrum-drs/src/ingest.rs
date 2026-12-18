@@ -519,7 +519,12 @@ pub async fn register_stored_object(
 pub fn reject_anonymous_ingest(state: &AppState) -> Result<()> {
     if ferrum_core::require_auth_enabled() {
         if let Some(sink) = state.denied_audit.as_ref() {
-            sink.record_spawn(ferrum_core::DeniedReason::MissingBearer, None, None, None);
+            std::sync::Arc::clone(sink).record_spawn(
+                ferrum_core::DeniedReason::MissingBearer,
+                None,
+                None,
+                None,
+            );
         }
         return Err(DrsError::Unauthorized(
             "Bearer authentication required when require_auth is enabled".into(),

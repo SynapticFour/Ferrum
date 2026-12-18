@@ -2,9 +2,9 @@
 //! Sneakernet export bundle: objects + ferrum-meta + audit slice for physical transfer.
 
 use crate::sync_queue::{list_queue_items, SyncQueueItem};
+use ferrum_audit::residency::ResidencyAuditLog;
 use ferrum_core::error::{FerrumError, Result};
 use ferrum_core::pool::FerrumPool;
-use ferrum_core::residency::ResidencyAuditLog;
 pub use ferrum_core::resolve_objects_root;
 use ferrum_core::timefmt::WireTime;
 use flate2::write::GzEncoder;

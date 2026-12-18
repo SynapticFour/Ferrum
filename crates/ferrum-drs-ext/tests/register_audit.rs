@@ -5,7 +5,8 @@
 //! and wrote no audit row.
 
 use axum::body::Body;
-use ferrum_core::{FerrumPool, ResidencyAuditLog};
+use ferrum_audit::ResidencyAuditLog;
+use ferrum_core::FerrumPool;
 use ferrum_drs::repo::DrsRepo;
 use ferrum_drs::AppState;
 use ferrum_drs_ext::ingest_api_v1_router;
@@ -90,10 +91,8 @@ async fn register_appends_data_uploaded_and_fails_closed_when_audit_is_gone() {
         .await
         .unwrap();
     assert_eq!(audit_n, 1);
-    let verified = state
-        .residency_audit
-        .as_ref()
-        .unwrap()
+    // The chain written through the hook, read back with the log itself.
+    let verified = ResidencyAuditLog::new(ferrum_core::FerrumPool::Sqlite(pool.clone()))
         .verify()
         .await
         .unwrap();

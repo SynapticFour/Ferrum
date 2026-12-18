@@ -436,3 +436,107 @@ pub trait HubRewrap: Send + Sync {
         dest: &std::path::Path,
     ) -> std::io::Result<()>;
 }
+
+// --- Audit, power and Outbreak Mode (ADR-043 phase 3) ------------------------------------
+
+/// Data-residency audit (ADR-032): DRS and Beacon record who read, uploaded or sent what.
+/// `ferrum-audit`'s `ResidencyAuditLog` implements it; without one nothing is recorded.
+#[async_trait]
+pub trait AuditSink: Send + Sync {
+    /// Append one event and report a failure, for callers that must fail closed.
+    #[allow(clippy::too_many_arguments)]
+    async fn append(
+        &self,
+        event_type: &str,
+        object_id: Option<&str>,
+        requester: Option<&str>,
+        destination: Option<&str>,
+        data_left_node: bool,
+        bytes_transferred: Option<i64>,
+    ) -> crate::Result<()>;
+
+    /// Append one event. Failures are logged by the sink, never returned to the caller.
+    #[allow(clippy::too_many_arguments)]
+    async fn append_warn(
+        &self,
+        event_type: &str,
+        object_id: Option<&str>,
+        requester: Option<&str>,
+        destination: Option<&str>,
+        data_left_node: bool,
+        bytes_transferred: Option<i64>,
+    );
+}
+
+/// Why authorization was denied (ADR-032).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DeniedReason {
+    MissingBearer,
+    InvalidToken,
+    WrongAudience,
+    Forbidden,
+}
+
+impl DeniedReason {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            DeniedReason::MissingBearer => "missing_bearer",
+            DeniedReason::InvalidToken => "invalid_token",
+            DeniedReason::WrongAudience => "wrong_audience",
+            DeniedReason::Forbidden => "forbidden",
+        }
+    }
+}
+
+/// Records denied authorization attempts (ADR-032): rate-limited, never blocks the request.
+/// `ferrum-audit`'s `DeniedAuditSink` implements it.
+pub trait DeniedAccessSink: Send + Sync {
+    fn record_spawn(
+        self: Arc<Self>,
+        reason: DeniedReason,
+        subject: Option<String>,
+        audience: Option<String>,
+        raw_client_ip: Option<String>,
+    );
+}
+
+/// Whether background work (indexing, checksums) may run now. `ferrum-power`'s
+/// `BackgroundWorkGate` implements it from the node's power state.
+pub trait BackgroundWork: Send + Sync {
+    fn allows_background_work(&self) -> bool;
+}
+
+/// One identity of a requester, for matching `emergency_recipients`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RecipientIdentity<'a> {
+    /// Token issuer (`iss`). A domain entry matches its host or a subdomain.
+    Issuer(&'a str),
+    /// Subject (`sub`). Only an equal entry matches: anyone can choose a subject string.
+    Subject(&'a str),
+    /// A verified affiliation (`AffiliationAndRole` visa value or broker group), GA4GH form
+    /// `role@institution`. A domain entry matches the institution or a subdomain of it.
+    Affiliation(&'a str),
+}
+
+impl RecipientIdentity<'_> {
+    pub fn as_str(&self) -> &str {
+        match self {
+            Self::Issuer(s) | Self::Subject(s) | Self::Affiliation(s) => s,
+        }
+    }
+}
+
+/// Outbreak Mode emergency access for Beacon (ADR-015). `ferrum-outbreak`'s
+/// `OutbreakService` implements it; without one Beacon applies dataset access only.
+#[async_trait]
+pub trait EmergencyAccess: Send + Sync {
+    /// True when an active policy lets one of `identities` query `pathogen`. Each match
+    /// is written to the Outbreak audit with `actor` and `summary`.
+    async fn beacon_emergency(
+        &self,
+        actor: &str,
+        identities: &[RecipientIdentity<'_>],
+        pathogen: &str,
+        summary: &str,
+    ) -> bool;
+}
