@@ -4,6 +4,12 @@ All notable changes to this project will be documented in this file. The format 
 
 ## [Unreleased]
 
+## [0.5.3] - 2026-12-18
+
+Tag `v0.5.3`. ADR-043 phase 3: the `compute` profile and image (DRS, WES, TES and TRS on Postgres, Nextflow in the container; BRA's workflow runtime), Beacon and htsget as pure standard crates, and the first modules out of `ferrum-core`. Update if you use WES: it now applies `allowed_workflow_sources` (before, every `workflow_url` was accepted), keeps `workflow_attachment` files and passes `workflow_params` to local Nextflow runs.
+
+No route or published OpenAPI change. Library changes for crate users are listed below (Beacon and htsget constructors take hook objects; sync and Edge account functions moved to `ferrum-sync` and `ferrum-edge-accounts`). New image variant: `:v0.5.3-compute`.
+
 - **ADR-043 phase 3: profile `compute`.** `--no-default-features --features profile-compute` builds DRS (as in `drs`) plus WES, TES and TRS on Postgres, without Beacon, htsget, federation, reference data, Passports, cohorts, workspaces, discovery or `/admin`. New image variant `compute` (Dockerfile target `runtime-compute`: Debian, OpenJDK 17, Nextflow 24.10.6 with pinned checksum, `FERRUM_WES_EXECUTOR=local`). New CI job `profile-compute`: dependency tree, routes, HelixTest DRS/WES/TES/TRS (NON-PILOT stubs), 256 MiB memory, and a real Nextflow run by WES. It is the runtime BRA standalone will use for WES.
 - **WES does not depend on reference data any more.** The reference/population check on `POST /runs` is a run-submission hook (`ferrum_core::RunSubmitHooks`); the gateway registers it where reference data is built in, as before. A failing check is logged and skipped instead of failing the run. The published OpenAPI documents are unchanged.
 - **Gateway: WES, TES, TRS, Passports, cohorts and workspaces follow their own features**, not `full`, and the Postgres connection follows the `postgres` feature. Before, `profile-drs` (which has `postgres`) fell back to SQLite when the config named Postgres.
