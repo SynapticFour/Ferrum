@@ -19,7 +19,7 @@ cargo test -p ferrum-reference --quiet
 cargo test -p ferrum-reference --test wes_mismatch --quiet
 cargo test -p ferrum-storage --test bandwidth --quiet
 cargo test -p ferrum-gateway --test power_limit --quiet
-cargo test -p ferrum-core --test africa_network --quiet
+cargo test -p ferrum-power --test africa_network --quiet
 
 echo "ci-field-ecosystem-e2e: CLI i18n field strings"
 cargo test -p ferrum-cli i18n::tests::field_edge_strings --quiet
