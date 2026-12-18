@@ -1,6 +1,6 @@
 [package]
 name = "ferrum-access"
-version = "0.5.3"
+version = "0.5.4"
 edition = "2021"
 rust-version = "1.100"
 description = "Access building blocks: workspace roles, ADS introspection, Solum consent, and the WES run access rules (core RunAccessPolicy hook)"

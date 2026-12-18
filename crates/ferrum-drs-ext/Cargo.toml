@@ -1,6 +1,6 @@
 [package]
 name = "ferrum-drs-ext"
-version = "0.5.3"
+version = "0.5.4"
 edition = "2021"
 rust-version = "1.100"
 description = "Ferrum API around DRS (ADR-043): ingest jobs and chunked uploads, ONT ingest, metadata store, field sync"
