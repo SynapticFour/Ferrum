@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //! H2.1 Teeth: Solum consent gates DRS byte access when binding resolves.
 
-use ferrum_core::{auth::AuthClaims, FerrumPool, SolumConfig, SolumConsentClient};
+use ferrum_access::SolumConsentClient;
+use ferrum_core::{auth::AuthClaims, FerrumPool, SolumConfig};
 use ferrum_drs::access::check_object_byte_access;
 use ferrum_drs::repo::DrsRepo;
 use ferrum_drs::state::AppState;

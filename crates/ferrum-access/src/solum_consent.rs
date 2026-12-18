@@ -4,7 +4,7 @@
 //! When configured, Ferrum polls `GET /v1/consent/status` before bound DRS byte
 //! access and WES submit. Only `status=granted` allows; otherwise fail-closed.
 
-use crate::config::SolumConfig;
+use ferrum_core::config::SolumConfig;
 use serde::Deserialize;
 use thiserror::Error;
 

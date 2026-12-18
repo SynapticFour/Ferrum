@@ -364,7 +364,7 @@ fn dedup_federated_grants(
     (out, dropped)
 }
 
-fn build_ads_introspect(config: &FerrumConfig) -> Option<ferrum_core::AdsIntrospectClient> {
+fn build_ads_introspect(config: &FerrumConfig) -> Option<ferrum_access::AdsIntrospectClient> {
     let ads_url = config
         .auth
         .ads_url
@@ -378,7 +378,7 @@ fn build_ads_introspect(config: &FerrumConfig) -> Option<ferrum_core::AdsIntrosp
                 .as_ref()
                 .map(|issuer| format!("{}/ads/v1", issuer.trim_end_matches('/')))
         })?;
-    ferrum_core::AdsIntrospectClient::from_env(&ads_url, &config.auth.ads_api_key_env).ok()
+    ferrum_access::AdsIntrospectClient::from_env(&ads_url, &config.auth.ads_api_key_env).ok()
 }
 
 async fn ads_base_for_origin(

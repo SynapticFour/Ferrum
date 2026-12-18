@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Minimal workspace helpers for DRS/WES integration: membership check only.
 
-use crate::error::Result;
-use crate::FerrumPool;
+use ferrum_core::error::Result;
+use ferrum_core::FerrumPool;
 
 /// Returns the member's role if they belong to the workspace, None otherwise.
 pub async fn get_workspace_member_role(

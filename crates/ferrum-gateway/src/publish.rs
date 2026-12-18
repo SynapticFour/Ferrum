@@ -7,8 +7,9 @@ use axum::{
     routing::{get, post},
     Extension, Json, Router,
 };
+use ferrum_access::is_workspace_editor_or_owner;
 use ferrum_beacon::repo::BeaconRepo;
-use ferrum_core::{is_workspace_editor_or_owner, AuthClaims, FerrumConfig, FerrumPool};
+use ferrum_core::{AuthClaims, FerrumConfig, FerrumPool};
 use ferrum_drs::repo::DrsRepo;
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;

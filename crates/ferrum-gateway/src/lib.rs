@@ -44,8 +44,8 @@ pub type WesRouterParams = (
     Option<ferrum_core::MultiQCConfig>,
     Option<String>,
     Vec<String>,
-    Option<std::sync::Arc<ferrum_core::AdsIntrospectClient>>,
-    Option<std::sync::Arc<ferrum_core::SolumConsentClient>>,
+    Option<std::sync::Arc<ferrum_access::AdsIntrospectClient>>,
+    Option<std::sync::Arc<ferrum_access::SolumConsentClient>>,
 );
 #[cfg(not(feature = "wes"))]
 pub type WesRouterParams = ();
@@ -333,8 +333,12 @@ pub fn app(
                 multiqc_config.clone(),
                 drs_ingest_base_url.clone(),
                 allowed_workflow_sources.clone(),
-                ads_introspect.clone(),
-                solum_consent.clone(),
+                Some(std::sync::Arc::new(ferrum_access::WesAccess::new(
+                    ferrum_core::FerrumPool::Postgres(pool.clone()),
+                    ads_introspect.clone(),
+                    solum_consent.clone(),
+                ))
+                    as std::sync::Arc<dyn ferrum_core::RunAccessPolicy>),
                 wes_run_hooks(pool),
                 #[cfg(feature = "discovery")]
                 cfg.map(|c| std::sync::Arc::new(c.clone())),

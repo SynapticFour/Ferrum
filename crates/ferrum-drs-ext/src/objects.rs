@@ -290,7 +290,7 @@ pub async fn list_objects(
             let sub = auth.as_ref().and_then(|c| c.sub()).ok_or_else(|| {
                 DrsError::Forbidden("workspace_id requires authentication".into())
             })?;
-            let is_member = ferrum_core::get_workspace_member_role(state.repo.pool(), ws_id, sub)
+            let is_member = ferrum_access::get_workspace_member_role(state.repo.pool(), ws_id, sub)
                 .await
                 .map_err(|e| DrsError::Other(e.into()))?
                 .is_some();

@@ -581,3 +581,25 @@ pub trait Provenance: Send + Sync {
         max_depth: u32,
     ) -> crate::Result<crate::provenance::ProvenanceGraph>;
 }
+
+// --- WES run access (ADR-043 phase 3) -------------------------------------------------------
+
+/// What a run submission carries that access rules look at.
+pub struct RunSubmitAccess<'a> {
+    pub claims: Option<&'a crate::AuthClaims>,
+    /// The run's `tags` (ADS resource ids, Solum consent binding, …).
+    pub tags: &'a serde_json::Value,
+}
+
+/// Access rules for WES runs beyond owner and admin: workspace roles, ADS resource
+/// access, Solum consent. `ferrum-access`'s `WesAccess` implements it. Without one,
+/// WES grants nothing through workspaces and checks no ADS or consent binding.
+#[async_trait]
+pub trait RunAccessPolicy: Send + Sync {
+    /// Refuse a submission; `Forbidden.message` is the 403 text.
+    async fn check_submit(&self, req: &RunSubmitAccess<'_>) -> Result<(), AccessDenied>;
+    /// Any role in the workspace (read runs, list a workspace's runs).
+    async fn workspace_member(&self, workspace_id: &str, sub: &str) -> crate::Result<bool>;
+    /// Editor or owner of the workspace (submit runs into it).
+    async fn workspace_editor(&self, workspace_id: &str, sub: &str) -> crate::Result<bool>;
+}
