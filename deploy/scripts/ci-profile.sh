@@ -6,7 +6,7 @@
 #   4. Streaming memory: a 256 MiB upload and download raise the gateway's
 #      peak memory by less than MEMORY_BUDGET_MIB.
 #   5. compute only, when `nextflow` is on PATH: WES runs a Nextflow workflow
-#      itself (FERRUM_WES_EXECUTOR=local) with workflow_params.
+#      itself (FERRUM_WES_EXECUTOR=local) with workflow_params and a workflow_attachment.
 #
 # Usage: ci-profile.sh drs|edge|compute
 #
@@ -371,7 +371,10 @@ if [ "$PROFILE" = compute ]; then
     stop_gateway
     WES_LOCAL=1 start_gateway
     word="ferrum-$RANDOM"
+    printf 'attached-%s\n' "$RANDOM" >"$TMP/attached.txt"
+    attached="$(cat "$TMP/attached.txt")"
     run_id="$(curl -sf -F "workflow_url=file://$ROOT/profiles/compute/fixtures/hello.nf" \
+      -F "workflow_attachment=@$TMP/attached.txt;filename=attached.txt" \
       -F workflow_type=NFL -F workflow_type_version=24.10 \
       -F "workflow_params={\"word\":\"$word\"}" "$BASE/ga4gh/wes/v1/runs" \
       | python3 -c 'import json,sys; print(json.load(sys.stdin)["run_id"])')" \
@@ -385,7 +388,8 @@ if [ "$PROFILE" = compute ]; then
     done
     [ "$state" = COMPLETE ] || { tail -50 "$TMP/gateway.log" >&2; fail "local Nextflow run ended $state"; }
     got="$(cat "$TMP"/wes-runs/"$run_id"/work/*/*/greeting.txt 2>/dev/null || true)"
-    [ "$got" = "hello $word" ] || fail "local Nextflow run wrote '$got', want 'hello $word' (workflow_params not applied)"
+    [ "$got" = "hello $word $attached" ] \
+      || fail "local Nextflow run wrote '$got', want 'hello $word $attached' (params or attachment missing)"
     log "local Nextflow run $run_id: $got"
     local_run=", local Nextflow run"
   else

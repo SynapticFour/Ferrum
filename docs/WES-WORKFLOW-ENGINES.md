@@ -13,7 +13,7 @@ Ferrum **WES** routes runs to an executor from **`workflow_type`** (and optional
 | **`cwl`** | `cwltool` | TES: **`quay.io/commonwl/cwltool:3.2.20260413085819`** (bash launcher; TRS URLs via `FERRUM_WES_GATEWAY_INTERNAL_URL`) |
 | **`snakemake`** | `snakemake` | TES: **`snakemake/snakemake:v7.32.4`** |
 
-**Without TES:** `FERRUM_WES_EXECUTOR=local` makes WES run the engine itself, in its own environment, even when TES is reachable (the `compute` image sets it; Nextflow is on its PATH). A `file:` `workflow_url` is passed to the engine as a path. Nextflow gets `workflow_params` through `-params-file` (before v0.5.3 the local executor passed `--params-file`, which Nextflow reads as a pipeline parameter, so the params were ignored).
+**Without TES:** `FERRUM_WES_EXECUTOR=local` makes WES run the engine itself, in its own environment, even when TES is reachable (the `compute` image sets it; Nextflow is on its PATH). A `file:` `workflow_url` is passed to the engine as a path. `workflow_attachment` files are written into the run directory, which is the engine's launch directory (Nextflow: `${launchDir}`); with TES they are not passed on. Nextflow gets `workflow_params` through `-params-file` (before v0.5.3 the local executor passed `--params-file`, which Nextflow reads as a pipeline parameter, so the params were ignored).
 
 **Apple Silicon:** set **`FERRUM_TES_DOCKER_PLATFORM=linux/amd64`** (`make up-tes` does this by default) — **`nextflow/nextflow`** is amd64-only.
 
