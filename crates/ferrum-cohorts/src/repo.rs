@@ -98,7 +98,7 @@ impl CohortRepo {
             return Ok(true);
         }
         if let Some(ref ws_id) = workspace_id {
-            if ferrum_core::get_workspace_member_role(
+            if ferrum_access::get_workspace_member_role(
                 &ferrum_core::FerrumPool::Postgres(self.pool.clone()),
                 ws_id,
                 sub,

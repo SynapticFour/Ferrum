@@ -417,7 +417,7 @@ pub async fn run_gateway_server() -> Result<(), Box<dyn std::error::Error + Send
                     .map(|issuer| format!("{}/ads/v1", issuer.trim_end_matches('/')))
             });
         ads_base.and_then(|url| {
-            ferrum_core::AdsIntrospectClient::from_env(&url, &cfg.auth.ads_api_key_env)
+            ferrum_access::AdsIntrospectClient::from_env(&url, &cfg.auth.ads_api_key_env)
                 .ok()
                 .map(Arc::new)
         })
@@ -425,7 +425,7 @@ pub async fn run_gateway_server() -> Result<(), Box<dyn std::error::Error + Send
 
     let solum_consent = config
         .as_ref()
-        .and_then(|cfg| ferrum_core::SolumConsentClient::from_config(&cfg.solum).map(Arc::new));
+        .and_then(|cfg| ferrum_access::SolumConsentClient::from_config(&cfg.solum).map(Arc::new));
 
     #[cfg(feature = "postgres")]
     let provenance_store: Option<Arc<dyn ferrum_core::Provenance>> = pg_pool.clone().map(|pool| {

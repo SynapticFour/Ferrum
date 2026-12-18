@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Ferrum core: config, database, errors, auth, GA4GH types, provenance.
 
-pub mod ads;
 pub mod api_paths;
 pub mod auth;
 pub mod clock;
@@ -29,13 +28,10 @@ pub mod organism;
 pub mod pipeline;
 pub mod provenance;
 pub mod security;
-pub mod solum_consent;
 pub mod ssrf;
 pub mod timefmt;
 pub mod types;
-pub mod workspace;
 
-pub use ads::{AdsIntrospectClient, AdsIntrospectError};
 pub use api_paths::{mount_service, ServiceRouters};
 pub use auth::{
     auth_layer, auth_middleware, auth_middleware_with_config, require_auth_enabled,
@@ -70,7 +66,8 @@ pub use hooks::{
     BeaconQueryParams, CatalogObject, CatalogStorageRef, CreateRequest, DeniedAccessSink,
     DeniedReason, EmergencyAccess, FederatedBeaconAnswer, HubRewrap, ObjectAccess, ObjectCatalog,
     ObjectCreated, ObjectEventHooks, ObjectEvents, Provenance, ReadRequest, RecipientIdentity,
-    ReferenceLookup, RunHooks, RunSubmission, RunSubmitHooks, RunWarning,
+    ReferenceLookup, RunAccessPolicy, RunHooks, RunSubmission, RunSubmitAccess, RunSubmitHooks,
+    RunWarning,
 };
 pub use ops::{
     create_field_backup, resolve_sqlite_path, restore_field_backup, verify_local_checksums,
@@ -88,10 +85,6 @@ pub use security::{
     safe_join, validate_drs_name, validate_object_key, ResourceAuthorizer, SecurityEvent,
     SecurityEventLogger,
 };
-pub use solum_consent::{
-    enforce_solum_consent, SolumConsentClient, SolumConsentError, SolumConsentStatus,
-    SOLUM_SIDECAR_TOKEN_HEADER,
-};
 pub use ssrf::{
     is_private_ip, validate_url_ssrf, validate_url_ssrf_resolved, SafeHttpClient, SsrfPolicy,
 };
@@ -99,7 +92,6 @@ pub use types::{
     AccessMethod, AccessType, AccessUrl, Checksum, DrsObject, Organization, ServiceInfo,
     ServiceType,
 };
-pub use workspace::{get_workspace_member_role, is_workspace_editor_or_owner, is_workspace_member};
 
 /// True when `name` is set to `1`, `true`, `yes`, or `on` (case-insensitive).
 /// Unset or any other value is false. Use this for explicit opt-in of demo/stub behaviour.

@@ -159,14 +159,13 @@ async fn wes_runs_list_scope(
     if let Some(ws_id) = workspace_id {
         let sub = owner_sub
             .ok_or_else(|| WesError::Forbidden("workspace_id requires authentication".into()))?;
-        let is_member = ferrum_core::get_workspace_member_role(
-            &ferrum_core::FerrumPool::Postgres(app.repo.pool().clone()),
-            ws_id,
-            sub,
-        )
-        .await
-        .map_err(|e| WesError::Other(e.into()))?
-        .is_some();
+        let is_member = match app.run_access.as_ref() {
+            Some(access) => access
+                .workspace_member(ws_id, sub)
+                .await
+                .map_err(|e| WesError::Other(e.into()))?,
+            None => false,
+        };
         if !is_member {
             return Err(WesError::Forbidden("not a member of this workspace".into()));
         }
@@ -520,13 +519,13 @@ pub async fn post_runs(
             .as_ref()
             .and_then(|c| c.sub())
             .ok_or_else(|| WesError::Forbidden("workspace_id requires authentication".into()))?;
-        let ok = ferrum_core::is_workspace_editor_or_owner(
-            &ferrum_core::FerrumPool::Postgres(app.repo.pool().clone()),
-            ws_id,
-            sub,
-        )
-        .await
-        .map_err(|e| WesError::Other(e.into()))?;
+        let ok = match app.run_access.as_ref() {
+            Some(access) => access
+                .workspace_editor(ws_id, sub)
+                .await
+                .map_err(|e| WesError::Other(e.into()))?,
+            None => false,
+        };
         if !ok {
             return Err(WesError::Forbidden(
                 "not a workspace editor or owner".into(),
@@ -534,20 +533,20 @@ pub async fn post_runs(
         }
     }
 
-    enforce_ads_resource_tags(
-        app.ads_introspect.as_ref(),
-        auth.as_ref().map(|Extension(c)| c),
-        &tags,
-    )
-    .await?;
-
-    if let Some(client) = app.solum_consent.as_ref() {
-        if let Some((subject, purpose)) = client.binding_from_tags(&tags) {
-            client
-                .require_granted(&subject, &purpose)
-                .await
-                .map_err(|e| WesError::Forbidden(format!("solum consent: {e}")))?;
-        }
+    if let Some(access) = app.run_access.as_ref() {
+        access
+            .check_submit(&ferrum_core::RunSubmitAccess {
+                claims: auth.as_ref().map(|Extension(c)| c),
+                tags: &tags,
+            })
+            .await
+            .map_err(|e| match e {
+                ferrum_core::AccessDenied::MissingBearer(m) => WesError::Forbidden(m),
+                ferrum_core::AccessDenied::Forbidden { message, .. } => {
+                    WesError::Forbidden(message)
+                }
+                ferrum_core::AccessDenied::Internal(e) => WesError::Other(e),
+            })?;
     }
 
     #[cfg(feature = "discovery")]
@@ -825,7 +824,11 @@ fn run_visible(
     let run_id = run_id.to_string();
     let sub = auth.and_then(|c| c.sub().map(String::from));
     let is_admin = auth.is_some_and(|c| c.is_admin());
-    async move { repo.run_visible_to(&run_id, sub.as_deref(), is_admin).await }
+    let access = app.run_access.clone();
+    async move {
+        repo.run_visible_to(&run_id, sub.as_deref(), is_admin, access.as_deref())
+            .await
+    }
 }
 
 /// GET /runs/{run_id} (full RunLog)
@@ -2008,53 +2011,6 @@ pub async fn evict_cache(
     let max_age_days = q.older_than_days.unwrap_or(30);
     let deleted = store.evict_stale_entries(max_age_days, None).await?;
     Ok(Json(serde_json::json!({ "evicted": deleted })))
-}
-
-async fn enforce_ads_resource_tags(
-    client: Option<&Arc<ferrum_core::AdsIntrospectClient>>,
-    auth: Option<&ferrum_core::AuthClaims>,
-    tags: &serde_json::Value,
-) -> Result<()> {
-    let Some(client) = client else {
-        return Ok(());
-    };
-    let Some(map) = tags.as_object() else {
-        return Ok(());
-    };
-    let resource_id = map
-        .get("ads_dataset_id")
-        .or_else(|| map.get("ads_compute_pool_id"))
-        .and_then(|v| v.as_str());
-    let Some(resource_id) = resource_id else {
-        return Ok(());
-    };
-    let ads_base = map.get("ads_base_url").and_then(|v| v.as_str());
-    let claims = auth.ok_or_else(|| {
-        WesError::Forbidden("authentication required for ADS-controlled compute".into())
-    })?;
-    if claims.is_admin() || claims.has_dataset_grant(resource_id) {
-        return Ok(());
-    }
-    let token = claims
-        .raw_token()
-        .ok_or_else(|| WesError::Forbidden("Bearer token required for ADS access check".into()))?;
-    let resource = format!("wes:run:{resource_id}");
-    let active = if let Some(base) = ads_base {
-        client
-            .introspect_at_base(base, token, &resource, resource_id)
-            .await
-    } else {
-        client
-            .is_dataset_access_active(token, &resource, resource_id)
-            .await
-    }
-    .map_err(|e| WesError::Forbidden(format!("ADS access check failed: {e}")))?;
-    if !active {
-        return Err(WesError::Forbidden(
-            "ADS resource access not granted for this run".into(),
-        ));
-    }
-    Ok(())
 }
 
 /// Run-log URLs are stored relative to the WES base (`/runs/{id}/logs/stdout`). The log

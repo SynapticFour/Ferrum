@@ -5,10 +5,12 @@
 //! host) with [`policies`]. Order matters: the first refusal wins, as before.
 
 use async_trait::async_trait;
+use ferrum_access::{
+    is_workspace_editor_or_owner, is_workspace_member, AdsIntrospectClient, SolumConsentClient,
+};
 use ferrum_core::{
-    is_workspace_editor_or_owner, is_workspace_member, AccessDenied, AccessPolicies, AccessPolicy,
-    AdsIntrospectClient, AuthClaims, CreateRequest, DrsIsolationConfig, DrsIsolationMode,
-    ReadRequest, SolumConsentClient,
+    AccessDenied, AccessPolicies, AccessPolicy, AuthClaims, CreateRequest, DrsIsolationConfig,
+    DrsIsolationMode, ReadRequest,
 };
 use ferrum_drs::repo::DrsRepo;
 use ferrum_outbreak::OutbreakService;
