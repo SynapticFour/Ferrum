@@ -26,6 +26,8 @@ members = [
     "crates/ferrum-federation",
     "crates/ferrum-reference",
     "crates/ferrum-discovery",
+    "crates/ferrum-sync",
+    "crates/ferrum-edge-accounts",
     "tools/ferrum-cli",
     "tools/ferrum-openapi",
     "tools/ferrum-checks",

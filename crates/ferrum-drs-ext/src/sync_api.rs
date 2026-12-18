@@ -6,8 +6,9 @@ use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::routing::{get, post};
 use axum::{Json, Router};
-use ferrum_core::{enqueue_all_local, enqueue_object, list_queue_items, FerrumConfig, SyncConfig};
+use ferrum_core::{FerrumConfig, SyncConfig};
 use ferrum_drs::state::AppState;
+use ferrum_sync::{enqueue_all_local, enqueue_object, list_queue_items};
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 
@@ -21,14 +22,14 @@ pub struct EnqueueQuery {
 
 #[derive(Serialize)]
 pub struct SyncStatusResponse {
-    items: Vec<ferrum_core::SyncQueueItem>,
+    items: Vec<ferrum_sync::SyncQueueItem>,
     count: usize,
 }
 
 #[derive(Serialize)]
 pub struct EnqueueResponse {
     enqueued: usize,
-    items: Vec<ferrum_core::SyncQueueItem>,
+    items: Vec<ferrum_sync::SyncQueueItem>,
 }
 
 fn sync_policy_from_env() -> SyncConfig {
@@ -42,7 +43,7 @@ fn resolve_target(target: Option<String>) -> Result<String, (StatusCode, String)
                 .ok()
                 .and_then(|c| c.sync.default_target_url)
         })
-        .map(|t| ferrum_core::normalize_target_url(&t))
+        .map(|t| ferrum_sync::normalize_target_url(&t))
         .ok_or((
             StatusCode::BAD_REQUEST,
             "target required (query param or [sync] default_target_url)".into(),

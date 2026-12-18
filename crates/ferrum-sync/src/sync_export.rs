@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Sneakernet export bundle: objects + ferrum-meta + audit slice for physical transfer.
 
-use crate::error::{FerrumError, Result};
-use crate::pool::FerrumPool;
-use crate::residency::ResidencyAuditLog;
 use crate::sync_queue::{list_queue_items, SyncQueueItem};
-use crate::timefmt::WireTime;
+use ferrum_core::error::{FerrumError, Result};
+use ferrum_core::pool::FerrumPool;
+use ferrum_core::residency::ResidencyAuditLog;
+pub use ferrum_core::resolve_objects_root;
+use ferrum_core::timefmt::WireTime;
 use flate2::write::GzEncoder;
 use flate2::Compression;
 use serde_json::json;
@@ -48,7 +49,7 @@ pub async fn build_sneakernet_bundle(
     objects_root: &Path,
     output: &Path,
     gisaid_archive: Option<Vec<u8>>,
-    rewrap: Option<std::sync::Arc<dyn crate::sync_push::HubRewrap>>,
+    rewrap: Option<std::sync::Arc<dyn ferrum_core::HubRewrap>>,
 ) -> Result<SneakernetManifest> {
     let queue_items = list_queue_items(pool, None).await?;
     let object_ids: Vec<String> = if queue_items.is_empty() {
@@ -177,20 +178,4 @@ fn append_tar_file<W: Write>(tar: &mut Builder<W>, dest: &str, src: &Path) -> Re
     let mut file = std::fs::File::open(src).map_err(|e| FerrumError::StorageError(e.into()))?;
     tar.append_file(dest, &mut file)
         .map_err(|e| FerrumError::StorageError(e.into()))
-}
-
-/// Resolve local object storage root from config paths.
-pub fn resolve_objects_root(cfg: &crate::config::FerrumConfig) -> PathBuf {
-    if let Some(ref africa) = cfg.africa {
-        if let Some(ref p) = africa.objects_path {
-            return p.clone();
-        }
-    }
-    if let Some(ref p) = cfg.storage.base_path {
-        return PathBuf::from(p);
-    }
-    if let Ok(home) = std::env::var("HOME") {
-        return PathBuf::from(home).join(".ferrum/objects");
-    }
-    PathBuf::from("objects")
 }

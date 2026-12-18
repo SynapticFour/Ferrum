@@ -1962,11 +1962,13 @@ dependencies = [
  "ferrum-discovery",
  "ferrum-drs",
  "ferrum-drs-beacon",
+ "ferrum-edge-accounts",
  "ferrum-embed",
  "ferrum-meta-connect",
  "ferrum-mii-connect",
  "ferrum-ont",
  "ferrum-reference",
+ "ferrum-sync",
  "flate2",
  "hex",
  "reqwest",
@@ -2163,6 +2165,7 @@ dependencies = [
  "ferrum-meta-connect",
  "ferrum-ont",
  "ferrum-storage",
+ "ferrum-sync",
  "futures-util",
  "hex",
  "http 1.6.0",
@@ -2199,6 +2202,21 @@ dependencies = [
  "tempfile",
  "tokio",
  "wiremock",
+]
+
+[[package]]
+name = "ferrum-edge-accounts"
+version = "0.5.2"
+dependencies = [
+ "ferrum-core",
+ "hex",
+ "jsonwebtoken",
+ "serde",
+ "sha2 0.10.9",
+ "sqlx",
+ "time",
+ "tokio",
+ "ulid",
 ]
 
 [[package]]
@@ -2477,6 +2495,25 @@ dependencies = [
  "tempfile",
  "tokio",
  "tokio-util",
+]
+
+[[package]]
+name = "ferrum-sync"
+version = "0.5.2"
+dependencies = [
+ "anyhow",
+ "ferrum-core",
+ "flate2",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "sqlx",
+ "tar",
+ "tempfile",
+ "time",
+ "tokio",
+ "tracing",
+ "ulid",
 ]
 
 [[package]]

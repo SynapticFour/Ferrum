@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Edge operator account management and local login tokens.
 
-use ferrum_core::{
+use ferrum_core::{DatabasePool, FerrumConfig, FerrumPool};
+use ferrum_edge_accounts::{
     create_account, list_accounts, mint_local_token, normalize_role, verify_account_pin,
-    DatabasePool, FerrumConfig, FerrumPool,
 };
 use std::path::PathBuf;
 
