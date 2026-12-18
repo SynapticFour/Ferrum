@@ -32,6 +32,7 @@ members = [
     "crates/ferrum-outbreak",
     "crates/ferrum-provenance",
     "crates/ferrum-access",
+    "crates/ferrum-ops",
     "crates/ferrum-edge-accounts",
     "tools/ferrum-cli",
     "tools/ferrum-openapi",

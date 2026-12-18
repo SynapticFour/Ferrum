@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Layered configuration: defaults, /etc/ferrum, ~/.ferrum, FERRUM_ env, optional --config file.
 
-pub use crate::ops::OperationsConfig;
 use crate::pipeline::PipelineConfig;
 use serde::Deserialize;
 use std::path::{Path, PathBuf};
@@ -1515,4 +1514,12 @@ pub fn resolve_objects_root(cfg: &FerrumConfig) -> std::path::PathBuf {
         return std::path::PathBuf::from(home).join(".ferrum/objects");
     }
     std::path::PathBuf::from("objects")
+}
+
+/// Operations & resilience settings for Edge deployments.
+#[derive(Debug, Clone, serde::Deserialize, Default)]
+#[serde(default)]
+pub struct OperationsConfig {
+    /// When true, verify local object SHA-256 checksums against DRS metadata on gateway startup.
+    pub verify_checksums_on_startup: bool,
 }

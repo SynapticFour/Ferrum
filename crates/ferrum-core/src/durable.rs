@@ -12,7 +12,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 static NONCE: AtomicU64 = AtomicU64::new(1);
 
-pub(crate) fn partial_path(final_path: &Path) -> io::Result<PathBuf> {
+pub fn partial_path(final_path: &Path) -> io::Result<PathBuf> {
     let parent = match final_path.parent() {
         Some(p) if !p.as_os_str().is_empty() => p,
         _ => Path::new("."),
@@ -66,7 +66,7 @@ pub fn durable_write(final_path: &Path, bytes: &[u8]) -> io::Result<()> {
 }
 
 /// Publish a file that was already written and fsynced at `tmp`.
-pub(crate) fn durable_publish(tmp: &Path, final_path: &Path) -> io::Result<()> {
+pub fn durable_publish(tmp: &Path, final_path: &Path) -> io::Result<()> {
     if let Err(err) = fs::rename(tmp, final_path) {
         let _ = fs::remove_file(tmp);
         return Err(err);

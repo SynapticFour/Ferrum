@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Field operations: SQLite backup/restore and local object integrity checks (Phase 6).
 
-use crate::config::resolve_objects_root;
-use crate::config::FerrumConfig;
-use crate::error::{FerrumError, Result};
-use crate::pool::FerrumPool;
-use crate::timefmt::WireTime;
+use ferrum_core::config::resolve_objects_root;
+use ferrum_core::config::FerrumConfig;
+pub use ferrum_core::config::OperationsConfig;
+use ferrum_core::error::{FerrumError, Result};
+pub use ferrum_core::hooks::PlaintextOpener;
+use ferrum_core::pool::FerrumPool;
+use ferrum_core::timefmt::WireTime;
 use flate2::write::GzEncoder;
 use flate2::Compression;
 use serde::{Deserialize, Serialize};
@@ -19,14 +21,6 @@ const BACKUP_VERSION: u32 = 1;
 const MANIFEST_NAME: &str = "manifest.json";
 const DB_ENTRY: &str = "ferrum.db";
 const OBJECTS_PREFIX: &str = "objects/";
-
-/// Operations & resilience settings for Edge deployments.
-#[derive(Debug, Clone, Deserialize, Default)]
-#[serde(default)]
-pub struct OperationsConfig {
-    /// When true, verify local object SHA-256 checksums against DRS metadata on gateway startup.
-    pub verify_checksums_on_startup: bool,
-}
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct BackupManifest {
@@ -84,8 +78,7 @@ pub fn create_field_backup(
     }
     // Write the gzip tar to a sibling temporary, fsync, then rename. A crash
     // must not leave a truncated archive at `output`.
-    let tmp =
-        crate::durable::partial_path(output).map_err(|e| FerrumError::StorageError(e.into()))?;
+    let tmp = ferrum_core::partial_path(output).map_err(|e| FerrumError::StorageError(e.into()))?;
     let published = (|| -> Result<()> {
         let file = File::create(&tmp).map_err(|e| FerrumError::StorageError(e.into()))?;
         let enc = GzEncoder::new(file, Compression::default());
@@ -108,7 +101,7 @@ pub fn create_field_backup(
         file.sync_all()
             .map_err(|e| FerrumError::StorageError(e.into()))?;
         drop(file);
-        crate::durable::durable_publish(&tmp, output)
+        ferrum_core::durable_publish(&tmp, output)
             .map_err(|e| FerrumError::StorageError(e.into()))?;
         Ok(())
     })();
@@ -161,14 +154,6 @@ pub fn restore_field_backup(cfg: &FerrumConfig, archive: &Path, force: bool) -> 
         }
     }
     Ok(())
-}
-
-/// Opens the plaintext of a stored Crypt4GH object, for checks that compare it with
-/// the DRS checksums (ADR-041: uploads are encrypted by default). Implemented in
-/// `ferrum-crypt4gh` (`NodeKeyOpener`); `ferrum-core` does not depend on it.
-pub trait PlaintextOpener: Send + Sync {
-    /// `key_id` is the key recorded on the object; `None` means the node master key.
-    fn open(&self, path: &Path, key_id: Option<&str>) -> std::io::Result<Box<dyn Read + Send>>;
 }
 
 /// Verify local object bytes against stored SHA-256 checksums in DRS.
@@ -349,8 +334,8 @@ fn copy_dir_all(src: &Path, dest: &Path) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::config::FerrumConfig;
-    use crate::pool::FerrumPool;
+    use ferrum_core::config::FerrumConfig;
+    use ferrum_core::pool::FerrumPool;
     use sqlx::sqlite::SqlitePoolOptions;
 
     fn test_config(tmp: &Path, db: &Path, objects: &Path) -> FerrumConfig {

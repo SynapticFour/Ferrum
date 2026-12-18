@@ -21,4 +21,19 @@ for crate in ferrum-drs ferrum-beacon ferrum-htsget ferrum-wes ferrum-tes ferrum
     echo "ok   $crate -> ${deps//$'\n'/ }"
   fi
 done
+
+# ADR-043 (1): ferrum-core holds only what every crate shares. A new module here needs
+# an ADR entry; features across standards go into their own crate behind a core hook.
+core_allowed="api_paths auth clock config db dialect disk durable error health hooks io openapi organism pipeline pool provenance security ssrf timefmt types userinfo_visas"
+core_mods="$(grep -E '^(pub )?mod [a-z_]+' crates/ferrum-core/src/lib.rs | sed -E 's/.*mod ([a-z_]+).*/\1/' | sort)"
+extra=""
+for m in $core_mods; do
+  case " $core_allowed " in *" $m "*) ;; *) extra="$extra $m" ;; esac
+done
+if [ -n "$extra" ]; then
+  echo "FAIL ferrum-core has modules outside ADR-043's list:$extra" >&2
+  status=1
+else
+  echo "ok   ferrum-core modules: $(echo $core_mods | tr '\n' ' ')"
+fi
 exit $status

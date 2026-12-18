@@ -12,8 +12,8 @@ mod durable;
 #[cfg(feature = "openapi")]
 pub mod openapi;
 pub use durable::{
-    durable_write, publish_staged_file, stage_bytes_beside, stage_file_beside,
-    sweep_stale_partials, STALE_PARTIAL_MAX_AGE,
+    durable_publish, durable_write, partial_path, publish_staged_file, stage_bytes_beside,
+    stage_file_beside, sweep_stale_partials, STALE_PARTIAL_MAX_AGE,
 };
 pub mod error;
 pub mod health;
@@ -23,7 +23,6 @@ pub mod userinfo_visas;
 #[cfg(feature = "libdeflate")]
 pub use noodles_bgzf;
 pub mod hooks;
-pub mod ops;
 pub mod organism;
 pub mod pipeline;
 pub mod provenance;
@@ -65,13 +64,9 @@ pub use hooks::{
     AccessDenied, AccessPolicies, AccessPolicy, AuditSink, BackgroundWork, BeaconFederation,
     BeaconQueryParams, CatalogObject, CatalogStorageRef, CreateRequest, DeniedAccessSink,
     DeniedReason, EmergencyAccess, FederatedBeaconAnswer, HubRewrap, ObjectAccess, ObjectCatalog,
-    ObjectCreated, ObjectEventHooks, ObjectEvents, Provenance, ReadRequest, RecipientIdentity,
-    ReferenceLookup, RunAccessPolicy, RunHooks, RunSubmission, RunSubmitAccess, RunSubmitHooks,
-    RunWarning,
-};
-pub use ops::{
-    create_field_backup, resolve_sqlite_path, restore_field_backup, verify_local_checksums,
-    BackupManifest, IntegrityReport, PlaintextOpener,
+    ObjectCreated, ObjectEventHooks, ObjectEvents, PlaintextOpener, Provenance, ReadRequest,
+    RecipientIdentity, ReferenceLookup, RunAccessPolicy, RunHooks, RunSubmission, RunSubmitAccess,
+    RunSubmitHooks, RunWarning,
 };
 pub use organism::{
     normalize_organism, organism_key, organisms_match, parse_taxon_id, OrganismFilter,
