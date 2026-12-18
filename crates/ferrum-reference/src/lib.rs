@@ -13,3 +13,9 @@ pub use types::{
     LoadReferenceRequest, PopulationScope, ReferenceGenome, RegisterReferenceRequest,
     WesReferenceWarning,
 };
+
+/// This crate's migrations after the v0.5.3 baseline (ADR-043 point 3); the gateway
+/// runs them when this crate is built in.
+pub fn migrations() -> ferrum_core::migrate::CrateMigrations {
+    ferrum_core::crate_migrations!("ferrum-reference")
+}

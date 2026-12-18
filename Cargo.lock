@@ -2335,6 +2335,7 @@ dependencies = [
  "ferrum-provenance",
  "ferrum-reference",
  "ferrum-storage",
+ "ferrum-sync",
  "ferrum-tes",
  "ferrum-trs",
  "ferrum-wes",

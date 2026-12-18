@@ -24,7 +24,7 @@ done
 
 # ADR-043 (1): ferrum-core holds only what every crate shares. A new module here needs
 # an ADR entry; features across standards go into their own crate behind a core hook.
-core_allowed="api_paths auth clock config db dialect disk durable error health hooks io openapi organism pipeline pool provenance security ssrf timefmt types userinfo_visas"
+core_allowed="api_paths auth clock config db dialect disk durable error health hooks io migrate openapi organism pipeline pool provenance security ssrf timefmt types userinfo_visas"
 core_mods="$(grep -E '^(pub )?mod [a-z_]+' crates/ferrum-core/src/lib.rs | sed -E 's/.*mod ([a-z_]+).*/\1/' | sort)"
 extra=""
 for m in $core_mods; do

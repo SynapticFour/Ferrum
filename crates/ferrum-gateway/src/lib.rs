@@ -1050,3 +1050,36 @@ pub async fn run(
         .with_graceful_shutdown(server_shutdown)
         .await
 }
+
+/// Migrations of the crates this gateway was built with, after the baseline (ADR-043
+/// point 3). Order: core features first, then standards, then extensions.
+pub fn crate_migration_sets() -> Vec<ferrum_core::migrate::CrateMigrations> {
+    #[allow(unused_mut)]
+    let mut sets = vec![
+        ferrum_audit::migrations(),
+        ferrum_drs::migrations(),
+        ferrum_drs_ext::migrations(),
+        ferrum_outbreak::migrations(),
+        ferrum_sync::migrations(),
+    ];
+    #[cfg(feature = "postgres")]
+    sets.push(ferrum_provenance::migrations());
+    #[cfg(feature = "beacon")]
+    {
+        sets.push(ferrum_beacon::migrations());
+        sets.push(ferrum_reference::migrations());
+    }
+    #[cfg(feature = "wes")]
+    sets.push(ferrum_wes::migrations());
+    #[cfg(feature = "tes")]
+    sets.push(ferrum_tes::migrations());
+    #[cfg(feature = "trs")]
+    sets.push(ferrum_trs::migrations());
+    #[cfg(feature = "passports")]
+    sets.push(ferrum_passports::migrations());
+    #[cfg(feature = "cohorts")]
+    sets.push(ferrum_cohorts::migrations());
+    #[cfg(feature = "workspaces")]
+    sets.push(ferrum_workspaces::migrations());
+    sets
+}
