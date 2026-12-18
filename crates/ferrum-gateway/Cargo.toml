@@ -23,6 +23,11 @@ edge = ["profile-edge"]
 # Crypt4GH, auth, SQLite or Postgres. No Beacon, htsget, federation, reference data,
 # WES, TES or TRS. Build with `--no-default-features --features profile-drs`.
 profile-drs = ["s3", "postgres"]
+# ADR-043 profile `compute`: DRS (as in `drs`) plus WES 1.1, TES 1.1 and TRS 2.0 on Postgres.
+# No Beacon, htsget, federation, reference data, Passports, cohorts, workspaces, discovery or
+# /admin. FERRUM_WES_EXECUTOR=local runs workflows in the container (Nextflow on PATH) instead
+# of TES. The runtime for BRA standalone. Proofs: deploy/scripts/ci-profile.sh compute.
+profile-compute = ["s3", "postgres", "wes", "tes", "trs"]
 # Deprecated alias for `edge` (ADR-018).
 laptop = ["edge"]
 # Full production stack (Postgres-backed WES/TES/TRS/Passports, optional Swagger deps).
@@ -53,7 +58,7 @@ beacon = [
 ]
 htsget = ["dep:ferrum-htsget"]
 postgres = ["sqlx/postgres"]
-wes = ["dep:ferrum-wes", "ferrum-wes/discovery"]
+wes = ["dep:ferrum-wes"]
 tes = ["dep:ferrum-tes"]
 trs = ["dep:ferrum-trs"]
 passports = ["dep:ferrum-passports"]
@@ -63,7 +68,7 @@ swagger = ["dep:utoipa", "dep:utoipa-swagger-ui"]
 standalone = []
 tes-docker = ["ferrum-tes/docker", "tes"]
 workspaces_email = ["workspaces", "ferrum-workspaces/email"]
-discovery = ["dep:ferrum-discovery"]
+discovery = ["dep:ferrum-discovery", "ferrum-wes?/discovery"]
 # ga4gh-infra co-deploy: clearinghouse visa validation + service-registry auto-registration.
 external-auth = ["ferrum-core/clearinghouse", "discovery"]
 

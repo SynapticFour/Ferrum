@@ -84,7 +84,8 @@ pub use gisaid::{missing_gisaid_fields, validate_gisaid_metadata, GISAID_REQUIRE
 pub use health::{health_router, set_health_clock_config, set_health_data_path};
 pub use hooks::{
     AccessDenied, AccessPolicies, AccessPolicy, CreateRequest, ObjectAccess, ObjectCreated,
-    ObjectEventHooks, ObjectEvents, ReadRequest,
+    ObjectEventHooks, ObjectEvents, ReadRequest, RunHooks, RunSubmission, RunSubmitHooks,
+    RunWarning,
 };
 pub use ops::{
     create_field_backup, resolve_sqlite_path, restore_field_backup, verify_local_checksums,

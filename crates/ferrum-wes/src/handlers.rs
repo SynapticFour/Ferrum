@@ -551,17 +551,13 @@ pub async fn post_runs(
     let run_id = ulid::Ulid::new().to_string();
     let owner_sub = auth.as_ref().and_then(|c| c.sub()).unwrap_or("anonymous");
 
-    let reference_registry = ferrum_reference::ReferenceRegistry::new(
-        ferrum_core::FerrumPool::Postgres(app.repo.pool().clone()),
-    );
-    let mismatch_warning = ferrum_reference::check_reference_mismatch(
-        &reference_registry,
-        reference_genome.as_deref(),
-        &workflow_params,
-    )
-    .await
-    .map_err(|e| WesError::Other(e.into()))?;
-    let warnings = mismatch_warning.map(|w| vec![w]);
+    let warnings = app
+        .run_hooks
+        .warnings(&ferrum_core::RunSubmission {
+            reference_genome: reference_genome.as_deref(),
+            workflow_params: &workflow_params,
+        })
+        .await;
 
     let mut workflow_engine_params = workflow_engine_params;
     if let Some(ref refg) = reference_genome {

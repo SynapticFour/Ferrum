@@ -2425,6 +2425,7 @@ name = "ferrum-reference"
 version = "0.5.2"
 dependencies = [
  "anyhow",
+ "async-trait",
  "axum",
  "ferrum-beacon",
  "ferrum-core",
@@ -2531,7 +2532,6 @@ dependencies = [
  "axum",
  "ferrum-core",
  "ferrum-discovery",
- "ferrum-reference",
  "futures-util",
  "hex",
  "http-body-util",

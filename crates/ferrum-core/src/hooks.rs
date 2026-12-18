@@ -262,3 +262,70 @@ mod tests {
         assert_eq!(*b.0.lock().unwrap(), vec!["o1".to_string()]);
     }
 }
+
+/// A workflow run is about to be created (WES `POST /runs`).
+#[derive(Debug, Clone, Copy)]
+pub struct RunSubmission<'a> {
+    /// `reference_genome` from the request, if any.
+    pub reference_genome: Option<&'a str>,
+    pub workflow_params: &'a serde_json::Value,
+}
+
+// A note returned with the new run id (WES `warnings`). It does not stop the run.
+// The JSON shape and schema name are the ones Ferrum published as
+// `ferrum_reference.WesReferenceWarning`; a doc comment here would add a
+// description to the published OpenAPI documents, so this is a plain comment.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "openapi", schema(as = ferrum_reference::WesReferenceWarning))]
+pub struct RunWarning {
+    pub code: String,
+    pub message: String,
+    pub reference_used: String,
+    pub suggested_alternatives: Vec<String>,
+}
+
+/// Looks at a run before it is created and may return warnings (for example
+/// reference data that does not match the samples). A hook that fails is
+/// logged and skipped: it must not stop the run.
+#[async_trait]
+pub trait RunSubmitHooks: Send + Sync {
+    async fn warnings(&self, run: &RunSubmission<'_>) -> anyhow::Result<Vec<RunWarning>>;
+}
+
+/// Registered run-submission hooks, asked in order.
+#[derive(Clone, Default)]
+pub struct RunHooks(Vec<Arc<dyn RunSubmitHooks>>);
+
+impl RunHooks {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn with(mut self, hook: Arc<dyn RunSubmitHooks>) -> Self {
+        self.0.push(hook);
+        self
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+
+    /// All warnings of all hooks. `None` when there are none.
+    pub async fn warnings(&self, run: &RunSubmission<'_>) -> Option<Vec<RunWarning>> {
+        let mut out = Vec::new();
+        for hook in &self.0 {
+            match hook.warnings(run).await {
+                Ok(w) => out.extend(w),
+                Err(e) => tracing::warn!(error = %e, "run-submission hook failed; skipped"),
+            }
+        }
+        (!out.is_empty()).then_some(out)
+    }
+}
+
+impl std::fmt::Debug for RunHooks {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "RunHooks({} registered)", self.0.len())
+    }
+}

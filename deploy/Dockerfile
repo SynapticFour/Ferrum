@@ -55,6 +55,43 @@ RUN EXTRA="$(FERRUM_VARIANT="${FERRUM_VARIANT}" FERRUM_GATEWAY_FEATURES="${FERRU
     && cp "/app/target/${MUSL_TARGET}/release/ferrum-gateway" /app/ferrum-gateway-bin \
     && mkdir -p /app/data-skel/objects
 
+# Stage 3a: profile `compute` (ADR-043). WES runs workflows in this container
+# (FERRUM_WES_EXECUTOR=local), so it needs a shell, a JRE and Nextflow; distroless
+# cannot hold them. Same static gateway binary as the other variants. Built with
+# `--target runtime-compute` (ghcr.yml does this for FERRUM_VARIANT=compute).
+# Nextflow is the self-contained `-dist` launcher: no download at run time.
+# NEXTFLOW_SHA256 was computed from the release asset downloaded from GitHub.
+FROM ${DEBIAN_RUNTIME_IMAGE} AS runtime-compute
+ARG FERRUM_GIT_SHA=unknown
+ARG FERRUM_BUILD_PROFILE=compute
+ARG FERRUM_VARIANT=compute
+ARG NEXTFLOW_VERSION=24.10.6
+ARG NEXTFLOW_SHA256=12c1bd22b4385c3256f291f03b3d2406dbd3a9020a63d03b5bdf63dff6659fe4
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends openjdk-17-jre-headless ca-certificates curl procps \
+    && curl -fsSL -o /usr/local/bin/nextflow \
+       "https://github.com/nextflow-io/nextflow/releases/download/v${NEXTFLOW_VERSION}/nextflow-${NEXTFLOW_VERSION}-dist" \
+    && echo "${NEXTFLOW_SHA256}  /usr/local/bin/nextflow" | sha256sum -c - \
+    && chmod 0755 /usr/local/bin/nextflow \
+    && apt-get purge -y curl && apt-get autoremove -y \
+    && rm -rf /var/lib/apt/lists/* \
+    && groupadd --gid 65532 nonroot \
+    && useradd --uid 65532 --gid 65532 --create-home --home-dir /home/nonroot nonroot
+WORKDIR /app
+COPY --from=builder /app/ferrum-gateway-bin /app/ferrum-gateway
+COPY --from=builder --chown=65532:65532 /app/data-skel /data
+ENV FERRUM_BIND=0.0.0.0:8080 \
+    FERRUM_BUILD__GIT_SHA=${FERRUM_GIT_SHA} \
+    FERRUM_BUILD__PROFILE=${FERRUM_BUILD_PROFILE} \
+    FERRUM_BUILD__VARIANT=${FERRUM_VARIANT} \
+    FERRUM_WES_EXECUTOR=local \
+    FERRUM_WES_WORK_DIR=/data/wes-runs \
+    NXF_HOME=/data/nextflow \
+    NXF_OFFLINE=true
+USER 65532:65532
+EXPOSE 8080
+CMD ["/app/ferrum-gateway"]
+
 # Stage 3: distroless static (no shell, minimal surface)
 # Tag: gcr.io/distroless/static-debian12:nonroot
 FROM gcr.io/distroless/static-debian12:nonroot@sha256:afa5c872c891853ca7fcf1f12c3edb23f7eeef36189728842dd51042ff57f7ab

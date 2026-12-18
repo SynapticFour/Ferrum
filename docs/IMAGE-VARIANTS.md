@@ -10,6 +10,7 @@ Lab Kit and operators should **select a published variant**, not compile an ad-h
 | **edge** | `--no-default-features --features edge` (= `profile-edge`, ADR-043) | DRS + Beacon + htsget + Crypt4GH on SQLite | `:<sha>-edge`, `:edge` |
 | **edge-infra** | `--no-default-features --features edge,external-auth` | edge + ga4gh-infra clearinghouse + service-registry | `:<sha>-edge-infra`, `:edge-infra` |
 | **drs** | `--no-default-features --features profile-drs` | ADR-043 profile `drs`: DRS 1.4, Ferrum DRS API (`/api/v1/drs`, ingest, metadata, sync), Crypt4GH, auth; SQLite or Postgres. No Beacon, htsget, WES, TES, TRS. Used by BRA standalone. | `:<sha>-drs`, `:drs`, `:<tag>-drs` |
+| **compute** | `--no-default-features --features profile-compute`, Dockerfile target `runtime-compute` | ADR-043 profile `compute`: DRS as in `drs`, plus WES 1.1, TES 1.1, TRS 2.0 on Postgres. Debian runtime with a JRE and Nextflow 24.10.6 (`-dist`, checksum pinned); `FERRUM_WES_EXECUTOR=local` runs workflows in the container. Used by BRA standalone. | `:<sha>-compute`, `:compute`, `:<tag>-compute` |
 | **full-infra** | default `full` + `--features external-auth,tes-docker` | full surfaces **plus** broker Passport clearinghouse / service-registry hooks **and** Bollard TES | `:<sha>-full-infra`, `:full-infra`, `:<tag>-full-infra` |
 
 `:<sha>` without a suffix is always **full** (backward compatible).
@@ -19,6 +20,8 @@ Lab Kit and operators should **select a published variant**, not compile an ad-h
 htsget is part of **edge** at compile time; Lab Kit `field-edge` still sets `FERRUM_SERVICES__ENABLE_HTSGET=false` so the route is off. Since ADR-043 step 4, Beacon (with federation, reference data, Outbreak and residency routes) and htsget are gateway features (`beacon`, `htsget`), both in `full` and `edge`; `--no-default-features --features edge` is unchanged.
 
 **Profile `drs` (ADR-043):** the **drs** image. `--no-default-features --features profile-drs` builds DRS 1.4, the Ferrum DRS API (`/api/v1/drs`, `/api/v1/ingest`, `/api/v1/metadata`, `/api/v1/sync`), Crypt4GH and auth on SQLite or Postgres, without Beacon, htsget, federation, reference data, WES, TES or TRS. Every other service path answers 404. CI proof: job `profile-drs` in `ci.yml` (`deploy/scripts/ci-profile.sh drs`). Owner isolation for BRA standalone: `[drs.isolation]` in [GA4GH.md](GA4GH.md#owner-isolation-drsisolation-bra-standalone).
+
+**Profile `compute` (ADR-043 phase 3):** the **compute** image. `--no-default-features --features profile-compute` builds DRS (as in `drs`), WES, TES and TRS on Postgres; Beacon, htsget, federation, reference data, Passports, cohorts, workspaces, discovery and `/admin` answer 404. The image is the Dockerfile target `runtime-compute`: Debian with OpenJDK 17 and Nextflow 24.10.6, running as uid 65532, with `FERRUM_WES_EXECUTOR=local`, `FERRUM_WES_WORK_DIR=/data/wes-runs`, `NXF_HOME=/data/nextflow` and `NXF_OFFLINE=true`. Unset `FERRUM_WES_EXECUTOR` to send runs to TES instead. CI proof: job `profile-compute` in `ci.yml` (`deploy/scripts/ci-profile.sh compute`), including a real Nextflow run with `workflow_params`.
 
 **Profile `edge` (ADR-043 phase 2):** the **edge** image. `--features edge` is the same build as `--features profile-edge`: DRS, the Ferrum DRS API, Beacon v2 (Outbreak Mode, residency audit, reference data, DRS × Beacon VCF indexing), htsget and Crypt4GH on SQLite. WES, TES, TRS, Passports, cohorts, workspaces and `/admin` answer 404. CI proof: job `profile-edge` in `ci.yml` (`deploy/scripts/ci-profile.sh edge`), with HelixTest `--profile edge` on the fixtures in `profiles/edge/fixtures/`.
 
@@ -71,7 +74,7 @@ GHCR publish builds each gateway variant twice, natively: amd64 on `ubuntu-lates
 
 ## GHCR matrix / runner minutes
 
-Tag pushes build `full`, `edge`, `edge-infra`, and `full-infra` for two architectures (eight gateway jobs, four merge jobs) plus `ferrum-ui`. `workflow_dispatch` defaults to `["full","edge","edge-infra"]`; pass `variants: '["full-infra"]'` to build only that gateway (plus UI). Rough wall time per gateway job on `ubuntu-latest` with GHA cache warm: **15–25 minutes**; cold: **30–45 minutes**. Four-variant tag run ≈ **120–200 runner-minutes** for gateways (both architectures; free on public repositories) + ~10–20 for UI (parallel matrix).
+Tag pushes build `full`, `edge`, `edge-infra`, `full-infra`, `drs` and `compute` for two architectures (eight gateway jobs, four merge jobs) plus `ferrum-ui`. `workflow_dispatch` defaults to `["full","edge","edge-infra"]`; pass `variants: '["full-infra"]'` to build only that gateway (plus UI). Rough wall time per gateway job on `ubuntu-latest` with GHA cache warm: **15–25 minutes**; cold: **30–45 minutes**. Four-variant tag run ≈ **120–200 runner-minutes** for gateways (both architectures; free on public repositories) + ~10–20 for UI (parallel matrix).
 
 ## Health, readiness, metrics
 

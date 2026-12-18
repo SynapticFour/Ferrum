@@ -6,7 +6,7 @@
 //! and Android apps). Stop an embedded gateway with [`crate::request_shutdown`].
 
 use crate::run;
-#[cfg(feature = "full")]
+#[cfg(feature = "postgres")]
 use ferrum_embed::PostgresStorage;
 use ferrum_embed::{
     default_ferrum_home, ensure_data_dirs, log_platform_startup, probe_auth_endpoints, Database,
@@ -291,7 +291,7 @@ pub async fn run_gateway_server() -> Result<(), Box<dyn std::error::Error + Send
 
     let ferrum_pool: Option<ferrum_core::FerrumPool> = if let Some(ref cfg) = config {
         let result = match embed_mode {
-            #[cfg(feature = "full")]
+            #[cfg(feature = "postgres")]
             EmbedMode::Full => {
                 let storage = PostgresStorage::connect(cfg).await?;
                 if cfg.database.run_migrations {
@@ -306,10 +306,10 @@ pub async fn run_gateway_server() -> Result<(), Box<dyn std::error::Error + Send
                 }
                 Some(storage.pool().clone())
             }
-            #[cfg(not(feature = "full"))]
+            #[cfg(not(feature = "postgres"))]
             EmbedMode::Full => {
                 tracing::warn!(
-                    "postgres/full embed mode requested but this binary was built with --features edge; using SQLite"
+                    "postgres/full embed mode requested but this binary was built without the postgres feature; using SQLite"
                 );
                 let storage = SqliteStorage::connect(cfg).await?;
                 if cfg.database.run_migrations {
@@ -323,7 +323,7 @@ pub async fn run_gateway_server() -> Result<(), Box<dyn std::error::Error + Send
         None
     };
 
-    #[cfg(feature = "full")]
+    #[cfg(feature = "postgres")]
     let pg_pool: Option<sqlx::PgPool> = if embed_mode == EmbedMode::Full {
         if let Some(ref cfg) = config {
             ferrum_core::postgres_pool_from_config(&cfg.database)
@@ -393,7 +393,7 @@ pub async fn run_gateway_server() -> Result<(), Box<dyn std::error::Error + Send
     let drs_hostname =
         std::env::var("FERRUM_DRS_HOSTNAME").unwrap_or_else(|_| "localhost".to_string());
     #[cfg_attr(
-        not(any(feature = "htsget", feature = "full", feature = "discovery")),
+        not(any(feature = "htsget", feature = "wes", feature = "discovery")),
         allow(unused_variables)
     )]
     let public_base_url = std::env::var("FERRUM_PUBLIC_BASE_URL")
@@ -427,11 +427,11 @@ pub async fn run_gateway_server() -> Result<(), Box<dyn std::error::Error + Send
         .as_ref()
         .and_then(|cfg| ferrum_core::SolumConsentClient::from_config(&cfg.solum).map(Arc::new));
 
-    #[cfg(feature = "full")]
+    #[cfg(feature = "postgres")]
     let provenance_store: Option<Arc<ferrum_core::ProvenanceStore>> = pg_pool
         .clone()
         .map(|pool| Arc::new(ferrum_core::ProvenanceStore::new(pool)));
-    #[cfg(not(feature = "full"))]
+    #[cfg(not(feature = "postgres"))]
     let provenance_store: Option<Arc<ferrum_core::ProvenanceStore>> = None;
 
     let drs_state: Option<ferrum_drs::AppState> = if let Some(ref pool) = ferrum_pool {
@@ -559,7 +559,7 @@ pub async fn run_gateway_server() -> Result<(), Box<dyn std::error::Error + Send
     #[cfg(not(feature = "htsget"))]
     let htsget_state: crate::HtsgetRouterParams = None;
 
-    #[cfg(feature = "full")]
+    #[cfg(all(feature = "wes", feature = "postgres"))]
     fn wes_trs_register_url(resolved_trs: Option<String>) -> Option<String> {
         let disabled = matches!(
             std::env::var("FERRUM_WES_TRS_AUTO_REGISTER")
@@ -580,14 +580,14 @@ pub async fn run_gateway_server() -> Result<(), Box<dyn std::error::Error + Send
             .or_else(|| Some("http://127.0.0.1:8080/ga4gh/trs/v2".to_string()))
     }
 
-    #[cfg(feature = "discovery")]
+    #[cfg(all(feature = "discovery", feature = "wes", feature = "postgres"))]
     let resolved_urls = if let Some(ref cfg) = config {
         ferrum_discovery::resolve_service_urls(cfg, &public_base_url).await
     } else {
         ferrum_discovery::ResolvedServiceUrls::local_defaults(&public_base_url)
     };
 
-    #[cfg(feature = "full")]
+    #[cfg(all(feature = "wes", feature = "postgres"))]
     let wes_params = pg_pool.clone().map(|pool| {
         let work_dir = std::env::var("FERRUM_WES_WORK_DIR")
             .map(PathBuf::from)
@@ -602,6 +602,9 @@ pub async fn run_gateway_server() -> Result<(), Box<dyn std::error::Error + Send
             .unwrap_or(default_tes);
         #[cfg(not(feature = "discovery"))]
         let tes_url = std::env::var("FERRUM_WES_TES_URL").unwrap_or(default_tes);
+        // FERRUM_WES_EXECUTOR=local: runs execute in this process's environment
+        // (Nextflow, Snakemake, cwltool, … on PATH) instead of going to TES.
+        let tes_url = (!wes_executor_is_local()).then_some(tes_url);
         #[cfg(feature = "discovery")]
         let trs_url = wes_trs_register_url(resolved_urls.trs.clone());
         #[cfg(not(feature = "discovery"))]
@@ -609,7 +612,7 @@ pub async fn run_gateway_server() -> Result<(), Box<dyn std::error::Error + Send
         (
             pool,
             Some(work_dir),
-            Some(tes_url),
+            tes_url,
             trs_url,
             provenance_store.clone(),
             None,
@@ -621,49 +624,58 @@ pub async fn run_gateway_server() -> Result<(), Box<dyn std::error::Error + Send
         )
     });
 
-    #[cfg(feature = "full")]
+    #[cfg(all(feature = "tes", feature = "postgres"))]
     let tes_params = pg_pool.clone().map(|pool| {
         let backend = std::env::var("FERRUM_TES_BACKEND").unwrap_or_else(|_| "noop".to_string());
         let work_dir = std::env::var("FERRUM_TES_WORK_DIR").ok().map(PathBuf::from);
         (pool, Some(backend), work_dir)
     });
 
-    #[cfg(feature = "full")]
-    {
-        run(
-            bind,
-            config,
-            drs_state,
-            htsget_state,
-            wes_params,
-            tes_params,
-            pg_pool.clone(),
-            ferrum_pool.clone(),
-            pg_pool.clone(),
-            pg_pool.clone(),
-            pg_pool.clone(),
-            pg_pool,
-        )
-        .await?;
-    }
+    #[cfg(not(all(feature = "wes", feature = "postgres")))]
+    let wes_params = None;
+    #[cfg(not(all(feature = "tes", feature = "postgres")))]
+    let tes_params = None;
+    #[cfg(all(feature = "trs", feature = "postgres"))]
+    let trs_params = pg_pool.clone();
+    #[cfg(not(all(feature = "trs", feature = "postgres")))]
+    let trs_params = None;
+    #[cfg(all(feature = "passports", feature = "postgres"))]
+    let passport_params = pg_pool.clone();
+    #[cfg(not(all(feature = "passports", feature = "postgres")))]
+    let passport_params = None;
+    #[cfg(all(feature = "cohorts", feature = "postgres"))]
+    let cohort_params = pg_pool.clone();
+    #[cfg(not(all(feature = "cohorts", feature = "postgres")))]
+    let cohort_params = None;
+    #[cfg(all(feature = "workspaces", feature = "postgres"))]
+    let workspaces_pool = pg_pool.clone();
+    #[cfg(not(all(feature = "workspaces", feature = "postgres")))]
+    let workspaces_pool = None;
 
-    #[cfg(not(feature = "full"))]
-    {
-        run(
-            bind,
-            config,
-            drs_state,
-            htsget_state,
-            None,
-            None,
-            None,
-            ferrum_pool.clone(),
-            None,
-            None,
-            None,
-        )
-        .await?;
-    }
+    run(
+        bind,
+        config,
+        drs_state,
+        htsget_state,
+        wes_params,
+        tes_params,
+        trs_params,
+        ferrum_pool.clone(),
+        passport_params,
+        cohort_params,
+        workspaces_pool,
+        #[cfg(feature = "full")]
+        pg_pool,
+    )
+    .await?;
 
     Ok(())
+}
+
+/// `FERRUM_WES_EXECUTOR=local`: WES runs workflows itself instead of sending them to TES.
+#[cfg(all(feature = "wes", feature = "postgres"))]
+fn wes_executor_is_local() -> bool {
+    std::env::var("FERRUM_WES_EXECUTOR")
+        .map(|v| v.trim().eq_ignore_ascii_case("local"))
+        .unwrap_or(false)
 }

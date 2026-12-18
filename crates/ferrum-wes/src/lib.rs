@@ -85,7 +85,7 @@ use crate::types::*;
         ferrum_core::ProvenanceNode,
         ferrum_core::NodeType,
         ferrum_core::EdgeType,
-        ferrum_reference::WesReferenceWarning,
+        ferrum_core::RunWarning,
     ))
 )]
 pub struct WesApiDoc;
@@ -120,6 +120,7 @@ pub fn routers_unconfigured() -> ferrum_core::ServiceRouters {
 /// If `tes_url` is Some, all runs are submitted to that GA4GH TES endpoint instead of local executors.
 /// If `trs_register_url` is Some (e.g. http://host/ga4gh/trs/v2), workflow submissions are auto-registered to TRS.
 /// If `provenance_store` is Some, WES records input/output provenance and exposes /runs/{id}/provenance and /provenance/graph.
+/// `run_hooks` are asked for warnings on POST /runs (the gateway registers the reference check).
 /// If `pricing` is Some, metrics and cost endpoints are enabled.
 /// If `multiqc_config` and `drs_ingest_base_url` are both Some (and multiqc enabled), MultiQC runs after each completed run and ingests report into DRS.
 #[allow(clippy::too_many_arguments)]
@@ -135,6 +136,7 @@ pub fn routers(
     allowed_workflow_sources: Vec<String>,
     ads_introspect: Option<Arc<ferrum_core::AdsIntrospectClient>>,
     solum_consent: Option<Arc<ferrum_core::SolumConsentClient>>,
+    run_hooks: ferrum_core::RunHooks,
     #[cfg(feature = "discovery")] federation_config: Option<Arc<ferrum_core::FerrumConfig>>,
 ) -> ferrum_core::ServiceRouters {
     let checkpoint_store = Some(Arc::new(crate::checkpoint::CheckpointStore::new(
@@ -178,6 +180,7 @@ pub fn routers(
         checkpoint_store,
         ads_introspect,
         solum_consent,
+        run_hooks,
         #[cfg(feature = "discovery")]
         federation_config,
     };

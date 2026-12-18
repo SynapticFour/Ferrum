@@ -203,8 +203,10 @@ pub struct RunRequestRef {
 #[derive(Debug, Clone, Serialize, ToSchema)]
 pub struct RunIdResponse {
     pub run_id: String,
+    // Published as `ferrum_reference.WesReferenceWarning` before the type moved to core (ADR-043).
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub warnings: Option<Vec<ferrum_reference::WesReferenceWarning>>,
+    #[schema(value_type = Option<Vec<ferrum_reference::WesReferenceWarning>>)]
+    pub warnings: Option<Vec<ferrum_core::RunWarning>>,
 }
 
 /// Workflow type version (supported versions for a type).
