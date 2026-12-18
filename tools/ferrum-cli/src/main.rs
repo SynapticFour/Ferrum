@@ -503,6 +503,27 @@ async fn run_cli() -> Result<(), CliExit> {
             db.run_migrations()
                 .await
                 .map_err(|e| CliExit::RuntimeFailed(e.to_string()))?;
+            // Crates' own migrations after the baseline (ADR-043 point 3), for the crates
+            // this CLI links; the gateway runs its own set on start.
+            let pool = match &db {
+                ferrum_core::DatabasePool::Sqlite(p) => ferrum_core::FerrumPool::Sqlite(p.clone()),
+                ferrum_core::DatabasePool::Postgres(p) => {
+                    ferrum_core::FerrumPool::Postgres(p.clone())
+                }
+            };
+            ferrum_core::migrate::run_crate_migrations(
+                &pool,
+                vec![
+                    ferrum_drs::migrations(),
+                    ferrum_beacon::migrations(),
+                    ferrum_reference::migrations(),
+                    ferrum_outbreak::migrations(),
+                    ferrum_sync::migrations(),
+                    ferrum_edge_accounts::migrations(),
+                ],
+            )
+            .await
+            .map_err(|e| CliExit::RuntimeFailed(e.to_string()))?;
             println!("{}", i18n::migrations_ok(i18n::current_lang()));
         }
         Commands::Config { path } => {

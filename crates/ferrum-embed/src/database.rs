@@ -64,7 +64,10 @@ impl Database for SqliteStorage {
 
     async fn migrate(&self) -> Result<()> {
         if let Some(p) = self.pool.as_sqlite() {
-            sqlx::migrate!("./migrations").run(p).await?;
+            let mut m = sqlx::migrate!("./migrations");
+            // Baseline (ADR-043): crates' own migrations share `_sqlx_migrations`.
+            m.set_ignore_missing(true);
+            m.run(p).await?;
         }
         Ok(())
     }
@@ -99,7 +102,10 @@ impl Database for PostgresStorage {
 
     async fn migrate(&self) -> Result<()> {
         if let Some(p) = self.pool.as_postgres() {
-            sqlx::migrate!("../ferrum-core/migrations").run(p).await?;
+            let mut m = sqlx::migrate!("../ferrum-core/migrations");
+            // Baseline (ADR-043): crates' own migrations share `_sqlx_migrations`.
+            m.set_ignore_missing(true);
+            m.run(p).await?;
         }
         Ok(())
     }

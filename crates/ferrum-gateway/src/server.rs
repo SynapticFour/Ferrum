@@ -296,6 +296,11 @@ pub async fn run_gateway_server() -> Result<(), Box<dyn std::error::Error + Send
                 let storage = PostgresStorage::connect(cfg).await?;
                 if cfg.database.run_migrations {
                     storage.migrate().await?;
+                    ferrum_core::migrate::run_crate_migrations(
+                        storage.pool(),
+                        crate::crate_migration_sets(),
+                    )
+                    .await?;
                 }
                 Some(storage.pool().clone())
             }
@@ -303,6 +308,11 @@ pub async fn run_gateway_server() -> Result<(), Box<dyn std::error::Error + Send
                 let storage = SqliteStorage::connect(cfg).await?;
                 if cfg.database.run_migrations {
                     storage.migrate().await?;
+                    ferrum_core::migrate::run_crate_migrations(
+                        storage.pool(),
+                        crate::crate_migration_sets(),
+                    )
+                    .await?;
                 }
                 Some(storage.pool().clone())
             }
@@ -314,6 +324,11 @@ pub async fn run_gateway_server() -> Result<(), Box<dyn std::error::Error + Send
                 let storage = SqliteStorage::connect(cfg).await?;
                 if cfg.database.run_migrations {
                     storage.migrate().await?;
+                    ferrum_core::migrate::run_crate_migrations(
+                        storage.pool(),
+                        crate::crate_migration_sets(),
+                    )
+                    .await?;
                 }
                 Some(storage.pool().clone())
             }

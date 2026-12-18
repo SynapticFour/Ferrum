@@ -87,6 +87,7 @@ ferrum-drs = { path = "../ferrum-drs" }
 ferrum-drs-beacon = { path = "../ferrum-drs-beacon", optional = true }
 ferrum-drs-policy = { path = "../ferrum-drs-policy" }
 ferrum-drs-ext = { path = "../ferrum-drs-ext" }
+ferrum-sync = { path = "../ferrum-sync" }
 ferrum-htsget = { path = "../ferrum-htsget", optional = true }
 ferrum-beacon = { path = "../ferrum-beacon", optional = true }
 ferrum-federation = { path = "../ferrum-federation", optional = true }

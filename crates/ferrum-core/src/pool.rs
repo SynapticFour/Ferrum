@@ -102,6 +102,8 @@ impl FerrumPool {
         }
     }
 
+    /// Run `migrator` as given. Use [`crate::migrate::run_migrator`] where other
+    /// migrators share the database.
     pub async fn run_migrations(&self, migrator: sqlx::migrate::Migrator) -> Result<()> {
         match self {
             Self::Postgres(p) => {

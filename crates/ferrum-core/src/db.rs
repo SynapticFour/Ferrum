@@ -127,11 +127,16 @@ impl DatabasePool {
     /// Run embedded migrations (PostgreSQL and SQLite; migrations are written for PostgreSQL).
     pub async fn run_migrations(&mut self) -> Result<()> {
         match self {
+            // Baseline (ADR-043): crates' own migrations share `_sqlx_migrations`.
             DatabasePool::Sqlite(p) => {
-                sqlx::migrate!("./migrations").run(&*p).await?;
+                let mut m = sqlx::migrate!("./migrations");
+                m.set_ignore_missing(true);
+                m.run(&*p).await?;
             }
             DatabasePool::Postgres(p) => {
-                sqlx::migrate!("./migrations").run(&*p).await?;
+                let mut m = sqlx::migrate!("./migrations");
+                m.set_ignore_missing(true);
+                m.run(&*p).await?;
             }
         }
         Ok(())

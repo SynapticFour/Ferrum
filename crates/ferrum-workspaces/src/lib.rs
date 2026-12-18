@@ -67,3 +67,9 @@ pub fn router(
         .route("/workspaces/:id/objects/link", post(link_drs_objects))
         .with_state(state)
 }
+
+/// This crate's migrations after the v0.5.3 baseline (ADR-043 point 3); the gateway
+/// runs them when this crate is built in.
+pub fn migrations() -> ferrum_core::migrate::CrateMigrations {
+    ferrum_core::crate_migrations!("ferrum-workspaces")
+}

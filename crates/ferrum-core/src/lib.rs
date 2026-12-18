@@ -18,6 +18,7 @@ pub use durable::{
 pub mod error;
 pub mod health;
 pub mod io;
+pub mod migrate;
 pub mod pool;
 pub mod userinfo_visas;
 #[cfg(feature = "libdeflate")]
