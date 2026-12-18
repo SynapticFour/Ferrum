@@ -103,6 +103,7 @@ impl WesRepo {
         run_id: &str,
         caller_sub: Option<&str>,
         is_admin: bool,
+        access: Option<&dyn ferrum_core::RunAccessPolicy>,
     ) -> Result<bool> {
         // Demo/CI: when auth is not required, conformance expects the service to remain usable
         // without strict owner/workspace visibility constraints (HelixTest often calls multiple
@@ -126,14 +127,9 @@ impl WesRepo {
             if run_owner.as_deref() == Some(sub) {
                 return Ok(true);
             }
-            if let Some(ref ws_id) = workspace_id {
-                let role = ferrum_core::get_workspace_member_role(
-                    &ferrum_core::FerrumPool::Postgres(self.pool.clone()),
-                    ws_id,
-                    sub,
-                )
-                .await?;
-                if role.is_some() {
+            if let (Some(ref ws_id), Some(access)) = (workspace_id, access) {
+                let member = access.workspace_member(ws_id, sub).await?;
+                if member {
                     return Ok(true);
                 }
             }

@@ -7,7 +7,7 @@ use crate::metrics::MetricsCollector;
 use crate::multiqc::MultiQCRunner;
 use crate::repo::WesRepo;
 use crate::run_manager::RunManager;
-use ferrum_core::{AdsIntrospectClient, Provenance, SolumConsentClient};
+use ferrum_core::Provenance;
 use std::sync::Arc;
 
 pub struct AppState {
@@ -28,10 +28,10 @@ pub struct AppState {
     pub allowed_workflow_sources: Vec<String>,
     /// When set, enable checkpoint/resume and cache stats/evict endpoints.
     pub checkpoint_store: Option<Arc<CheckpointStore>>,
-    /// When set, enforce ADS introspection for runs tagged with ADS resource ids.
-    pub ads_introspect: Option<Arc<AdsIntrospectClient>>,
-    /// Optional Solum consent status client (H2.1 Teeth) for POST /runs.
-    pub solum_consent: Option<Arc<SolumConsentClient>>,
+    /// Workspace roles, ADS resource access and Solum consent for runs (ADR-043 hook;
+    /// `ferrum-access`). Without one, workspaces grant nothing and no ADS or consent
+    /// binding is checked.
+    pub run_access: Option<Arc<dyn ferrum_core::RunAccessPolicy>>,
     /// Asked on POST /runs for warnings (reference mismatch, …), ADR-043.
     pub run_hooks: ferrum_core::RunHooks,
     /// When set (gateway + discovery), POST /runs may forward to a remote WES for federated compute pools.

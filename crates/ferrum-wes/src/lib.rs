@@ -134,8 +134,7 @@ pub fn routers(
     multiqc_config: Option<ferrum_core::MultiQCConfig>,
     drs_ingest_base_url: Option<String>,
     allowed_workflow_sources: Vec<String>,
-    ads_introspect: Option<Arc<ferrum_core::AdsIntrospectClient>>,
-    solum_consent: Option<Arc<ferrum_core::SolumConsentClient>>,
+    run_access: Option<Arc<dyn ferrum_core::RunAccessPolicy>>,
     run_hooks: ferrum_core::RunHooks,
     #[cfg(feature = "discovery")] federation_config: Option<Arc<ferrum_core::FerrumConfig>>,
 ) -> ferrum_core::ServiceRouters {
@@ -178,8 +177,7 @@ pub fn routers(
         multiqc_runner,
         allowed_workflow_sources,
         checkpoint_store,
-        ads_introspect,
-        solum_consent,
+        run_access,
         run_hooks,
         #[cfg(feature = "discovery")]
         federation_config,
