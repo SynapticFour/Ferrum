@@ -18,15 +18,15 @@ mod ticket;
 use axum::http::StatusCode;
 use axum::routing::{get, post, Router};
 use ferrum_core::openapi::BearerAuth;
-use ferrum_drs::repo::DrsRepo;
 use std::sync::Arc;
 use utoipa::OpenApi;
 use utoipa_swagger_ui::{Config, SwaggerUi};
 
-/// State shared with the gateway: DRS repository handle + public URL prefix for stream links.
+/// State shared with the gateway: the object catalog (DRS's repository, through the core
+/// hook, ADR-043) + public URL prefix for stream links.
 #[derive(Clone)]
 pub struct HtsgetState {
-    pub repo: Arc<DrsRepo>,
+    pub repo: Arc<dyn ferrum_core::ObjectCatalog>,
     pub public_base_url: String,
     /// Object storage (same as DRS). Needed for region tickets: htsget-rs reads the index and
     /// the file header. Without it only whole-object tickets work.

@@ -329,3 +329,92 @@ impl std::fmt::Debug for RunHooks {
         write!(f, "RunHooks({} registered)", self.0.len())
     }
 }
+
+// --- Beacon: reference data and federation (ADR-043 phase 3) ---------------------------
+
+/// Reference genome id for a Beacon answer (`info.referenceGenome`). `ferrum-reference`
+/// implements it; Beacon without one answers without a reference id.
+#[async_trait]
+pub trait ReferenceLookup: Send + Sync {
+    /// The reference for an assembly id or, when none is given, an organism name.
+    async fn reference_id(
+        &self,
+        assembly_id: Option<&str>,
+        organism: Option<&str>,
+    ) -> Option<String>;
+}
+
+/// A Beacon `g_variants` query as sent to federation peers (ADR-014).
+#[derive(Debug, Clone, Default)]
+pub struct BeaconQueryParams {
+    pub assembly_id: Option<String>,
+    pub reference_name: Option<String>,
+    pub start: Option<i64>,
+    pub end: Option<i64>,
+    pub reference_bases: Option<String>,
+    pub alternate_bases: Option<String>,
+    pub granularity: Option<String>,
+    pub organism: Option<String>,
+    pub amr_gene: Option<String>,
+    pub serotype: Option<String>,
+    pub min_qscore: Option<f32>,
+}
+
+/// Local result combined with the peers' answers.
+#[derive(Debug, Clone, Default)]
+pub struct FederatedBeaconAnswer {
+    pub exists: Option<bool>,
+    pub count: Option<i64>,
+    /// Goes to the response's `info.federation` (warnings, per-peer results).
+    pub info: serde_json::Map<String, serde_json::Value>,
+}
+
+/// Fans a Beacon query out to peers. `ferrum-federation` implements it; Beacon without
+/// one answers locally only.
+#[async_trait]
+pub trait BeaconFederation: Send + Sync {
+    /// `None` when federation is switched off: the caller answers locally.
+    async fn federate(
+        &self,
+        query: &BeaconQueryParams,
+        local_exists: Option<bool>,
+        local_count: Option<i64>,
+        requester: Option<&str>,
+    ) -> Option<FederatedBeaconAnswer>;
+}
+
+// --- Object catalog: htsget over DRS objects (ADR-043 phase 3) ---------------------------
+
+/// Name and media type of a stored object.
+#[derive(Debug, Clone, Default)]
+pub struct CatalogObject {
+    pub name: Option<String>,
+    pub mime_type: Option<String>,
+}
+
+/// Where an object's bytes are.
+#[derive(Debug, Clone)]
+pub struct CatalogStorageRef {
+    pub backend: String,
+    pub key: String,
+    /// Stored Crypt4GH-encrypted (ADR-041).
+    pub encrypted: bool,
+}
+
+/// Read-only object lookups that services built on stored objects need (htsget).
+/// `ferrum-drs` implements it for its repository; htsget needs no DRS crate.
+#[async_trait]
+pub trait ObjectCatalog: Send + Sync {
+    /// Canonical id for an id, an alias or a `drs://` URI of this node.
+    async fn resolve_id_or_uri(&self, id_or_uri: &str) -> crate::Result<Option<String>>;
+    /// Canonical id for an id or alias.
+    async fn resolve_id(&self, id_or_alias: &str) -> crate::Result<Option<String>>;
+    async fn dataset_id(&self, object_id: &str) -> crate::Result<Option<String>>;
+    async fn object(&self, object_id: &str) -> crate::Result<Option<CatalogObject>>;
+    async fn storage_ref(&self, object_id: &str) -> crate::Result<Option<CatalogStorageRef>>;
+    async fn metadata(&self, object_id: &str) -> crate::Result<Vec<(String, String)>>;
+    /// Ids of objects with exactly this name (oldest first, at most 20).
+    async fn ids_by_name(&self, name: &str) -> crate::Result<Vec<String>>;
+    /// Crypt4GH key id the object was encrypted to, or `default_id`.
+    async fn crypt4gh_key_id(&self, object_id: &str, default_id: &str) -> crate::Result<String>;
+}

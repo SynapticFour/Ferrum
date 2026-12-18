@@ -9,7 +9,6 @@ repository = "https://github.com/SynapticFour/Ferrum"
 
 [dependencies]
 ferrum-core = { path = "../ferrum-core", features = ["openapi"] }
-ferrum-drs = { path = "../ferrum-drs" }
 axum = { version = "0.7", features = ["macros"] }
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
@@ -33,6 +32,8 @@ tracing = "0.1"
 noodles = { version = "0.110", features = ["bam", "bcf", "bgzf", "core", "csi", "sam", "tabix", "vcf"] }
 
 [dev-dependencies]
+# Tests serve htsget over a real DRS repository (the gateway composes them the same way).
+ferrum-drs = { path = "../ferrum-drs" }
 noodles = { version = "0.110", features = ["bam", "bcf", "bgzf", "core", "cram", "csi", "fasta", "sam", "tabix", "vcf", "async"] }
 tempfile = "3"
 tower = { version = "0.4", features = ["util"] }

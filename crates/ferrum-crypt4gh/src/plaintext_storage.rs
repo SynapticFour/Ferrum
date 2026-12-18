@@ -8,11 +8,11 @@
 //! at a time. A failed tag check reaches the reader as an I/O error, never as a
 //! short read. Keys that are not registered pass through unchanged.
 
+use crate::random_access::SEGMENT_SIZE;
+use crate::{C4ghKeys, SegmentLayout};
 use async_trait::async_trait;
 use bytes::Bytes;
 use ferrum_core::{FerrumError, Result};
-use ferrum_crypt4gh::random_access::SEGMENT_SIZE;
-use ferrum_crypt4gh::{C4ghKeys, SegmentLayout};
 use ferrum_storage::ObjectStorage;
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -184,7 +184,7 @@ mod tests {
         let skpk = crypt4gh::keys::generate_private_key().unwrap();
         let (sk, pk) = skpk.split_at(32);
         let plaintext: Vec<u8> = (0..len).map(|i| (i * 7 % 253) as u8).collect();
-        let cipher = ferrum_crypt4gh::encrypt_bytes_for_pubkey(pk, &plaintext).unwrap();
+        let cipher = crate::encrypt_bytes_for_pubkey(pk, &plaintext).unwrap();
         storage.put_bytes("drs/enc", &cipher).await.unwrap();
         storage.put_bytes("drs/plain", &plaintext).await.unwrap();
         let keys = vec![C4ghKeys {

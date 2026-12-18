@@ -13,7 +13,6 @@ use axum::routing::{get, post};
 use axum::Router;
 use ferrum_core::openapi::BearerAuth;
 use ferrum_core::{OutbreakService, ResidencyAuditLog};
-use ferrum_federation::FederationClient;
 use std::sync::Arc;
 use utoipa::OpenApi;
 use utoipa_swagger_ui::{Config, SwaggerUi};
@@ -91,18 +90,11 @@ pub fn router_with_outbreak(
 pub fn router_with_services(
     pool: ferrum_core::FerrumPool,
     outbreak: Option<std::sync::Arc<OutbreakService>>,
-    federation: Option<std::sync::Arc<FederationClient>>,
+    federation: Option<std::sync::Arc<dyn ferrum_core::BeaconFederation>>,
     residency_audit: Option<std::sync::Arc<ResidencyAuditLog>>,
-    reference_registry: Option<std::sync::Arc<ferrum_reference::ReferenceRegistry>>,
+    reference: Option<std::sync::Arc<dyn ferrum_core::ReferenceLookup>>,
 ) -> Router {
-    routers_with_services(
-        pool,
-        outbreak,
-        federation,
-        residency_audit,
-        reference_registry,
-    )
-    .combined()
+    routers_with_services(pool, outbreak, federation, residency_audit, reference).combined()
 }
 
 /// Beacon routers (ADR-042). `spec` (Beacon v2 framework: root, info, service-info,
@@ -112,16 +104,16 @@ pub fn router_with_services(
 pub fn routers_with_services(
     pool: ferrum_core::FerrumPool,
     outbreak: Option<std::sync::Arc<OutbreakService>>,
-    federation: Option<std::sync::Arc<FederationClient>>,
+    federation: Option<std::sync::Arc<dyn ferrum_core::BeaconFederation>>,
     residency_audit: Option<std::sync::Arc<ResidencyAuditLog>>,
-    reference_registry: Option<std::sync::Arc<ferrum_reference::ReferenceRegistry>>,
+    reference: Option<std::sync::Arc<dyn ferrum_core::ReferenceLookup>>,
 ) -> ferrum_core::ServiceRouters {
     let state = Arc::new(handlers::AppState {
         repo: Arc::new(BeaconRepo::new(pool)),
         outbreak,
         federation,
         residency_audit,
-        reference_registry,
+        reference,
     });
     let spec = Router::new()
         .route("/", get(handlers::get_info))

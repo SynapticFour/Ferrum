@@ -39,6 +39,8 @@ jobs:
           max_attempts: 3
           retry_wait_seconds: 30
           command: cargo clippy --workspace --all-targets -- -D warnings
+      - name: Standard crates depend only on core (ADR-043)
+        run: bash deploy/scripts/ci-pure-crates.sh
       - name: Prove (offline)
         run: make prove
       - name: OpenAPI drift (named for the Actions UI)

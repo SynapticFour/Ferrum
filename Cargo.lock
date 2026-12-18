@@ -1910,8 +1910,6 @@ dependencies = [
  "anyhow",
  "axum",
  "ferrum-core",
- "ferrum-federation",
- "ferrum-reference",
  "flate2",
  "http 1.6.0",
  "hyper",
@@ -2059,6 +2057,7 @@ dependencies = [
  "crypt4gh",
  "dashmap",
  "ferrum-core",
+ "ferrum-storage",
  "futures-util",
  "hex",
  "http 1.6.0",
@@ -2072,6 +2071,8 @@ dependencies = [
  "tempfile",
  "thiserror 1.0.69",
  "tokio",
+ "tokio-stream",
+ "tokio-util",
  "tower 0.4.13",
  "tower-service",
  "tracing",
@@ -2227,6 +2228,7 @@ dependencies = [
 name = "ferrum-federation"
 version = "0.5.2"
 dependencies = [
+ "async-trait",
  "axum",
  "ferrum-beacon",
  "ferrum-core",

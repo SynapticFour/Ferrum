@@ -221,3 +221,25 @@ impl ReferenceRow {
         }
     }
 }
+
+/// Beacon's reference hook (ADR-043): `info.referenceGenome` for a query.
+#[async_trait::async_trait]
+impl ferrum_core::ReferenceLookup for ReferenceRegistry {
+    async fn reference_id(
+        &self,
+        assembly_id: Option<&str>,
+        organism: Option<&str>,
+    ) -> Option<String> {
+        if let Some(aid) = assembly_id {
+            self.get(aid).await.ok().flatten().map(|r| r.id)
+        } else if let Some(org) = organism {
+            self.list().await.ok().and_then(|all| {
+                all.into_iter()
+                    .find(|r| ferrum_core::organisms_match(&r.organism, org))
+                    .map(|r| r.id)
+            })
+        } else {
+            None
+        }
+    }
+}

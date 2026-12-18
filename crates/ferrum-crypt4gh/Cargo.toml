@@ -8,6 +8,8 @@ license = "Apache-2.0"
 
 [dependencies]
 ferrum-core = { path = "../ferrum-core", features = ["openapi"] }
+# PlaintextStorage: a decrypting view over object storage (ADR-041).
+ferrum-storage = { path = "../ferrum-storage", default-features = false }
 axum = "0.7"
 tokio.workspace = true
 tower = "0.4"
@@ -30,6 +32,8 @@ chacha20poly1305 = "0.10"
 # Crypt4GH does NOT use AES-GCM for payload encryption; `+aes` helps SHA2/AES-adjacent
 # RustCrypto paths and future at-rest layers — verify with `cargo bench -p ferrum-crypt4gh`.
 async-trait = "0.1"
+tokio-util = { version = "0.7", features = ["io"] }
+tokio-stream = { version = "0.1", features = ["sync"] }
 bytes = "1"
 dashmap = "5"
 futures-util = "0.3"

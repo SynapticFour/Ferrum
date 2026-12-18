@@ -2,7 +2,7 @@
 //! Federated Beacon query helpers.
 
 use crate::handlers::{AppState, VariantQueryResponse, BEACON_RESPONSE_META_SCHEMA};
-use ferrum_federation::{query_envelope_from_params, BeaconQueryParams};
+use ferrum_core::BeaconQueryParams;
 use serde_json::{json, Value};
 
 pub async fn maybe_federate_get(
@@ -27,63 +27,23 @@ pub async fn maybe_federate_get(
             "requestedGranularity": if local_count.is_some() { "count" } else { "boolean" }
         }
     });
+    let local = || VariantQueryResponse::from_parts(meta.clone(), local_exists, local_count);
     if !federate {
-        return VariantQueryResponse::from_parts(meta, local_exists, local_count);
+        return local();
     }
     let Some(ref federation) = state.federation else {
-        return VariantQueryResponse::from_parts(meta, local_exists, local_count);
+        return local();
     };
-    if !federation.is_enabled() {
-        return VariantQueryResponse::from_parts(meta, local_exists, local_count);
-    }
-
-    let envelope = query_envelope_from_params(&params);
-    let peer_results = federation.query_peers(&envelope).await;
-
-    if let Some(ref audit) = state.residency_audit {
-        for pr in &peer_results {
-            if pr.error.is_none() {
-                audit
-                    .append_warn(
-                        "peer_query_sent",
-                        None,
-                        requester,
-                        Some(&pr.peer_name),
-                        false,
-                        None,
-                    )
-                    .await;
-            }
-        }
-    }
-
-    let (exists, count, warnings) = federation.aggregate(local_exists, local_count, &peer_results);
-
-    // Beacon v2 `meta` has no place for these; they go to `info.federation` (G7 removed the
-    // `meta.warnings` / `meta.peerResults` copies).
-    let mut federation_info = serde_json::Map::new();
-    if !warnings.is_empty() {
-        federation_info.insert("warnings".into(), json!(warnings));
-    }
-    if federation.runtime().aggregate_strategy == ferrum_core::AggregateStrategy::LocalFirst {
-        let peer_payload: Vec<Value> = peer_results
-            .iter()
-            .map(|p| {
-                json!({
-                    "peer": p.peer_name,
-                    "exists": p.exists,
-                    "count": p.count,
-                    "error": p.error,
-                })
-            })
-            .collect();
-        federation_info.insert("peerResults".into(), json!(peer_payload));
-    }
-
-    let mut resp = VariantQueryResponse::from_parts(meta, exists, count);
-    if !federation_info.is_empty() {
+    let Some(answer) = federation
+        .federate(&params, local_exists, local_count, requester)
+        .await
+    else {
+        return local();
+    };
+    let mut resp = VariantQueryResponse::from_parts(meta, answer.exists, answer.count);
+    if !answer.info.is_empty() {
         resp.info_mut()
-            .insert("federation".into(), Value::Object(federation_info));
+            .insert("federation".into(), Value::Object(answer.info));
     }
     resp
 }

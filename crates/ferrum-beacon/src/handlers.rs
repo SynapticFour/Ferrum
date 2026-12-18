@@ -8,7 +8,6 @@ use axum::response::{IntoResponse, Response};
 use axum::Json;
 use ferrum_core::OutbreakService;
 use ferrum_core::ResidencyAuditLog;
-use ferrum_federation::FederationClient;
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 use utoipa::ToSchema;
@@ -48,9 +47,11 @@ fn beacon_meta_for_granularity(granularity: VariantGranularity) -> serde_json::V
 pub struct AppState {
     pub repo: Arc<BeaconRepo>,
     pub outbreak: Option<Arc<OutbreakService>>,
-    pub federation: Option<Arc<FederationClient>>,
+    /// Peer fan-out for `GET /api/v1/beacon/federated/g_variants` (ferrum-federation).
+    pub federation: Option<Arc<dyn ferrum_core::BeaconFederation>>,
     pub residency_audit: Option<Arc<ResidencyAuditLog>>,
-    pub reference_registry: Option<Arc<ferrum_reference::ReferenceRegistry>>,
+    /// `info.referenceGenome` (ferrum-reference).
+    pub reference: Option<Arc<dyn ferrum_core::ReferenceLookup>>,
 }
 
 #[derive(Debug, Deserialize, Clone, Default)]
@@ -879,20 +880,10 @@ async fn beacon_meta_with_reference(
     organism: Option<&str>,
 ) -> (serde_json::Value, Option<String>) {
     let meta = beacon_meta_base();
-    let Some(ref registry) = state.reference_registry else {
+    let Some(ref reference) = state.reference else {
         return (meta, None);
     };
-    let ref_id = if let Some(aid) = assembly_id {
-        registry.get(aid).await.ok().flatten().map(|r| r.id)
-    } else if let Some(org) = organism {
-        registry.list().await.ok().and_then(|all| {
-            all.into_iter()
-                .find(|r| ferrum_core::organisms_match(&r.organism, org))
-                .map(|r| r.id)
-        })
-    } else {
-        None
-    };
+    let ref_id = reference.reference_id(assembly_id, organism).await;
     (meta, ref_id)
 }
 
@@ -970,7 +961,7 @@ async fn g_variants(
     )
     .await?;
 
-    let params = ferrum_federation::BeaconQueryParams {
+    let params = ferrum_core::BeaconQueryParams {
         assembly_id: q.assembly_id.clone(),
         reference_name: q.reference_name.clone(),
         start: q.start,

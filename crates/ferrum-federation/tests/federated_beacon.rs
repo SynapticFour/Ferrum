@@ -106,7 +106,10 @@ async fn test_peer_timeout_non_fatal() {
     let app = router_with_services(
         FerrumPool::Sqlite(pool),
         None,
-        Some(Arc::new(federation)),
+        Some(Arc::new(ferrum_federation::BeaconPeerFederation::new(
+            Arc::new(federation),
+            None,
+        ))),
         None,
         None,
     );
@@ -176,7 +179,10 @@ async fn test_federated_beacon_union() {
     let app = router_with_services(
         FerrumPool::Sqlite(local_pool),
         None,
-        Some(Arc::new(federation)),
+        Some(Arc::new(ferrum_federation::BeaconPeerFederation::new(
+            Arc::new(federation),
+            None,
+        ))),
         None,
         None,
     );
@@ -375,7 +381,10 @@ async fn test_federated_beacon_intersection_e2e() {
     let app = router_with_services(
         FerrumPool::Sqlite(local_pool),
         None,
-        Some(Arc::new(federation)),
+        Some(Arc::new(ferrum_federation::BeaconPeerFederation::new(
+            Arc::new(federation),
+            None,
+        ))),
         None,
         None,
     );
@@ -448,7 +457,10 @@ async fn local_app_with_peer(peer_url: String) -> Router {
     router_with_services(
         FerrumPool::Sqlite(local_pool),
         None,
-        Some(Arc::new(federation)),
+        Some(Arc::new(ferrum_federation::BeaconPeerFederation::new(
+            Arc::new(federation),
+            None,
+        ))),
         None,
         None,
     )

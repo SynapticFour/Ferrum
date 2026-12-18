@@ -262,20 +262,8 @@ pub fn query_envelope_from_params(params: &BeaconQueryParams) -> Value {
     })
 }
 
-#[derive(Debug, Clone, Default)]
-pub struct BeaconQueryParams {
-    pub assembly_id: Option<String>,
-    pub reference_name: Option<String>,
-    pub start: Option<i64>,
-    pub end: Option<i64>,
-    pub reference_bases: Option<String>,
-    pub alternate_bases: Option<String>,
-    pub granularity: Option<String>,
-    pub organism: Option<String>,
-    pub amr_gene: Option<String>,
-    pub serotype: Option<String>,
-    pub min_qscore: Option<f32>,
-}
+/// Moved to `ferrum-core` (a Beacon hook type, ADR-043); re-exported here.
+pub use ferrum_core::BeaconQueryParams;
 
 #[cfg(test)]
 mod pathogen_filter_tests {
