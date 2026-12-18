@@ -8,7 +8,7 @@ Every workflow has a concurrency group with `cancel-in-progress`. Minutes below 
 
 | Workflow | Trigger | Rough minutes | When to run manually |
 |---|---|---|---|
-| `ci.yml` | `workflow_dispatch` | 60–150 | Before a tag. Includes workspace tests, UI Playwright, cargo-deny, Helm, ARM, Docker TES (60-minute timeout), and the ADR-043 profile `drs` proofs (dependency tree, routes, HelixTest DRS, 256 MiB streaming memory; locally `deploy/scripts/ci-profile-drs.sh`). The ARM benchmark job runs when the ref is `main`. |
+| `ci.yml` | `workflow_dispatch` | 60–150 | Before a tag. Includes workspace tests, UI Playwright, cargo-deny, Helm, ARM, Docker TES (60-minute timeout), and the ADR-043 profile proofs for `drs` and `edge` (dependency tree, routes, HelixTest for the profile's standards, 256 MiB streaming memory; locally `deploy/scripts/ci-profile.sh drs|edge`). The ARM benchmark job runs when the ref is `main`. |
 | `conformance.yml` | `workflow_dispatch` | 30–60 | When you want the non-pilot HelixTest demo lifecycle. |
 | `africa-conformance.yml` | `workflow_dispatch` | 30–45 | When you want the Africa checks: HelixTest offline profile (GA4GH) and `ferrum-checks` (references, ONT chain). One job times out at 45 minutes. |
 | `mii-conformance.yml` | `workflow_dispatch` | 5–15 | When MII profiles or the connect crate change. |

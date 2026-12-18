@@ -7,6 +7,7 @@ description = "DRS × Beacon: index new VCF objects into Beacon (ADR-043 object-
 license = "Apache-2.0"
 
 [dependencies]
+ferrum-storage = { path = "../ferrum-storage", default-features = false }
 ferrum-core = { path = "../ferrum-core" }
 ferrum-drs = { path = "../ferrum-drs" }
 ferrum-beacon = { path = "../ferrum-beacon" }
