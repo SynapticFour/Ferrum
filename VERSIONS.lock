@@ -14,7 +14,7 @@
 #   - deploy/scripts/run-helixtest-local.sh
 
 # Ferrum release tag (customer bundles, hosted-pilot FERRUM_REF)
-FERRUM_VERSION=v0.5.3
+FERRUM_VERSION=v0.5.4
 
 # ga4gh-infra — separate download (decision: Option B). Git ref for clone/build.
 # On origin: ga4gh-infra-v0.2.17 → d7aebc948a58e5945274755033d7649b90803188
