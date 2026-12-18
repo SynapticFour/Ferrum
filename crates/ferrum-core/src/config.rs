@@ -1500,3 +1500,19 @@ pub fn crypt4gh_key_dir(cfg: &FerrumConfig) -> Option<PathBuf> {
 
 /// Backward-compatible alias.
 pub type AppConfig = FerrumConfig;
+
+/// Resolve local object storage root from config paths.
+pub fn resolve_objects_root(cfg: &FerrumConfig) -> std::path::PathBuf {
+    if let Some(ref africa) = cfg.africa {
+        if let Some(ref p) = africa.objects_path {
+            return p.clone();
+        }
+    }
+    if let Some(ref p) = cfg.storage.base_path {
+        return std::path::PathBuf::from(p);
+    }
+    if let Ok(home) = std::env::var("HOME") {
+        return std::path::PathBuf::from(home).join(".ferrum/objects");
+    }
+    std::path::PathBuf::from("objects")
+}

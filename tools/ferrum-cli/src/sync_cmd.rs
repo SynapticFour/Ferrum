@@ -2,10 +2,13 @@
 //! Field sync queue CLI (ADR-019 / Phase 4).
 
 use ferrum_core::{
-    build_gisaid_package, build_sneakernet_bundle, enqueue_all_local, enqueue_object,
-    list_queue_items, normalize_target_url, push_pending_items, resolve_objects_root, DatabasePool,
-    FerrumConfig, FerrumPool, GisaidEntry, OutbreakService, PushOptions, STATE_COMPLETED,
-    STATE_FAILED, STATE_PENDING,
+    build_gisaid_package, resolve_objects_root, DatabasePool, FerrumConfig, FerrumPool,
+    GisaidEntry, OutbreakService,
+};
+use ferrum_sync::{
+    build_sneakernet_bundle, enqueue_all_local, enqueue_object, list_queue_items,
+    normalize_target_url, push_pending_items, PushOptions, STATE_COMPLETED, STATE_FAILED,
+    STATE_PENDING,
 };
 use std::path::{Path, PathBuf};
 

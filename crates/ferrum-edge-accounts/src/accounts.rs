@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Local operator accounts for shared Edge devices (PIN + field role).
 
-use crate::error::{FerrumError, Result};
-use crate::pool::FerrumPool;
-use crate::timefmt::WireTime;
+use ferrum_core::error::{FerrumError, Result};
+use ferrum_core::pool::FerrumPool;
+use ferrum_core::timefmt::WireTime;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
@@ -36,9 +36,9 @@ pub fn normalize_role(role: &str) -> Result<String> {
 
 pub fn visa_for_role(role: &str) -> &'static str {
     match role {
-        ROLE_COLLECTOR => crate::auth::VISA_COLLECTOR,
-        ROLE_ANALYST => crate::auth::VISA_ANALYST,
-        ROLE_SYNC_OPERATOR => crate::auth::VISA_SYNC_OPERATOR,
+        ROLE_COLLECTOR => ferrum_core::auth::VISA_COLLECTOR,
+        ROLE_ANALYST => ferrum_core::auth::VISA_ANALYST,
+        ROLE_SYNC_OPERATOR => ferrum_core::auth::VISA_SYNC_OPERATOR,
         _ => "ferrum:unknown",
     }
 }
@@ -234,7 +234,7 @@ fn rand_bytes(n: usize) -> Vec<u8> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::pool::FerrumPool;
+    use ferrum_core::pool::FerrumPool;
 
     async fn sqlite_pool() -> FerrumPool {
         let pool = sqlx::sqlite::SqlitePoolOptions::new()
@@ -296,6 +296,6 @@ mod tests {
         .expect("HS256 decode");
         assert_eq!(decoded.claims.sub, "alice");
         assert_eq!(decoded.claims.iss, "ferrum-edge-local");
-        assert_eq!(decoded.claims.scope, crate::auth::VISA_COLLECTOR);
+        assert_eq!(decoded.claims.scope, ferrum_core::auth::VISA_COLLECTOR);
     }
 }

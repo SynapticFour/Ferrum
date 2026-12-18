@@ -2,10 +2,10 @@
 //! Edge sync queue: enqueue DRS objects for upstream hub upload (ADR-019).
 #![allow(clippy::type_complexity, clippy::too_many_arguments)]
 
-use crate::config::SyncConfig;
-use crate::error::{FerrumError, Result};
-use crate::pool::FerrumPool;
-use crate::timefmt::WireTime;
+use ferrum_core::config::SyncConfig;
+use ferrum_core::error::{FerrumError, Result};
+use ferrum_core::pool::FerrumPool;
+use ferrum_core::timefmt::WireTime;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -750,7 +750,7 @@ pub fn hub_push_error_message(status: u16, body: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::pool::FerrumPool;
+    use ferrum_core::pool::FerrumPool;
 
     async fn sqlite_pool() -> FerrumPool {
         let pool = sqlx::sqlite::SqlitePoolOptions::new()

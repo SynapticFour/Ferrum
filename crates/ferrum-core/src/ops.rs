@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Field operations: SQLite backup/restore and local object integrity checks (Phase 6).
 
+use crate::config::resolve_objects_root;
 use crate::config::FerrumConfig;
 use crate::error::{FerrumError, Result};
 use crate::pool::FerrumPool;
-use crate::sync_export::resolve_objects_root;
 use crate::timefmt::WireTime;
 use flate2::write::GzEncoder;
 use flate2::Compression;

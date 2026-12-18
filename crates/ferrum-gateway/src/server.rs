@@ -162,7 +162,7 @@ async fn build_object_storage(
 /// holds the emergency note, and the `backups` directory under the Ferrum
 /// data directory. A missing directory is skipped. Other file names stay.
 fn sweep_interrupted_writes(cfg: &ferrum_core::FerrumConfig) {
-    let mut dirs = vec![(ferrum_core::sync_export::resolve_objects_root(cfg), true)];
+    let mut dirs = vec![(ferrum_core::resolve_objects_root(cfg), true)];
     if let Some(note) = ferrum_core::power::checkpoint_path() {
         if let Some(dir) = note.parent() {
             dirs.push((dir.to_path_buf(), false));

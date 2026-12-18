@@ -17,7 +17,6 @@ pub use durable::{
     publish_staged_file, stage_bytes_beside, stage_file_beside, sweep_stale_partials,
     STALE_PARTIAL_MAX_AGE,
 };
-pub mod edge_accounts;
 pub mod error;
 pub mod gisaid;
 pub mod health;
@@ -37,9 +36,6 @@ pub mod residency;
 pub mod security;
 pub mod solum_consent;
 pub mod ssrf;
-pub mod sync_export;
-pub mod sync_push;
-pub mod sync_queue;
 pub mod timefmt;
 pub mod types;
 pub mod workspace;
@@ -54,13 +50,14 @@ pub use auth::{
 };
 pub use clock::{clock_status, ClockStatus, DEFAULT_MAX_SKEW_SECS, DEFAULT_NTP_HOST};
 pub use config::{
-    crypt4gh_key_dir, crypt4gh_key_dir_for, default_bind_for_profile, AfricaProfile,
-    AggregateStrategy, AppConfig, AuditConfig, AuthConfig, AuthMode, BandwidthConfig,
-    DatabaseConfig, DiscoveryConfig, DrsConfig, DrsIsolationConfig, DrsIsolationMode, EmailConfig,
-    EncryptionConfig, FederationConfig, FerrumConfig, FerrumPeerConfig, IngestConfig,
-    MetadataStoreConfig, MultiQCConfig, OperationsConfig, OutbreakConfig, OutbreakPolicy,
-    PowerConfig, PricingConfig, PricingTier, SecurityConfig, ServicesConfig, SolumConfig,
-    StorageConfig, SyncConfig, WesServiceConfig, DEFAULT_BIND, EDGE_DEFAULT_BIND,
+    crypt4gh_key_dir, crypt4gh_key_dir_for, default_bind_for_profile, resolve_objects_root,
+    AfricaProfile, AggregateStrategy, AppConfig, AuditConfig, AuthConfig, AuthMode,
+    BandwidthConfig, DatabaseConfig, DiscoveryConfig, DrsConfig, DrsIsolationConfig,
+    DrsIsolationMode, EmailConfig, EncryptionConfig, FederationConfig, FerrumConfig,
+    FerrumPeerConfig, IngestConfig, MetadataStoreConfig, MultiQCConfig, OperationsConfig,
+    OutbreakConfig, OutbreakPolicy, PowerConfig, PricingConfig, PricingTier, SecurityConfig,
+    ServicesConfig, SolumConfig, StorageConfig, SyncConfig, WesServiceConfig, DEFAULT_BIND,
+    EDGE_DEFAULT_BIND,
 };
 pub use db::DatabasePool;
 pub use denied_audit::{
@@ -75,18 +72,14 @@ pub use dialect::{
     sql_list_bundle_contents_page, sql_list_objects, sql_pathogen_count, sql_pathogen_exists,
     sql_update_drs_object,
 };
-pub use edge_accounts::{
-    create_account, list_accounts, mint_local_token, normalize_role, verify_account_pin,
-    visa_for_role, EdgeOperatorAccount, ROLE_ANALYST, ROLE_COLLECTOR, ROLE_SYNC_OPERATOR,
-};
 pub use error::{FerrumError, Result};
 pub use gisaid::{missing_gisaid_fields, validate_gisaid_metadata, GISAID_REQUIRED_FIELDS};
 pub use health::{health_router, set_health_clock_config, set_health_data_path};
 pub use hooks::{
     AccessDenied, AccessPolicies, AccessPolicy, BeaconFederation, BeaconQueryParams, CatalogObject,
-    CatalogStorageRef, CreateRequest, FederatedBeaconAnswer, ObjectAccess, ObjectCatalog,
-    ObjectCreated, ObjectEventHooks, ObjectEvents, ReadRequest, ReferenceLookup, RunHooks,
-    RunSubmission, RunSubmitHooks, RunWarning,
+    CatalogStorageRef, CreateRequest, FederatedBeaconAnswer, HubRewrap, ObjectAccess,
+    ObjectCatalog, ObjectCreated, ObjectEventHooks, ObjectEvents, ReadRequest, ReferenceLookup,
+    RunHooks, RunSubmission, RunSubmitHooks, RunWarning,
 };
 pub use ops::{
     create_field_backup, resolve_sqlite_path, restore_field_backup, verify_local_checksums,
@@ -127,15 +120,6 @@ pub use solum_consent::{
 };
 pub use ssrf::{
     is_private_ip, validate_url_ssrf, validate_url_ssrf_resolved, SafeHttpClient, SsrfPolicy,
-};
-pub use sync_export::{build_sneakernet_bundle, resolve_objects_root, SneakernetManifest};
-pub use sync_push::{push_pending_items, HubRewrap, PushItemResult, PushOptions};
-pub use sync_queue::{
-    consent_allows_sync, enqueue_all_local, enqueue_object, hub_push_error_message,
-    list_local_object_ids, list_pending_for_target, list_queue_items, load_metadata_document,
-    load_object_sync_info, mark_completed, mark_failed, mark_in_progress, normalize_target_url,
-    submission_passes_policy, SyncObjectInfo, SyncQueueItem, STATE_COMPLETED, STATE_FAILED,
-    STATE_IN_PROGRESS, STATE_PENDING,
 };
 pub use types::{
     AccessMethod, AccessType, AccessUrl, Checksum, DrsObject, Organization, ServiceInfo,

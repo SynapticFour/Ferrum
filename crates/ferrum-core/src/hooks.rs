@@ -418,3 +418,21 @@ pub trait ObjectCatalog: Send + Sync {
     /// Crypt4GH key id the object was encrypted to, or `default_id`.
     async fn crypt4gh_key_id(&self, object_id: &str, default_id: &str) -> crate::Result<String>;
 }
+
+// --- Field sync (ADR-041 sync decision A) -------------------------------------------
+
+/// Re-wraps the header of a Crypt4GH object for the hub's public key; the body is
+/// copied unchanged (ADR-041, sync decision A). Implemented in `ferrum-crypt4gh`
+/// (`HubRewrapper`); `ferrum-sync` calls it; neither depends on the other.
+pub trait HubRewrap: Send + Sync {
+    /// Key id the hub records for re-wrapped objects (its own node key id).
+    fn hub_key_id(&self) -> &str;
+    /// Write `src` (encrypted to this node's key `key_id`, `None` = master key) to
+    /// `dest` with a header for the hub's key.
+    fn rewrap(
+        &self,
+        src: &std::path::Path,
+        key_id: Option<&str>,
+        dest: &std::path::Path,
+    ) -> std::io::Result<()>;
+}

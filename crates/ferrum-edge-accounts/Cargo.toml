@@ -1,0 +1,21 @@
+[package]
+name = "ferrum-edge-accounts"
+version = "0.5.2"
+edition = "2021"
+rust-version = "1.100"
+description = "Edge operator accounts (local PIN sign-in, roles as visas) for the ferrum CLI"
+license = "Apache-2.0"
+
+[dependencies]
+ferrum-core = { path = "../ferrum-core" }
+hex = "0.4"
+jsonwebtoken = { version = "12", features = ["rust_crypto"] }
+serde = { version = "1", features = ["derive"] }
+sha2 = "0.10"
+sqlx = { version = "0.9", features = ["runtime-tokio", "postgres", "sqlite", "migrate", "time"] }
+time = { workspace = true }
+tokio.workspace = true
+ulid = "1"
+
+[dev-dependencies]
+tokio.workspace = true

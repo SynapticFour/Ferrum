@@ -2,13 +2,14 @@
 //! Hub upload adapter for Edge sync push (multipart + chunked resume).
 #![allow(clippy::too_many_arguments)]
 
-use crate::error::{FerrumError, Result};
-use crate::pool::FerrumPool;
-use crate::residency::ResidencyAuditLog;
 use crate::sync_queue::{
     hub_push_error_message, load_metadata_document, load_object_sync_info, mark_completed,
     mark_failed, mark_in_progress, normalize_target_url, SyncQueueItem,
 };
+use ferrum_core::error::{FerrumError, Result};
+use ferrum_core::pool::FerrumPool;
+use ferrum_core::residency::ResidencyAuditLog;
+use ferrum_core::HubRewrap;
 use reqwest::multipart::{Form, Part};
 use std::io::SeekFrom;
 use std::path::Path;
@@ -16,17 +17,6 @@ use std::time::Duration;
 use tokio::io::{AsyncReadExt, AsyncSeekExt};
 
 const CHUNK_SIZE: usize = 256 * 1024;
-
-/// Re-wraps the header of a Crypt4GH object for the hub's public key; the body is
-/// copied unchanged (ADR-041, sync decision A). Implemented in `ferrum-crypt4gh`
-/// (`HubRewrapper`); `ferrum-core` does not depend on it.
-pub trait HubRewrap: Send + Sync {
-    /// Key id the hub records for re-wrapped objects (its own node key id).
-    fn hub_key_id(&self) -> &str;
-    /// Write `src` (encrypted to this node's key `key_id`, `None` = master key) to
-    /// `dest` with a header for the hub's key.
-    fn rewrap(&self, src: &Path, key_id: Option<&str>, dest: &Path) -> std::io::Result<()>;
-}
 
 #[derive(Default)]
 pub struct PushOptions {

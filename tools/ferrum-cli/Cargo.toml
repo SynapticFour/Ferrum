@@ -13,6 +13,8 @@ name = "ferrum"
 path = "src/main.rs"
 
 [dependencies]
+ferrum-sync = { path = "../../crates/ferrum-sync" }
+ferrum-edge-accounts = { path = "../../crates/ferrum-edge-accounts" }
 ferrum-drs = { path = "../../crates/ferrum-drs" }
 ferrum-drs-beacon = { path = "../../crates/ferrum-drs-beacon" }
 ferrum-crypt4gh = { path = "../../crates/ferrum-crypt4gh" }
