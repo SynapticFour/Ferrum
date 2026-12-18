@@ -1,6 +1,6 @@
 [package]
 name = "ferrum-checks"
-version = "0.5.2"
+version = "0.5.3"
 edition = "2021"
 rust-version = "1.100"
 description = "Black-box checks of Ferrum-only HTTP endpoints (/api/v1); GA4GH conformance stays in HelixTest (ADR-042)"
