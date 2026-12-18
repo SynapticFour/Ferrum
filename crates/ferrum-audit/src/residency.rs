@@ -7,9 +7,9 @@
 //! A failed `append` returns the error (fail closed for callers that propagate
 //! it). `append_warn` logs the error and returns; that is not fail-closed.
 
-use crate::error::{FerrumError, Result};
-use crate::pool::FerrumPool;
-use crate::timefmt::{parse_rfc3339, WireTime};
+use ferrum_core::error::{FerrumError, Result};
+use ferrum_core::pool::FerrumPool;
+use ferrum_core::timefmt::{parse_rfc3339, WireTime};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use sqlx::Connection;
@@ -20,7 +20,7 @@ pub const GENESIS_HASH: &str = "000000000000000000000000000000000000000000000000
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ResidencyAuditEntry {
     pub id: i64,
-    #[serde(with = "crate::timefmt::serde_utc")]
+    #[serde(with = "ferrum_core::timefmt::serde_utc")]
     pub timestamp: OffsetDateTime,
     pub event_type: String,
     pub drs_id: Option<String>,
@@ -42,9 +42,9 @@ pub struct ResidencyAuditQueryResult {
 pub struct ResidencyVerifyResult {
     pub chain_valid: bool,
     pub entry_count: i64,
-    #[serde(with = "crate::timefmt::serde_utc_opt")]
+    #[serde(with = "ferrum_core::timefmt::serde_utc_opt")]
     pub first_timestamp: Option<OffsetDateTime>,
-    #[serde(with = "crate::timefmt::serde_utc_opt")]
+    #[serde(with = "ferrum_core::timefmt::serde_utc_opt")]
     pub last_timestamp: Option<OffsetDateTime>,
     pub last_hash: Option<String>,
 }
@@ -533,6 +533,52 @@ pub async fn last_transaction_id(pool: &FerrumPool) -> Result<Option<i64>> {
 
 pub fn residency_delete_blocked() -> FerrumError {
     FerrumError::ValidationError("residency_audit is append-only; DELETE not allowed".into())
+}
+
+#[async_trait::async_trait]
+impl ferrum_core::AuditSink for ResidencyAuditLog {
+    async fn append(
+        &self,
+        event_type: &str,
+        object_id: Option<&str>,
+        requester: Option<&str>,
+        destination: Option<&str>,
+        data_left_node: bool,
+        bytes_transferred: Option<i64>,
+    ) -> Result<()> {
+        ResidencyAuditLog::append(
+            self,
+            event_type,
+            object_id,
+            requester,
+            destination,
+            data_left_node,
+            bytes_transferred,
+        )
+        .await
+        .map(|_| ())
+    }
+
+    async fn append_warn(
+        &self,
+        event_type: &str,
+        object_id: Option<&str>,
+        requester: Option<&str>,
+        destination: Option<&str>,
+        data_left_node: bool,
+        bytes_transferred: Option<i64>,
+    ) {
+        ResidencyAuditLog::append_warn(
+            self,
+            event_type,
+            object_id,
+            requester,
+            destination,
+            data_left_node,
+            bytes_transferred,
+        )
+        .await
+    }
 }
 
 #[cfg(test)]

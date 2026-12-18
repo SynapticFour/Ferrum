@@ -6,9 +6,10 @@ use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
-use ferrum_core::{
-    ActivateRequest, ApproveDownloadRequest, AuthClaims, DeactivateRequest, OutbreakService,
-    ResidencyAuditLog,
+use ferrum_audit::ResidencyAuditLog;
+use ferrum_core::AuthClaims;
+use ferrum_outbreak::{
+    ActivateRequest, ApproveDownloadRequest, DeactivateRequest, OutbreakService,
 };
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;

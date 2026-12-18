@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Solar/battery mode and residency audit chain tests.
 
-use ferrum_core::{
+use ferrum_audit::ResidencyAuditLog;
+use ferrum_core::{FerrumPool, PowerConfig};
+use ferrum_power::{
     allows_background_work, max_concurrent_requests, resolve_power_mode, BackgroundWorkGate,
-    FerrumPool, FerrumPowerMode, PowerConfig, PowerLevel, PowerSource, ResidencyAuditLog,
-    StubPowerMonitor,
+    FerrumPowerMode, PowerLevel, PowerSource, StubPowerMonitor,
 };
 use std::sync::Arc;
 
@@ -69,14 +70,14 @@ async fn test_low_power_semaphore_enforces_four_concurrent() {
 
 #[tokio::test]
 async fn test_emergency_shutdown_checkpoint() {
-    let path = ferrum_core::checkpoint_path();
+    let path = ferrum_power::checkpoint_path();
     if let Some(p) = path.as_ref() {
         let _ = std::fs::remove_file(p);
     }
-    ferrum_core::write_emergency_checkpoint(Some(42))
+    ferrum_power::write_emergency_checkpoint(Some(42))
         .await
         .expect("checkpoint");
-    let p = ferrum_core::checkpoint_path().expect("path");
+    let p = ferrum_power::checkpoint_path().expect("path");
     assert!(p.exists());
     let text = std::fs::read_to_string(p).unwrap();
     assert!(text.contains("FERRUM_EMERGENCY_SHUTDOWN"));
@@ -112,7 +113,7 @@ async fn test_audit_chain_integrity() {
 
     let mut entries = audit.query_range(None, None).await.unwrap().entries;
     entries[10].entry_hash = "deadbeef".into();
-    assert!(!ferrum_core::verify_chain(&entries));
+    assert!(!ferrum_audit::verify_chain(&entries));
 }
 
 #[tokio::test]

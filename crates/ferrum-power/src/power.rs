@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Power source detection and Ferrum operating modes for solar/battery deployments.
 
-use crate::config::PowerConfig;
-use crate::timefmt::WireTime;
 use async_trait::async_trait;
+use ferrum_core::config::PowerConfig;
+use ferrum_core::timefmt::WireTime;
 use std::path::Path;
 use std::process::Command;
 use std::sync::Arc;
@@ -394,6 +394,15 @@ pub fn allows_background_work(mode: FerrumPowerMode) -> bool {
 }
 
 /// Shared gate updated by the gateway power watcher; DRS uses it to pause background work.
+/// The node's background-work gate: the power watcher sets it, DRS and the gateway read
+/// it (through [`ferrum_core::BackgroundWork`]). One per process.
+pub fn node_background_gate() -> std::sync::Arc<BackgroundWorkGate> {
+    static GATE: std::sync::OnceLock<std::sync::Arc<BackgroundWorkGate>> =
+        std::sync::OnceLock::new();
+    GATE.get_or_init(|| std::sync::Arc::new(BackgroundWorkGate::default()))
+        .clone()
+}
+
 pub struct BackgroundWorkGate {
     mode: std::sync::atomic::AtomicU8,
 }
@@ -458,10 +467,16 @@ pub async fn write_emergency_checkpoint(last_tx_id: Option<i64>) -> std::io::Res
     });
     let bytes = serde_json::to_vec_pretty(&payload)
         .map_err(|err| std::io::Error::new(std::io::ErrorKind::InvalidData, err))?;
-    crate::durable::durable_write(&path, &bytes)?;
+    ferrum_core::durable_write(&path, &bytes)?;
     eprintln!(
         "FERRUM_EMERGENCY_SHUTDOWN: checkpoint written to {}",
         path.display()
     );
     Ok(())
+}
+
+impl ferrum_core::BackgroundWork for BackgroundWorkGate {
+    fn allows_background_work(&self) -> bool {
+        BackgroundWorkGate::allows_background_work(self)
+    }
 }

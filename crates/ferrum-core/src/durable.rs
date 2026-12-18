@@ -41,7 +41,7 @@ pub(crate) fn fsync_parent(final_path: &Path) -> io::Result<()> {
 }
 
 /// Write `bytes` to `final_path` via a temporary file in the same directory.
-pub(crate) fn durable_write(final_path: &Path, bytes: &[u8]) -> io::Result<()> {
+pub fn durable_write(final_path: &Path, bytes: &[u8]) -> io::Result<()> {
     if let Some(parent) = final_path.parent() {
         if !parent.as_os_str().is_empty() {
             fs::create_dir_all(parent)?;

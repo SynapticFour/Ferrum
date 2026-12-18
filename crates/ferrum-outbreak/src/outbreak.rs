@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Outbreak Mode: policy activation, emergency Beacon access, audit trail, GISAID packaging.
 
-use crate::config::{OutbreakConfig, OutbreakPolicy};
-use crate::error::{FerrumError, Result};
 use crate::gisaid::missing_gisaid_fields;
-use crate::pool::FerrumPool;
+use ferrum_core::config::{OutbreakConfig, OutbreakPolicy};
+use ferrum_core::error::{FerrumError, Result};
+use ferrum_core::pool::FerrumPool;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -616,9 +616,9 @@ impl OutbreakService {
 
     /// Fetch DRS object IDs tagged with pathogen for GISAID packaging.
     ///
-    /// Matches the normalized organism name exactly, ignoring case (see [`crate::organism`]).
+    /// Matches the normalized organism name exactly, ignoring case (see [`ferrum_core::organism`]).
     pub async fn pathogen_drs_objects(&self, pathogen: &str) -> Result<Vec<PathogenPackageRow>> {
-        let pathogen = crate::organism::normalize_organism(pathogen);
+        let pathogen = ferrum_core::organism::normalize_organism(pathogen);
         if pathogen.is_empty() {
             return Ok(Vec::new());
         }
@@ -738,30 +738,12 @@ fn gisaid_field(meta: Option<&Value>, key: &str, fallback: &str) -> String {
         .to_string()
 }
 
-/// Same organism after normalization; no substring matching (see [`crate::organism`]).
+/// Same organism after normalization; no substring matching (see [`ferrum_core::organism`]).
 fn pathogen_matches(policy_pathogen: &str, query_pathogen: &str) -> bool {
-    crate::organism::organisms_match(policy_pathogen, query_pathogen)
+    ferrum_core::organism::organisms_match(policy_pathogen, query_pathogen)
 }
 
-/// One identity of a requester, for matching `emergency_recipients`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum RecipientIdentity<'a> {
-    /// Token issuer (`iss`). A domain entry matches its host or a subdomain.
-    Issuer(&'a str),
-    /// Subject (`sub`). Only an equal entry matches: anyone can choose a subject string.
-    Subject(&'a str),
-    /// A verified affiliation (`AffiliationAndRole` visa value or broker group), GA4GH form
-    /// `role@institution`. A domain entry matches the institution or a subdomain of it.
-    Affiliation(&'a str),
-}
-
-impl RecipientIdentity<'_> {
-    pub fn as_str(&self) -> &str {
-        match self {
-            Self::Issuer(s) | Self::Subject(s) | Self::Affiliation(s) => s,
-        }
-    }
-}
+pub use ferrum_core::hooks::RecipientIdentity;
 
 /// Which policy let a requester in, through which configured recipient and identity.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -934,6 +916,28 @@ impl GisaidEntry {
             originating_lab: gisaid_field(meta, "originating_lab", "Unknown"),
             sequence: sequence.to_string(),
         }
+    }
+}
+
+#[async_trait::async_trait]
+impl ferrum_core::EmergencyAccess for OutbreakService {
+    async fn beacon_emergency(
+        &self,
+        actor: &str,
+        identities: &[RecipientIdentity<'_>],
+        pathogen: &str,
+        summary: &str,
+    ) -> bool {
+        let matches = self
+            .emergency_access(identities, pathogen)
+            .await
+            .unwrap_or_default();
+        for m in &matches {
+            let _ = self
+                .audit_beacon_query(&m.policy, actor, &m.identity, pathogen, summary)
+                .await;
+        }
+        !matches.is_empty()
     }
 }
 

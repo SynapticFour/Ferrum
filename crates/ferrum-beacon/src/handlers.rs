@@ -6,8 +6,6 @@ use crate::repo::{AccessLevel, BeaconRepo, BeaconViewer, DatasetAccess};
 use axum::extract::{Extension, Path, Query, State};
 use axum::response::{IntoResponse, Response};
 use axum::Json;
-use ferrum_core::OutbreakService;
-use ferrum_core::ResidencyAuditLog;
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 use utoipa::ToSchema;
@@ -46,10 +44,12 @@ fn beacon_meta_for_granularity(granularity: VariantGranularity) -> serde_json::V
 
 pub struct AppState {
     pub repo: Arc<BeaconRepo>,
-    pub outbreak: Option<Arc<OutbreakService>>,
+    /// Outbreak Mode emergency access (ferrum-outbreak).
+    pub outbreak: Option<Arc<dyn ferrum_core::EmergencyAccess>>,
     /// Peer fan-out for `GET /api/v1/beacon/federated/g_variants` (ferrum-federation).
     pub federation: Option<Arc<dyn ferrum_core::BeaconFederation>>,
-    pub residency_audit: Option<Arc<ResidencyAuditLog>>,
+    /// Data-residency audit (ferrum-audit).
+    pub residency_audit: Option<Arc<dyn ferrum_core::AuditSink>>,
     /// `info.referenceGenome` (ferrum-reference).
     pub reference: Option<Arc<dyn ferrum_core::ReferenceLookup>>,
 }
@@ -781,22 +781,14 @@ async fn pathogen_visibility(
         if let (Some(outbreak), Some(organism)) =
             (state.outbreak.as_ref(), organism_name.as_deref())
         {
-            let matches = outbreak
-                .emergency_access(&claims.recipient_identities(), organism)
-                .await
-                .unwrap_or_default();
-            viewer.emergency = !matches.is_empty();
-            for m in matches {
-                let _ = outbreak
-                    .audit_beacon_query(
-                        &m.policy,
-                        claims.sub().unwrap_or("unknown"),
-                        &m.identity,
-                        organism,
-                        "pathogen_filter",
-                    )
-                    .await;
-            }
+            viewer.emergency = outbreak
+                .beacon_emergency(
+                    claims.sub().unwrap_or("unknown"),
+                    &claims.recipient_identities(),
+                    organism,
+                    "pathogen_filter",
+                )
+                .await;
         }
     }
     Ok(datasets

@@ -10,8 +10,8 @@
 use crate::presign::S3Presigner;
 use crate::repo::DrsRepo;
 use ferrum_core::{
-    AccessPolicies, BackgroundWorkGate, DeniedAuditSink, IngestConfig, ObjectEventHooks,
-    PipelineConfig, ProvenanceStore, ResidencyAuditLog,
+    AccessPolicies, AuditSink, BackgroundWork, DeniedAccessSink, IngestConfig, ObjectEventHooks,
+    PipelineConfig, ProvenanceStore,
 };
 use ferrum_storage::{BandwidthMonitor, ObjectStorage, TransferQueue};
 use std::path::PathBuf;
@@ -39,11 +39,11 @@ pub struct AppState {
     /// Large transfer deferral queue for VeryLow bandwidth links.
     pub transfer_queue: Option<Arc<TransferQueue>>,
     /// Append-only residency audit log (optional; set by gateway).
-    pub residency_audit: Option<Arc<ResidencyAuditLog>>,
+    pub residency_audit: Option<Arc<dyn AuditSink>>,
     /// ADR-032 sink for `authorization_denied` (missing_bearer / forbidden). Same rate limit as middleware.
-    pub denied_audit: Option<Arc<DeniedAuditSink>>,
+    pub denied_audit: Option<Arc<dyn DeniedAccessSink>>,
     /// Solar/battery gate for pausing background checksum/index work (optional; set by gateway).
-    pub background_gate: Option<Arc<BackgroundWorkGate>>,
+    pub background_gate: Option<Arc<dyn BackgroundWork>>,
     /// When true, ingest routes require collector/admin role (set by gateway from auth config).
     pub ingest_require_auth: bool,
     /// When true, `/stream` and `/access/*` require a Passport even for unbound objects (ADR-030).

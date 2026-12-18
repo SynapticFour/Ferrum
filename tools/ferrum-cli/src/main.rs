@@ -980,7 +980,7 @@ async fn outbreak_package(
     output: &PathBuf,
     config_path: Option<&std::path::Path>,
 ) -> Result<(), String> {
-    use ferrum_core::{build_gisaid_package, GisaidEntry, OutbreakService};
+    use ferrum_outbreak::{build_gisaid_package, GisaidEntry, OutbreakService};
 
     let cfg = config_path
         .and_then(|p| ferrum_core::FerrumConfig::load_from_path(p).ok())

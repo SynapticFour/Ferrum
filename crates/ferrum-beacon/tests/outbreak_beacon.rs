@@ -1,10 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 use ferrum_beacon::{repo::BeaconRepo, router_with_outbreak};
 use ferrum_core::FerrumPool;
-use ferrum_core::{
-    auth::AuthClaims, auth::PassportClaims, ActivateRequest, OutbreakConfig, OutbreakPolicy,
-    OutbreakService,
-};
+use ferrum_core::{auth::AuthClaims, auth::PassportClaims, OutbreakConfig, OutbreakPolicy};
+use ferrum_outbreak::{ActivateRequest, OutbreakService};
 use http::{Method, Request, StatusCode};
 use std::sync::Arc;
 use tower::ServiceExt;

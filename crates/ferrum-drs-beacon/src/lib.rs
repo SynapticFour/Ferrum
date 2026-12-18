@@ -6,8 +6,9 @@
 
 use async_trait::async_trait;
 use ferrum_beacon::repo::BeaconRepo;
-use ferrum_core::{is_vcf_like, BackgroundWorkGate, ObjectCreated, ObjectEvents, PipelineConfig};
+use ferrum_core::{is_vcf_like, ObjectCreated, ObjectEvents, PipelineConfig};
 use ferrum_drs::repo::DrsRepo;
+
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -15,7 +16,7 @@ use std::sync::Arc;
 pub struct VcfBeaconIndexer {
     repo: Arc<DrsRepo>,
     has_storage: bool,
-    background_gate: Option<Arc<BackgroundWorkGate>>,
+    background_gate: Option<Arc<dyn ferrum_core::BackgroundWork>>,
     key_dir: Option<PathBuf>,
     master_key_id: String,
     pipeline: PipelineConfig,

@@ -2,9 +2,11 @@
 //! Solar/battery power mode middleware and emergency shutdown watcher.
 
 use axum::response::IntoResponse;
-use ferrum_core::{
-    last_transaction_id, max_concurrent_requests, power_monitor_for, resolve_power_mode,
-    write_emergency_checkpoint, FerrumPool, FerrumPowerMode, PowerConfig, PowerMonitor,
+use ferrum_audit::last_transaction_id;
+use ferrum_core::{FerrumPool, PowerConfig};
+use ferrum_power::{
+    max_concurrent_requests, power_monitor_for, resolve_power_mode, write_emergency_checkpoint,
+    FerrumPowerMode, PowerMonitor,
 };
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
@@ -58,7 +60,7 @@ impl PowerState {
 pub fn spawn_power_watcher(
     state: Arc<tokio::sync::Mutex<PowerState>>,
     pool: Option<FerrumPool>,
-    background_gate: Option<Arc<ferrum_core::BackgroundWorkGate>>,
+    background_gate: Option<Arc<ferrum_power::BackgroundWorkGate>>,
 ) {
     tokio::spawn(async move {
         loop {

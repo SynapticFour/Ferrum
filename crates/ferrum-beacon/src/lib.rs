@@ -12,7 +12,6 @@ pub mod vcf_index;
 use axum::routing::{get, post};
 use axum::Router;
 use ferrum_core::openapi::BearerAuth;
-use ferrum_core::{OutbreakService, ResidencyAuditLog};
 use std::sync::Arc;
 use utoipa::OpenApi;
 use utoipa_swagger_ui::{Config, SwaggerUi};
@@ -81,7 +80,7 @@ pub fn router(pool: ferrum_core::FerrumPool) -> Router {
 /// Same as [`router`], with Outbreak Mode integration for emergency access audit.
 pub fn router_with_outbreak(
     pool: ferrum_core::FerrumPool,
-    outbreak: Option<std::sync::Arc<OutbreakService>>,
+    outbreak: Option<std::sync::Arc<dyn ferrum_core::EmergencyAccess>>,
 ) -> Router {
     router_with_services(pool, outbreak, None, None, None)
 }
@@ -89,9 +88,9 @@ pub fn router_with_outbreak(
 /// Spec and Ferrum-only routes in one router at the root, with all integrations.
 pub fn router_with_services(
     pool: ferrum_core::FerrumPool,
-    outbreak: Option<std::sync::Arc<OutbreakService>>,
+    outbreak: Option<std::sync::Arc<dyn ferrum_core::EmergencyAccess>>,
     federation: Option<std::sync::Arc<dyn ferrum_core::BeaconFederation>>,
-    residency_audit: Option<std::sync::Arc<ResidencyAuditLog>>,
+    residency_audit: Option<std::sync::Arc<dyn ferrum_core::AuditSink>>,
     reference: Option<std::sync::Arc<dyn ferrum_core::ReferenceLookup>>,
 ) -> Router {
     routers_with_services(pool, outbreak, federation, residency_audit, reference).combined()
@@ -103,9 +102,9 @@ pub fn router_with_services(
 /// `POST /g_variants/query`, `/individuals/query`, `/biosamples/query`) at `/api/v1/beacon`.
 pub fn routers_with_services(
     pool: ferrum_core::FerrumPool,
-    outbreak: Option<std::sync::Arc<OutbreakService>>,
+    outbreak: Option<std::sync::Arc<dyn ferrum_core::EmergencyAccess>>,
     federation: Option<std::sync::Arc<dyn ferrum_core::BeaconFederation>>,
-    residency_audit: Option<std::sync::Arc<ResidencyAuditLog>>,
+    residency_audit: Option<std::sync::Arc<dyn ferrum_core::AuditSink>>,
     reference: Option<std::sync::Arc<dyn ferrum_core::ReferenceLookup>>,
 ) -> ferrum_core::ServiceRouters {
     let state = Arc::new(handlers::AppState {

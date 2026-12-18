@@ -194,13 +194,15 @@ pub fn app(
         .as_ref()
         .and_then(|s| s.residency_audit.clone())
         .or_else(|| {
-            beacon_params
-                .clone()
-                .map(|pool| Arc::new(ferrum_core::ResidencyAuditLog::new(pool)))
+            beacon_params.clone().map(|pool| {
+                Arc::new(ferrum_audit::ResidencyAuditLog::new(pool))
+                    as Arc<dyn ferrum_core::AuditSink>
+            })
         });
     if let Some(log) = denied_audit_log {
         let audit_cfg = cfg.map(|c| c.audit.clone()).unwrap_or_default();
-        let sink = Arc::new(ferrum_core::DeniedAuditSink::new(log, &audit_cfg));
+        let sink: Arc<dyn ferrum_core::DeniedAccessSink> =
+            Arc::new(ferrum_audit::DeniedAuditSink::new(log, &audit_cfg));
         resolved_auth.denied_audit = Some(Arc::clone(&sink));
         // Share the same rate-limited sink with DRS access / mutation denial paths (ADR-032).
         if let Some(ref mut ds) = drs_state {
@@ -354,10 +356,15 @@ pub fn app(
         let outbreak_service = cfg
             .filter(|c| c.outbreak.enabled)
             .zip(beacon_params.clone())
-            .map(|(c, pool)| Arc::new(ferrum_core::OutbreakService::new(pool, c.outbreak.clone())));
+            .map(|(c, pool)| {
+                Arc::new(ferrum_outbreak::OutbreakService::new(
+                    pool,
+                    c.outbreak.clone(),
+                ))
+            });
         let residency_audit = beacon_params
             .clone()
-            .map(|pool| Arc::new(ferrum_core::ResidencyAuditLog::new(pool)));
+            .map(|pool| Arc::new(ferrum_audit::ResidencyAuditLog::new(pool)));
         let federation = cfg.zip(beacon_params.clone()).and_then(|(c, _)| {
             if !c.federation.enabled {
                 return None;
@@ -382,14 +389,20 @@ pub fn app(
         let beacon_routers = match beacon_params {
             Some(pool) => ferrum_beacon::routers_with_services(
                 pool,
-                outbreak_service.clone(),
+                outbreak_service
+                    .clone()
+                    .map(|s| s as Arc<dyn ferrum_core::EmergencyAccess>),
                 federation.map(|client| {
                     Arc::new(ferrum_federation::BeaconPeerFederation::new(
                         client,
-                        residency_audit.clone(),
+                        residency_audit
+                            .clone()
+                            .map(|a| a as Arc<dyn ferrum_core::AuditSink>),
                     )) as Arc<dyn ferrum_core::BeaconFederation>
                 }),
-                residency_audit.clone(),
+                residency_audit
+                    .clone()
+                    .map(|a| a as Arc<dyn ferrum_core::AuditSink>),
                 reference_registry
                     .clone()
                     .map(|r| r as Arc<dyn ferrum_core::ReferenceLookup>),
@@ -777,7 +790,10 @@ pub async fn run(
 
     let power_cfg = config.as_ref().map(|c| c.power.clone()).unwrap_or_default();
     let power_state = Arc::new(tokio::sync::Mutex::new(power::PowerState::new(power_cfg)));
-    let background_gate = drs_state.as_ref().and_then(|s| s.background_gate.clone());
+    let background_gate = drs_state
+        .as_ref()
+        .and_then(|s| s.background_gate.as_ref())
+        .map(|_| ferrum_power::node_background_gate());
     power::spawn_power_watcher(
         Arc::clone(&power_state),
         beacon_params.clone(),

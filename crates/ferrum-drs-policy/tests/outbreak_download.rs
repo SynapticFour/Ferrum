@@ -3,13 +3,13 @@
 
 use ferrum_core::{
     auth::{AuthClaims, PassportClaims},
-    ActivateRequest, ApproveDownloadRequest, FerrumPool, OutbreakConfig, OutbreakPolicy,
-    OutbreakService,
+    FerrumPool, OutbreakConfig, OutbreakPolicy,
 };
 use ferrum_drs::access::check_object_byte_access;
 use ferrum_drs::repo::DrsRepo;
 use ferrum_drs::state::AppState;
 use ferrum_drs::types::CreateObjectRequest;
+use ferrum_outbreak::{ActivateRequest, ApproveDownloadRequest, OutbreakService};
 use ferrum_storage::{LocalStorage, ObjectStorage};
 use std::sync::Arc;
 
