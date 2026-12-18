@@ -603,3 +603,17 @@ pub trait RunAccessPolicy: Send + Sync {
     /// Editor or owner of the workspace (submit runs into it).
     async fn workspace_editor(&self, workspace_id: &str, sub: &str) -> crate::Result<bool>;
 }
+
+// --- Field operations ------------------------------------------------------------------
+
+/// Opens the plaintext of a stored Crypt4GH object, for checks that compare it with
+/// the DRS checksums (ADR-041: uploads are encrypted by default). Implemented in
+/// `ferrum-crypt4gh` (`NodeKeyOpener`), called by `ferrum-ops`; neither depends on the other.
+pub trait PlaintextOpener: Send + Sync {
+    /// `key_id` is the key recorded on the object; `None` means the node master key.
+    fn open(
+        &self,
+        path: &std::path::Path,
+        key_id: Option<&str>,
+    ) -> std::io::Result<Box<dyn std::io::Read + Send>>;
+}

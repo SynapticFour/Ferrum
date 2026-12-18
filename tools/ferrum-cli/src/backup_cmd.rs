@@ -1,11 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Field backup and integrity CLI (Phase 6).
 
-use ferrum_core::{
-    create_field_backup, restore_field_backup, verify_local_checksums, DatabasePool, FerrumConfig,
-    FerrumPool,
-};
-use ferrum_core::{resolve_objects_root, IntegrityReport};
+use ferrum_core::resolve_objects_root;
+use ferrum_core::{DatabasePool, FerrumConfig, FerrumPool};
+use ferrum_ops::IntegrityReport;
+use ferrum_ops::{create_field_backup, restore_field_backup, verify_local_checksums};
 use std::path::{Path, PathBuf};
 
 async fn edge_pool(config: Option<&PathBuf>) -> Result<(FerrumConfig, FerrumPool), String> {

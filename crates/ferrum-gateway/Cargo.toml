@@ -73,6 +73,7 @@ discovery = ["dep:ferrum-discovery", "ferrum-wes?/discovery"]
 external-auth = ["ferrum-core/clearinghouse", "discovery"]
 
 [dependencies]
+ferrum-ops = { path = "../ferrum-ops" }
 ferrum-access = { path = "../ferrum-access" }
 ferrum-audit = { path = "../ferrum-audit" }
 ferrum-outbreak = { path = "../ferrum-outbreak" }

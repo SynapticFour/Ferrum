@@ -5,7 +5,8 @@
 //! members that ended early. `kill` here is sudden process death, not a power cut.
 //! The emergency shutdown note has the same test in `ferrum-power`.
 
-use ferrum_core::{create_field_backup, FerrumConfig};
+use ferrum_core::FerrumConfig;
+use ferrum_ops::create_field_backup;
 use flate2::read::GzDecoder;
 use std::fs::{self, File};
 use std::io::Read;
