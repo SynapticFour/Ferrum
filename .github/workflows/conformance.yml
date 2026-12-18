@@ -275,6 +275,21 @@ jobs:
         run: |
           cd helixtest-repo && cargo run --bin helixtest --release -- --all --mode ferrum --only wes --only tes --only drs --only trs --only beacon --report table --fail-level 2
 
+      # The seeded htsget objects are URL pointers, so HelixTest skips its region tickets.
+      # Upload the chr1 fixtures of the edge profile (BAM+BAI, VCF.gz+TBI) through the
+      # ingest route and point HelixTest at them.
+      - name: Upload htsget fixtures (chr1, with indexes)
+        run: |
+          set -euo pipefail
+          up() {
+            curl -sf -F "file=@profiles/edge/fixtures/$1" "${{ env.GATEWAY_BASE }}/api/v1/drs/ingest/file" \
+              | python3 -c 'import json,sys; print(json.load(sys.stdin)["id"])'
+          }
+          reads="$(up edge-reads.bam)"; up edge-reads.bam.bai >/dev/null
+          variants="$(up edge-variants.vcf.gz)"; up edge-variants.vcf.gz.tbi >/dev/null
+          echo "HTSGET_READS_OBJECT_ID=$reads" >> "$GITHUB_ENV"
+          echo "HTSGET_VARIANTS_OBJECT_ID=$variants" >> "$GITHUB_ENV"
+
       - name: Run HelixTest (htsget only)
         env:
           WES_URL: ${{ env.GATEWAY_BASE }}/ga4gh/wes/v1
