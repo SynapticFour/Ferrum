@@ -11,7 +11,7 @@ Each product versions independently. This table is the **last combination we cla
 | HelixTest | Conformance (GA4GH only; Ferrum-only checks are `tools/ferrum-checks`) | tag **v0.2.3** (Ferrum `HELIXTEST_SHA`) |
 | ferrum-meta | Schema plane | tag **v0.1.0** / SHA **e34fce4** (`FERRUM_META_SHA`; vendored into Ferrum `profiles/meta/schema/`). Do not vendor `main`. |
 | HELIOS | Signed evidence | tag **v0.1.4** (PyPI `helios-audit==0.1.4`); reads export JSON from disk; no required Ferrum API |
-| BRA | Researcher UI | tag **v0.2.18** (Ferrum's `drs` image as its DRS); v0.2.19 moves to Ferrum's `compute` image for DRS and WES |
+| BRA | Researcher UI | tag **v0.2.19** (Ferrum's `compute` image `:v0.5.3-compute` as its DRS and WES; no WES of its own) |
 | crypt4gh-rs | Crypt4GH crate | tag **v0.4.1-s4.4** (`9bd5460`), `[patch.crates-io]` in Ferrum, Solum, Synaptic-Core (HelixTest no longer uses it from v0.2.0) |
 
 The tags `v0.5.3` and `v0.5.2` pin ga4gh-infra 0.2.17, HelixTest v0.2.3 (redirects to another host or port fail), Solum v0.1.5 and HELIOS v0.1.4, the security releases of 16–18 December 2026. v0.5.1 and v0.5.0 pinned Solum v0.1.4, ga4gh-infra 0.2.16 and HelixTest v0.2.1. v0.4.0 moved Ferrum-only endpoints to `/api/v1` (ADR-042) and kept the old paths as deprecated aliases; v0.5.0 removes them (G7). Clients that still call the old paths get 404 or 405. The full join is recorded in `synapticfour-business/product/suite/suite-manifest.toml` (suite 2026.12).
