@@ -393,7 +393,13 @@ if [ "$PROFILE" = compute ]; then
       case "$state" in COMPLETE | EXECUTOR_ERROR | SYSTEM_ERROR | CANCELED) break ;; esac
       sleep 2
     done
-    [ "$state" = COMPLETE ] || { tail -50 "$TMP/gateway.log" >&2; fail "local Nextflow run ended $state"; }
+    if [ "$state" != COMPLETE ]; then
+      tail -30 "$TMP/gateway.log" >&2
+      for f in stdout.txt stderr.txt .nextflow.log; do
+        [ -f "$TMP/wes-runs/$run_id/$f" ] && { echo "--- $f" >&2; tail -40 "$TMP/wes-runs/$run_id/$f" >&2; }
+      done
+      fail "local Nextflow run ended $state"
+    fi
     got="$(cat "$TMP"/wes-runs/"$run_id"/work/*/*/greeting.txt 2>/dev/null || true)"
     [ "$got" = "hello $word $attached" ] \
       || fail "local Nextflow run wrote '$got', want 'hello $word $attached' (params or attachment missing)"
