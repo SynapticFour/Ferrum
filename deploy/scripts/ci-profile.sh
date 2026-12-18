@@ -191,7 +191,8 @@ start_gateway() {
     unset FERRUM_STORAGE__LOCAL_PATH FERRUM_STORAGE__BASE_PATH FERRUM_OBJECTS_DIR
     if [ "${WES_LOCAL:-0}" = 1 ]; then
       export FERRUM_WES_EXECUTOR=local FERRUM_WES_WORK_DIR="$TMP/wes-runs" \
-        NXF_HOME="$TMP/nextflow" NXF_OFFLINE=true
+        NXF_HOME="$TMP/nextflow" NXF_OFFLINE=true \
+        FERRUM_WES_ALLOWED_WORKFLOW_SOURCES="file://$ROOT/profiles/compute/fixtures/"
     elif [ "$PROFILE" = compute ]; then
       # NON-PILOT, as in conformance.yml: TES noop with HelixTest stubs, so WES/TES
       # lifecycle checks see state sequences. Real execution is a separate proof.
@@ -370,6 +371,12 @@ if [ "$PROFILE" = compute ]; then
     log "+ WES local executor (nextflow $(nextflow -version 2>/dev/null | awk '/version/ {print $2; exit}'))"
     stop_gateway
     WES_LOCAL=1 start_gateway
+    # Workflows run inside the gateway's container: only allowed sources.
+    for bad in "https://example.org/x.nf" "file://$ROOT/profiles/compute/fixtures/../../../etc/x.nf"; do
+      code="$(curl -s -o /dev/null -w '%{http_code}' -F "workflow_url=$bad" -F workflow_type=NFL \
+        -F workflow_type_version=24.10 "$BASE/ga4gh/wes/v1/runs")"
+      [ "$code" = 400 ] || fail "workflow_url $bad answered $code, expected 400 (allowlist)"
+    done
     word="ferrum-$RANDOM"
     printf 'attached-%s\n' "$RANDOM" >"$TMP/attached.txt"
     attached="$(cat "$TMP/attached.txt")"

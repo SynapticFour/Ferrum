@@ -497,6 +497,13 @@ pub async fn post_runs(
                 "workflow_url must use https://, http://, file://, file:, or drs://".into(),
             ));
         }
+        // A prefix check is only sound without `..` segments (also percent-encoded):
+        // file:///allowed/../etc would start with file:///allowed/.
+        if has_dot_dot_segment(url_trim) {
+            return Err(WesError::Validation(
+                "workflow_url must not contain '..' path segments".into(),
+            ));
+        }
         let allowed = app
             .allowed_workflow_sources
             .iter()
@@ -2100,5 +2107,33 @@ mod ext_path_tests {
             trs_register_endpoint("http://gw/api/v1/trs"),
             "http://gw/api/v1/trs/internal/register"
         );
+    }
+}
+
+/// Whether a URL has a `..` path segment, also as `%2e%2e` (any case).
+fn has_dot_dot_segment(url: &str) -> bool {
+    let lowered = url.to_ascii_lowercase().replace("%2e", ".");
+    let path = lowered.split(['?', '#']).next().unwrap_or("");
+    path.split(['/', '\\']).any(|seg| seg == "..")
+}
+
+#[cfg(test)]
+mod dot_dot_tests {
+    use super::has_dot_dot_segment;
+
+    #[test]
+    fn detects_traversal() {
+        assert!(has_dot_dot_segment("file:///opt/wf/../../etc/passwd"));
+        assert!(has_dot_dot_segment("file:///opt/wf/%2E%2E/x.nf"));
+        assert!(has_dot_dot_segment("https://h/a/..\\b"));
+        assert!(has_dot_dot_segment("file:///opt/wf/.."));
+    }
+
+    #[test]
+    fn plain_paths_pass() {
+        assert!(!has_dot_dot_segment("file:///opt/wf/blast.nf"));
+        assert!(!has_dot_dot_segment("https://github.com/nf-core/rnaseq"));
+        assert!(!has_dot_dot_segment("file:///opt/wf/x..y.nf"));
+        assert!(!has_dot_dot_segment("https://h/a?x=../b"));
     }
 }

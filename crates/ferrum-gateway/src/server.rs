@@ -618,7 +618,7 @@ pub async fn run_gateway_server() -> Result<(), Box<dyn std::error::Error + Send
             None,
             None,
             None,
-            vec![],
+            wes_allowed_workflow_sources(config.as_ref()),
             ads_introspect.clone(),
             solum_consent.clone(),
         )
@@ -678,4 +678,25 @@ fn wes_executor_is_local() -> bool {
     std::env::var("FERRUM_WES_EXECUTOR")
         .map(|v| v.trim().eq_ignore_ascii_case("local"))
         .unwrap_or(false)
+}
+
+/// A08 allowlist for WES `workflow_url`: `[services.wes] allowed_workflow_sources`, or
+/// `FERRUM_WES_ALLOWED_WORKFLOW_SOURCES` (comma-separated prefixes). Empty allows all.
+/// Before v0.5.3 the configured list was not passed to WES.
+#[cfg(all(feature = "wes", feature = "postgres"))]
+fn wes_allowed_workflow_sources(config: Option<&ferrum_core::AppConfig>) -> Vec<String> {
+    if let Ok(v) = std::env::var("FERRUM_WES_ALLOWED_WORKFLOW_SOURCES") {
+        let list: Vec<String> = v
+            .split(',')
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty())
+            .collect();
+        if !list.is_empty() {
+            return list;
+        }
+    }
+    config
+        .and_then(|c| c.services.wes.as_ref())
+        .map(|w| w.allowed_workflow_sources.clone())
+        .unwrap_or_default()
 }
