@@ -17,15 +17,17 @@
 FERRUM_VERSION=v0.5.1
 
 # ga4gh-infra — separate download (decision: Option B). Git ref for clone/build.
-# On origin: ga4gh-infra-v0.2.16 → cd0d06419040ead5420737b6c7b9ed07d261796c
-# (Docker Release / Compose image tags :0.2.16; broker single sign-on). Do not install ga4gh-infra-v0.1.0.
+# On origin: ga4gh-infra-v0.2.17 → d7aebc948a58e5945274755033d7649b90803188
+# (Docker Release / Compose image tags :0.2.17). Security release, breaking: a config without
+# `environment` counts as prod, published secrets and signing keys are refused, subjects are
+# scoped per IdP. Do not install ga4gh-infra-v0.1.0.
 # Crate versions stayed 0.1.0 through 0.2.12. From 0.2.13 the crate version matches the stack tag.
-GA4GH_INFRA_REF=ga4gh-infra-v0.2.16
-GA4GH_INFRA_TAG=ga4gh-infra-v0.2.16
-GA4GH_INFRA_SHA=cd0d06419040ead5420737b6c7b9ed07d261796c
+GA4GH_INFRA_REF=ga4gh-infra-v0.2.17
+GA4GH_INFRA_TAG=ga4gh-infra-v0.2.17
+GA4GH_INFRA_SHA=d7aebc948a58e5945274755033d7649b90803188
 
 # Docker image pins for ga4gh-infra compose (see ga4gh-infra/docker/.env.example)
-GA4GH_INFRA_IMAGE_VERSION=0.2.16
+GA4GH_INFRA_IMAGE_VERSION=0.2.17
 
 # HelixTest — optional customer verification (decision: Option B, not in Ferrum bundle)
 # v0.2.3: security release. API checks fail when the target redirects to another host or

@@ -2785,8 +2785,8 @@ dependencies = [
 
 [[package]]
 name = "ga4gh-clearinghouse"
-version = "0.2.13"
-source = "git+https://github.com/SynapticFour/ga4gh-infra?tag=ga4gh-infra-v0.2.13#cb8068b9b18125de3f7594d38bfbda45b2c17c70"
+version = "0.2.17"
+source = "git+https://github.com/SynapticFour/ga4gh-infra?tag=ga4gh-infra-v0.2.17#d7aebc948a58e5945274755033d7649b90803188"
 dependencies = [
  "async-trait",
  "base64 0.22.1",
@@ -2803,8 +2803,8 @@ dependencies = [
 
 [[package]]
 name = "ga4gh-types"
-version = "0.2.13"
-source = "git+https://github.com/SynapticFour/ga4gh-infra?tag=ga4gh-infra-v0.2.13#cb8068b9b18125de3f7594d38bfbda45b2c17c70"
+version = "0.2.17"
+source = "git+https://github.com/SynapticFour/ga4gh-infra?tag=ga4gh-infra-v0.2.17#d7aebc948a58e5945274755033d7649b90803188"
 dependencies = [
  "chrono",
  "serde",
