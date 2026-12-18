@@ -4,6 +4,7 @@ All notable changes to this project will be documented in this file. The format 
 
 ## [Unreleased]
 
+- **Pins: published v0.5.2 images.** Helm chart 0.5.2 (`v0.5.2-full-infra`), `deploy/.env.example` and the demo compose (`v0.5.2-full-infra@sha256:3d1b6140…`, UI `v0.5.2@sha256:5627e35d…`). Other variants of this tag: `drs` `sha256:9784e098…`, `edge` `sha256:982a9257…`, `edge-infra` `sha256:2a9ea812…`, `full` `sha256:d4ce6bd5…`.
 ## [0.5.2] - 2026-12-18
 
 Tag `v0.5.2`. ADR-043 phase 2 (`edge` as a profile with CI proofs), a Beacon fix for edge nodes, and the security releases of the companion projects. Update if you run the `edge` or `edge-infra` image with the storage path set only in the config file: uploaded VCFs were never indexed into Beacon (fixed below).
