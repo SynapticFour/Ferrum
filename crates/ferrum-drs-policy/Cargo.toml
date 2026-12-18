@@ -1,6 +1,6 @@
 [package]
 name = "ferrum-drs-policy"
-version = "0.5.1"
+version = "0.5.2"
 edition = "2021"
 rust-version = "1.100"
 description = "Access policies for DRS objects (ADR-043): workspaces, dataset grants and ADS, Outbreak Mode download approval, Solum consent"

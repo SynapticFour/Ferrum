@@ -4,6 +4,12 @@ All notable changes to this project will be documented in this file. The format 
 
 ## [Unreleased]
 
+## [0.5.2] - 2026-12-18
+
+Tag `v0.5.2`. ADR-043 phase 2 (`edge` as a profile with CI proofs), a Beacon fix for edge nodes, and the security releases of the companion projects. Update if you run the `edge` or `edge-infra` image with the storage path set only in the config file: uploaded VCFs were never indexed into Beacon (fixed below).
+
+No breaking API change: routes and published OpenAPI documents are unchanged. Pins: ga4gh-infra 0.2.17 (security release, breaking for infra operators; see its CHANGELOG), HelixTest v0.2.3, Solum v0.1.5, HELIOS v0.1.4. Helm, `deploy/.env.example` and the demo compose keep v0.5.1 until the image workflow publishes this tag.
+
 - **ga4gh-infra 0.2.17** (`d7aebc9`), a security release, in `VERSIONS.lock`, and `ga4gh-clearinghouse` (feature `external-auth`) from the same tag instead of 0.2.13. Ferrum's Passport check already asked the broker's revocation list; the crate update brings the fixes since 0.2.13. The infra stack itself changes for operators: a config without `environment` now counts as `prod` and refuses development secrets, signing keys from infra's git history are refused everywhere, and with several IdPs subjects are scoped to their IdP (see ga4gh-infra's CHANGELOG). The configs in `deploy/configs/ga4gh-infra/` already name `environment = "development"`; `make up-pilot-local` generates fresh keys.
 - **ADR-043 phase 2: `edge` is a profile.** The feature `profile-edge` (the existing name `edge` stays and builds the same binary and `-edge` image) passes the four profile proofs in the new CI job `profile-edge`: dependency tree, routes (DRS, Beacon, htsget, residency audit, reference data answer; WES, TES, TRS, Passports, cohorts, workspaces, `/admin` answer 404), HelixTest `--profile edge` on objects uploaded through `/api/v1/drs/ingest/file`, and the 256 MiB streaming memory test. `deploy/scripts/ci-profile.sh drs|edge` replaces the body of `ci-profile-drs.sh`. Fixtures on chr1 for HelixTest's Beacon and htsget checks are in `profiles/edge/fixtures/`.
 - **Fixed: Beacon did not index uploaded VCFs when the storage root was set only in the config file.** The DRS x Beacon indexer looked for the file under `FERRUM_STORAGE__LOCAL_PATH` or `FERRUM_OBJECTS_DIR`, else `./data`, and marked the object `failed:local VCF not found`. It now uses the storage the gateway was configured with. Deployments that set one of those variables were not affected.
