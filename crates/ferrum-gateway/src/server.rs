@@ -428,11 +428,11 @@ pub async fn run_gateway_server() -> Result<(), Box<dyn std::error::Error + Send
         .and_then(|cfg| ferrum_core::SolumConsentClient::from_config(&cfg.solum).map(Arc::new));
 
     #[cfg(feature = "postgres")]
-    let provenance_store: Option<Arc<ferrum_core::ProvenanceStore>> = pg_pool
-        .clone()
-        .map(|pool| Arc::new(ferrum_core::ProvenanceStore::new(pool)));
+    let provenance_store: Option<Arc<dyn ferrum_core::Provenance>> = pg_pool.clone().map(|pool| {
+        Arc::new(ferrum_provenance::ProvenanceStore::new(pool)) as Arc<dyn ferrum_core::Provenance>
+    });
     #[cfg(not(feature = "postgres"))]
-    let provenance_store: Option<Arc<ferrum_core::ProvenanceStore>> = None;
+    let provenance_store: Option<Arc<dyn ferrum_core::Provenance>> = None;
 
     let drs_state: Option<ferrum_drs::AppState> = if let Some(ref pool) = ferrum_pool {
         let repo = Arc::new(ferrum_drs::repo::DrsRepo::new(

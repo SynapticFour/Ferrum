@@ -2311,6 +2311,7 @@ dependencies = [
  "ferrum-outbreak",
  "ferrum-passports",
  "ferrum-power",
+ "ferrum-provenance",
  "ferrum-reference",
  "ferrum-storage",
  "ferrum-tes",
@@ -2504,6 +2505,19 @@ dependencies = [
  "time",
  "tokio",
  "tracing",
+]
+
+[[package]]
+name = "ferrum-provenance"
+version = "0.5.3"
+dependencies = [
+ "async-trait",
+ "ferrum-core",
+ "serde_json",
+ "sqlx",
+ "time",
+ "tokio",
+ "ulid",
 ]
 
 [[package]]

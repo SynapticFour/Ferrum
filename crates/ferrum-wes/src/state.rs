@@ -7,7 +7,7 @@ use crate::metrics::MetricsCollector;
 use crate::multiqc::MultiQCRunner;
 use crate::repo::WesRepo;
 use crate::run_manager::RunManager;
-use ferrum_core::{AdsIntrospectClient, ProvenanceStore, SolumConsentClient};
+use ferrum_core::{AdsIntrospectClient, Provenance, SolumConsentClient};
 use std::sync::Arc;
 
 pub struct AppState {
@@ -17,7 +17,7 @@ pub struct AppState {
     /// When set, POST workflow metadata to this TRS base URL (e.g. http://localhost:8080/ga4gh/trs/v2) on run submit.
     pub trs_register_url: Option<String>,
     /// When set, record WES input/output provenance and serve GET /runs/{id}/provenance and GET /provenance/graph.
-    pub provenance_store: Option<Arc<ProvenanceStore>>,
+    pub provenance_store: Option<Arc<dyn Provenance>>,
     /// When set, collect run metrics and expose cost endpoints.
     pub metrics: Option<Arc<MetricsCollector>>,
     /// Set to true when the metrics sampling loop has been started (lazy init).

@@ -540,3 +540,44 @@ pub trait EmergencyAccess: Send + Sync {
         summary: &str,
     ) -> bool;
 }
+
+// --- Provenance (ADR-043 phase 3) ---------------------------------------------------------
+
+/// The provenance graph between DRS objects and WES runs. `ferrum-provenance`'s
+/// `ProvenanceStore` (Postgres) implements it; without one nothing is recorded and the
+/// provenance endpoints answer that it is not configured.
+#[async_trait]
+pub trait Provenance: Send + Sync {
+    async fn record_wes_input(&self, run_id: &str, object_id: &str) -> crate::Result<()>;
+    async fn record_wes_output(&self, run_id: &str, object_id: &str) -> crate::Result<()>;
+    async fn record_derived_from(
+        &self,
+        from_object_id: &str,
+        to_object_id: &str,
+    ) -> crate::Result<()>;
+    async fn upstream(
+        &self,
+        object_id: &str,
+        max_depth: u32,
+    ) -> crate::Result<crate::provenance::ProvenanceGraph>;
+    async fn downstream(
+        &self,
+        object_id: &str,
+        max_depth: u32,
+    ) -> crate::Result<crate::provenance::ProvenanceGraph>;
+    async fn both(
+        &self,
+        object_id: &str,
+        max_depth: u32,
+    ) -> crate::Result<crate::provenance::ProvenanceGraph>;
+    async fn run_lineage(&self, run_id: &str) -> crate::Result<crate::provenance::ProvenanceGraph>;
+    /// Subgraph around a DRS object or (`root_type` `wes_run`) a WES run, `direction`
+    /// `upstream`, `downstream` or `both`.
+    async fn subgraph(
+        &self,
+        root_id: &str,
+        root_type: &str,
+        direction: &str,
+        max_depth: u32,
+    ) -> crate::Result<crate::provenance::ProvenanceGraph>;
+}
