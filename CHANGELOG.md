@@ -4,6 +4,8 @@ All notable changes to this project will be documented in this file. The format 
 
 ## [Unreleased]
 
+- **Pins: published v0.5.3 images.** Helm chart 0.5.3 (`v0.5.3-full-infra`), `deploy/.env.example` and the demo compose (`v0.5.3-full-infra@sha256:f16842eb…`, UI `v0.5.3@sha256:1430d043…`). Other variants of this tag: `compute` `sha256:1c4b8607…` (BRA v0.2.19's base), `drs` `sha256:d11968e8…`, `edge` `sha256:fe311f0c…`, `edge-infra` `sha256:b4acfce4…`, `full` `sha256:efbb1738…`. `docs/COMPATIBILITY.md` names BRA v0.2.19.
+
 ## [0.5.3] - 2026-12-18
 
 Tag `v0.5.3`. ADR-043 phase 3: the `compute` profile and image (DRS, WES, TES and TRS on Postgres, Nextflow in the container; BRA's workflow runtime), Beacon and htsget as pure standard crates, and the first modules out of `ferrum-core`. Update if you use WES: it now applies `allowed_workflow_sources` (before, every `workflow_url` was accepted), keeps `workflow_attachment` files and passes `workflow_params` to local Nextflow runs.
