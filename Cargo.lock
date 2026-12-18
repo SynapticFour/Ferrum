@@ -2003,6 +2003,7 @@ dependencies = [
  "ferrum-meta-connect",
  "ferrum-mii-connect",
  "ferrum-ont",
+ "ferrum-ops",
  "ferrum-outbreak",
  "ferrum-reference",
  "ferrum-sync",
@@ -2051,7 +2052,6 @@ dependencies = [
  "axum",
  "base64 0.22.1",
  "config",
- "flate2",
  "ga4gh-clearinghouse",
  "hex",
  "http 1.6.0",
@@ -2068,7 +2068,6 @@ dependencies = [
  "serde_json",
  "sha2 0.10.9",
  "sqlx",
- "tar",
  "tempfile",
  "thiserror 1.0.69",
  "time",
@@ -2329,6 +2328,7 @@ dependencies = [
  "ferrum-embed",
  "ferrum-federation",
  "ferrum-htsget",
+ "ferrum-ops",
  "ferrum-outbreak",
  "ferrum-passports",
  "ferrum-power",
@@ -2460,6 +2460,24 @@ dependencies = [
  "ferrum-wes",
  "serde_json",
  "utoipa",
+]
+
+[[package]]
+name = "ferrum-ops"
+version = "0.5.3"
+dependencies = [
+ "ferrum-core",
+ "flate2",
+ "hex",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "sqlx",
+ "tar",
+ "tempfile",
+ "time",
+ "tokio",
+ "tracing",
 ]
 
 [[package]]

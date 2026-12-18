@@ -356,7 +356,7 @@ pub async fn run_gateway_server() -> Result<(), Box<dyn std::error::Error + Send
                         cfg.encryption.crypt4gh_master_key_id.clone(),
                     )
                 });
-                match ferrum_core::verify_local_checksums(
+                match ferrum_ops::verify_local_checksums(
                     pool,
                     &objects_root,
                     opener
