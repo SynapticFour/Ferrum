@@ -521,3 +521,101 @@ mod tests {
         assert!(!synthetic_hold_queued(2, SYNTHETIC_QUEUED_HOLD));
     }
 }
+
+/// Most workflow attachments one run may carry.
+pub const MAX_ATTACHMENTS: usize = 32;
+
+/// Names Ferrum writes into a run directory itself.
+const RESERVED_ATTACHMENT_NAMES: &[&str] = &[
+    "state.json",
+    "stdout.txt",
+    "stderr.txt",
+    "nextflow_params.json",
+    "params.json",
+];
+
+/// A `workflow_attachment` of a run request (WES 1.1), written into the run
+/// directory before the engine starts.
+#[derive(Debug, Clone)]
+pub struct Attachment {
+    pub name: String,
+    pub data: axum::body::Bytes,
+}
+
+/// The file name an attachment is stored under: the last path component of the
+/// part's file name, letters, digits, `.`, `_`, `-` only, not hidden, not one of
+/// the files Ferrum writes itself.
+pub fn attachment_name(file_name: &str) -> crate::error::Result<String> {
+    let base = file_name
+        .rsplit(['/', '\\'])
+        .next()
+        .unwrap_or("")
+        .trim()
+        .to_string();
+    let ok = !base.is_empty()
+        && base.len() <= 128
+        && !base.starts_with('.')
+        && base
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-'))
+        && !RESERVED_ATTACHMENT_NAMES.contains(&base.as_str());
+    if ok {
+        Ok(base)
+    } else {
+        Err(crate::error::WesError::Validation(format!(
+            "workflow_attachment file name {file_name:?} is not allowed (letters, digits, . _ -; not hidden; not a file Ferrum writes)"
+        )))
+    }
+}
+
+impl RunManager {
+    /// Write attachments into the run directory (local executors). With TES the
+    /// run directory is not the task's, so attachments are not passed on, as before.
+    pub fn stage_attachments(&self, run_id: &str, attachments: &[Attachment]) -> Result<()> {
+        if attachments.is_empty() {
+            return Ok(());
+        }
+        if self.tes.is_some() {
+            tracing::warn!(
+                run_id,
+                count = attachments.len(),
+                "workflow attachments are not passed to TES; set FERRUM_WES_EXECUTOR=local to use them"
+            );
+            return Ok(());
+        }
+        let work_dir = self.work_dir_base.join(run_id);
+        std::fs::create_dir_all(&work_dir).map_err(crate::error::WesError::Io)?;
+        for a in attachments {
+            std::fs::write(work_dir.join(&a.name), &a.data).map_err(crate::error::WesError::Io)?;
+        }
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod attachment_tests {
+    use super::attachment_name;
+
+    #[test]
+    fn plain_names_pass() {
+        assert_eq!(attachment_name("query.fasta").unwrap(), "query.fasta");
+        assert_eq!(attachment_name("dir/sub/query_1.fa").unwrap(), "query_1.fa");
+        assert_eq!(attachment_name("C:\\x\\in.txt").unwrap(), "in.txt");
+    }
+
+    #[test]
+    fn unsafe_or_reserved_names_fail() {
+        for bad in [
+            "",
+            "..",
+            ".hidden",
+            "a b.txt",
+            "x;rm",
+            "state.json",
+            "nextflow_params.json",
+            "../",
+        ] {
+            assert!(attachment_name(bad).is_err(), "{bad:?} should be refused");
+        }
+    }
+}

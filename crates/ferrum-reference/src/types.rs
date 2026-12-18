@@ -75,11 +75,6 @@ pub struct LoadReferenceRequest {
     pub index_drs_id: Option<String>,
 }
 
-#[derive(Debug, Clone, Serialize)]
-#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
-pub struct WesReferenceWarning {
-    pub code: String,
-    pub message: String,
-    pub reference_used: String,
-    pub suggested_alternatives: Vec<String>,
-}
+/// The warning WES returns with a new run. Defined in `ferrum-core` as
+/// [`ferrum_core::RunWarning`] so WES does not depend on this crate (ADR-043).
+pub type WesReferenceWarning = ferrum_core::RunWarning;

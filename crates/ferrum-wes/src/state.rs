@@ -32,6 +32,8 @@ pub struct AppState {
     pub ads_introspect: Option<Arc<AdsIntrospectClient>>,
     /// Optional Solum consent status client (H2.1 Teeth) for POST /runs.
     pub solum_consent: Option<Arc<SolumConsentClient>>,
+    /// Asked on POST /runs for warnings (reference mismatch, …), ADR-043.
+    pub run_hooks: ferrum_core::RunHooks,
     /// When set (gateway + discovery), POST /runs may forward to a remote WES for federated compute pools.
     #[cfg(feature = "discovery")]
     pub federation_config: Option<Arc<ferrum_core::FerrumConfig>>,

@@ -43,6 +43,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         vec![],
         None,
         None,
+        ferrum_core::RunHooks::new(),
     )
     .combined();
 

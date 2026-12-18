@@ -98,6 +98,10 @@ CMD=(docker build -f "$DOCKERFILE"
 if [[ -n "$PLATFORM" ]]; then
   CMD+=(--platform "$PLATFORM")
 fi
+if [[ "$VARIANT" == "compute" ]]; then
+  # JRE and Nextflow: the Dockerfile's own final stage for this profile.
+  CMD+=(--target runtime-compute)
+fi
 
 CMD+=("$ROOT")
 

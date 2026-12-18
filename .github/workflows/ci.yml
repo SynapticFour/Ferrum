@@ -143,6 +143,64 @@ jobs:
           FERRUM_GATEWAY_BIN: ${{ github.workspace }}/target/release/ferrum-gateway
           HELIXTEST_DIR: ${{ github.workspace }}/helixtest-repo
         run: bash deploy/scripts/ci-profile.sh edge
+  # ADR-043 profile `compute` (DRS + WES + TES + TRS on Postgres; BRA standalone): tree,
+  # routes, HelixTest DRS/WES/TES/TRS (NON-PILOT stubs), streaming memory, and a real
+  # Nextflow run by WES itself (FERRUM_WES_EXECUTOR=local). Locally:
+  # PROFILE_DATABASE_URL=... deploy/scripts/ci-profile.sh compute.
+  profile-compute:
+    if: github.actor != 'dependabot[bot]'
+    name: Profile compute (tree, routes, HelixTest DRS/WES/TES/TRS, memory, local Nextflow)
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: ferrum
+          POSTGRES_PASSWORD: ferrum
+          POSTGRES_DB: ferrum_compute
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U ferrum" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      NEXTFLOW_VERSION: "24.10.6"
+      NEXTFLOW_SHA256: "12c1bd22b4385c3256f291f03b3d2406dbd3a9020a63d03b5bdf63dff6659fe4"
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/load-versions
+      - uses: ./.github/actions/clone-ga4gh-infra
+        with:
+          ref: ${{ env.GA4GH_INFRA_REF }}
+      - uses: ./.github/actions/clone-helixtest
+        with:
+          ref: ${{ env.HELIXTEST_REF }}
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: ./.github/actions/rust-deps
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Nextflow (same version and checksum as the compute image)
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/nextflow" \
+            "https://github.com/nextflow-io/nextflow/releases/download/v${NEXTFLOW_VERSION}/nextflow-${NEXTFLOW_VERSION}-dist"
+          echo "${NEXTFLOW_SHA256}  $RUNNER_TEMP/nextflow" | sha256sum -c -
+          chmod +x "$RUNNER_TEMP/nextflow"
+          java -version
+          NXF_HOME="$RUNNER_TEMP/nxf-home" "$RUNNER_TEMP/nextflow" -version
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+      - name: Build ferrum-gateway (profile-compute)
+        run: cargo build --locked --release -p ferrum-gateway --no-default-features --features profile-compute
+      - name: Binary size
+        run: |
+          ls -l target/release/ferrum-gateway \
+            | awk '{printf "profile-compute gateway: %.1f MiB\n", $5/1048576}' >> "$GITHUB_STEP_SUMMARY"
+      - name: Profile proofs
+        env:
+          FERRUM_GATEWAY_BIN: ${{ github.workspace }}/target/release/ferrum-gateway
+          HELIXTEST_DIR: ${{ github.workspace }}/helixtest-repo
+          PROFILE_DATABASE_URL: postgresql://ferrum:ferrum@127.0.0.1:5432/ferrum_compute
+        run: bash deploy/scripts/ci-profile.sh compute
   test-edge-mode:
     if: github.actor != 'dependabot[bot]'
     runs-on: ubuntu-latest

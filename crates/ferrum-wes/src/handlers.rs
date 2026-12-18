@@ -315,8 +315,8 @@ pub async fn post_runs(
 ) -> Result<Json<RunIdResponse>> {
     reject_anonymous_when_auth_required(&auth)?;
     let headers = req.headers().clone();
-    // A run request is a few form fields or a small JSON document; workflow attachments are
-    // not stored. The cap keeps an oversized body from being collected into memory.
+    // A run request is a few form fields or a small JSON document, plus optional
+    // workflow attachments. The cap keeps an oversized body from being collected into memory.
     let bytes = axum::body::to_bytes(req.into_body(), MAX_RUN_REQUEST_BYTES)
         .await
         .map_err(|_| {
@@ -342,6 +342,7 @@ pub async fn post_runs(
         tags,
         workspace_id,
         reference_genome,
+        attachments,
     ) = if ct.trim().to_lowercase().starts_with("application/json") {
         let j: RunRequestJson = serde_json::from_slice(&bytes)
             .map_err(|e| WesError::Validation(format!("Invalid JSON body: {}", e)))?;
@@ -369,6 +370,7 @@ pub async fn post_runs(
             tags_val,
             j.workspace_id.filter(|s| !s.is_empty()),
             j.reference_genome.filter(|s| !s.is_empty()),
+            Vec::new(),
         )
     } else {
         let boundary = extract_multipart_boundary(&headers)
@@ -393,6 +395,7 @@ pub async fn post_runs(
         let mut tags = serde_json::Value::Object(serde_json::Map::new());
         let mut workspace_id = None::<String>;
         let mut reference_genome = None::<String>;
+        let mut attachments: Vec<crate::run_manager::Attachment> = Vec::new();
 
         while let Some(field) = multipart
             .next_field()
@@ -439,7 +442,21 @@ pub async fn post_runs(
                     }
                 }
                 "workflow_attachment" => {
-                    let _ = field.bytes().await;
+                    let file_name = field.file_name().unwrap_or("").to_string();
+                    let name = crate::run_manager::attachment_name(&file_name)?;
+                    if attachments.iter().any(|a| a.name == name) {
+                        return Err(WesError::Validation(format!(
+                            "workflow_attachment {name:?} given twice"
+                        )));
+                    }
+                    if attachments.len() >= crate::run_manager::MAX_ATTACHMENTS {
+                        return Err(WesError::Validation(format!(
+                            "at most {} workflow attachments",
+                            crate::run_manager::MAX_ATTACHMENTS
+                        )));
+                    }
+                    let data = field.bytes().await.map_err(|e| WesError::Other(e.into()))?;
+                    attachments.push(crate::run_manager::Attachment { name, data });
                 }
                 _ => {}
             }
@@ -455,6 +472,7 @@ pub async fn post_runs(
             tags,
             workspace_id,
             reference_genome,
+            attachments,
         )
     };
 
@@ -477,6 +495,13 @@ pub async fn post_runs(
         if !has_allowed && has_other_scheme {
             return Err(WesError::Validation(
                 "workflow_url must use https://, http://, file://, file:, or drs://".into(),
+            ));
+        }
+        // A prefix check is only sound without `..` segments (also percent-encoded):
+        // file:///allowed/../etc would start with file:///allowed/.
+        if has_dot_dot_segment(url_trim) {
+            return Err(WesError::Validation(
+                "workflow_url must not contain '..' path segments".into(),
             ));
         }
         let allowed = app
@@ -551,17 +576,13 @@ pub async fn post_runs(
     let run_id = ulid::Ulid::new().to_string();
     let owner_sub = auth.as_ref().and_then(|c| c.sub()).unwrap_or("anonymous");
 
-    let reference_registry = ferrum_reference::ReferenceRegistry::new(
-        ferrum_core::FerrumPool::Postgres(app.repo.pool().clone()),
-    );
-    let mismatch_warning = ferrum_reference::check_reference_mismatch(
-        &reference_registry,
-        reference_genome.as_deref(),
-        &workflow_params,
-    )
-    .await
-    .map_err(|e| WesError::Other(e.into()))?;
-    let warnings = mismatch_warning.map(|w| vec![w]);
+    let warnings = app
+        .run_hooks
+        .warnings(&ferrum_core::RunSubmission {
+            reference_genome: reference_genome.as_deref(),
+            workflow_params: &workflow_params,
+        })
+        .await;
 
     let mut workflow_engine_params = workflow_engine_params;
     if let Some(ref refg) = reference_genome {
@@ -616,6 +637,10 @@ pub async fn post_runs(
             .as_ref()
             .and_then(|c| c.raw_token().map(str::to_string)),
     };
+    if let Err(e) = app.run_manager.stage_attachments(&run_id, &attachments) {
+        let _ = app.repo.update_state(&run_id, RunState::SystemError).await;
+        return Err(e);
+    }
     if let Err(e) = app.run_manager.submit(&run).await {
         let _ = app
             .repo
@@ -2082,5 +2107,33 @@ mod ext_path_tests {
             trs_register_endpoint("http://gw/api/v1/trs"),
             "http://gw/api/v1/trs/internal/register"
         );
+    }
+}
+
+/// Whether a URL has a `..` path segment, also as `%2e%2e` (any case).
+fn has_dot_dot_segment(url: &str) -> bool {
+    let lowered = url.to_ascii_lowercase().replace("%2e", ".");
+    let path = lowered.split(['?', '#']).next().unwrap_or("");
+    path.split(['/', '\\']).any(|seg| seg == "..")
+}
+
+#[cfg(test)]
+mod dot_dot_tests {
+    use super::has_dot_dot_segment;
+
+    #[test]
+    fn detects_traversal() {
+        assert!(has_dot_dot_segment("file:///opt/wf/../../etc/passwd"));
+        assert!(has_dot_dot_segment("file:///opt/wf/%2E%2E/x.nf"));
+        assert!(has_dot_dot_segment("https://h/a/..\\b"));
+        assert!(has_dot_dot_segment("file:///opt/wf/.."));
+    }
+
+    #[test]
+    fn plain_paths_pass() {
+        assert!(!has_dot_dot_segment("file:///opt/wf/blast.nf"));
+        assert!(!has_dot_dot_segment("https://github.com/nf-core/rnaseq"));
+        assert!(!has_dot_dot_segment("file:///opt/wf/x..y.nf"));
+        assert!(!has_dot_dot_segment("https://h/a?x=../b"));
     }
 }

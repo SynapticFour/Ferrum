@@ -139,3 +139,33 @@ pub async fn check_reference_mismatch(
         suggested_alternatives: alternatives,
     }))
 }
+
+/// [`check_reference_mismatch`] as a WES run-submission hook (ADR-043): WES asks
+/// the hooks it is given, the gateway registers this one where reference data
+/// is built in.
+pub struct ReferenceMismatchHook {
+    registry: ReferenceRegistry,
+}
+
+impl ReferenceMismatchHook {
+    pub fn new(pool: ferrum_core::FerrumPool) -> Self {
+        Self {
+            registry: ReferenceRegistry::new(pool),
+        }
+    }
+}
+
+#[async_trait::async_trait]
+impl ferrum_core::RunSubmitHooks for ReferenceMismatchHook {
+    async fn warnings(
+        &self,
+        run: &ferrum_core::RunSubmission<'_>,
+    ) -> anyhow::Result<Vec<ferrum_core::RunWarning>> {
+        Ok(
+            check_reference_mismatch(&self.registry, run.reference_genome, run.workflow_params)
+                .await?
+                .into_iter()
+                .collect(),
+        )
+    }
+}

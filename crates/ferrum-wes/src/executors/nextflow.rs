@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Nextflow executor (nextflow run). A03: workflow_params via --params-file only (no env/CLI injection).
+//! Nextflow executor (nextflow run). A03: workflow_params via -params-file only (no env/CLI injection).
 
 use crate::error::Result;
 use crate::executor::{ProcessHandle, WesRun, WorkflowExecutor};
@@ -42,7 +42,7 @@ impl WorkflowExecutor for NextflowExecutor {
         log_sink: Option<Arc<log_stream::LogSink>>,
     ) -> Result<ProcessHandle> {
         let run_id = run.run_id.clone();
-        let workflow_url = run.workflow_url.clone();
+        let workflow_url = super::common::engine_workflow_ref(&run.workflow_url);
         let mut cmd = tokio::process::Command::new("nextflow");
         cmd.current_dir(work_dir)
             .stdout(std::process::Stdio::piped())
@@ -66,7 +66,9 @@ impl WorkflowExecutor for NextflowExecutor {
             cmd.args([
                 "run",
                 &workflow_url,
-                "--params-file",
+                // One dash: a Nextflow option. `--params-file` would be a pipeline
+                // parameter named "params-file", and the params would be ignored.
+                "-params-file",
                 params_path
                     .as_os_str()
                     .to_str()

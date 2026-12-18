@@ -39,3 +39,48 @@ pub async fn cancel_child_gracefully(mut child: tokio::process::Child) {
         }
     }
 }
+
+/// What a local engine is given for `workflow_url`: a `file:` URL becomes the
+/// path (engines such as Nextflow do not read `file://` URLs); anything else is
+/// passed on unchanged (https, a registry name, …).
+pub fn engine_workflow_ref(workflow_url: &str) -> String {
+    if let Some(rest) = workflow_url.strip_prefix("file://") {
+        // file:///opt/x.nf and file://localhost/opt/x.nf
+        let rest = rest.strip_prefix("localhost").unwrap_or(rest);
+        return rest.to_string();
+    }
+    if let Some(rest) = workflow_url.strip_prefix("file:") {
+        return rest.to_string();
+    }
+    workflow_url.to_string()
+}
+
+#[cfg(test)]
+mod engine_ref_tests {
+    use super::engine_workflow_ref;
+
+    #[test]
+    fn file_urls_become_paths() {
+        assert_eq!(
+            engine_workflow_ref("file:///opt/wf/blast.nf"),
+            "/opt/wf/blast.nf"
+        );
+        assert_eq!(
+            engine_workflow_ref("file://localhost/opt/wf/blast.nf"),
+            "/opt/wf/blast.nf"
+        );
+        assert_eq!(
+            engine_workflow_ref("file:/opt/wf/blast.nf"),
+            "/opt/wf/blast.nf"
+        );
+    }
+
+    #[test]
+    fn other_urls_unchanged() {
+        assert_eq!(
+            engine_workflow_ref("https://github.com/nf-core/rnaseq"),
+            "https://github.com/nf-core/rnaseq"
+        );
+        assert_eq!(engine_workflow_ref("nf-core/rnaseq"), "nf-core/rnaseq");
+    }
+}

@@ -33,7 +33,7 @@ use tower_http::set_header::SetResponseHeaderLayer;
 use tower_http::trace::TraceLayer;
 
 /// WES router params: pool, work dir base, optional TES URL, optional TRS register URL, optional provenance store, optional pricing config, optional MultiQC config, optional DRS ingest base URL, allowed_workflow_sources, optional ADS introspect, optional Solum consent. When None, WES routes return 503.
-#[cfg(feature = "full")]
+#[cfg(feature = "wes")]
 pub type WesRouterParams = (
     sqlx::PgPool,
     Option<std::path::PathBuf>,
@@ -47,19 +47,19 @@ pub type WesRouterParams = (
     Option<std::sync::Arc<ferrum_core::AdsIntrospectClient>>,
     Option<std::sync::Arc<ferrum_core::SolumConsentClient>>,
 );
-#[cfg(not(feature = "full"))]
+#[cfg(not(feature = "wes"))]
 pub type WesRouterParams = ();
 
 /// TES router params: pool, backend name ("podman" | "slurm"), optional work dir. When None, TES routes return 503.
-#[cfg(feature = "full")]
+#[cfg(feature = "tes")]
 pub type TesRouterParams = (sqlx::PgPool, Option<String>, Option<std::path::PathBuf>);
-#[cfg(not(feature = "full"))]
+#[cfg(not(feature = "tes"))]
 pub type TesRouterParams = ();
 
 /// TRS router params: pool. When None, TRS routes return 503.
-#[cfg(feature = "full")]
+#[cfg(feature = "trs")]
 pub type TrsRouterParams = sqlx::PgPool;
-#[cfg(not(feature = "full"))]
+#[cfg(not(feature = "trs"))]
 pub type TrsRouterParams = ();
 
 /// Beacon router params: pool. When None, Beacon routes return 503.
@@ -71,21 +71,21 @@ pub type HtsgetRouterParams = Option<std::sync::Arc<ferrum_htsget::HtsgetState>>
 pub type HtsgetRouterParams = Option<std::convert::Infallible>;
 
 /// Passports router params: pool. When None, Passports routes return 503.
-#[cfg(feature = "full")]
+#[cfg(feature = "passports")]
 pub type PassportRouterParams = Option<sqlx::PgPool>;
-#[cfg(not(feature = "full"))]
+#[cfg(not(feature = "passports"))]
 pub type PassportRouterParams = Option<()>;
 
 /// Cohorts router params: pool. When None, Cohorts routes return 503.
-#[cfg(feature = "full")]
+#[cfg(feature = "cohorts")]
 pub type CohortRouterParams = Option<sqlx::PgPool>;
-#[cfg(not(feature = "full"))]
+#[cfg(not(feature = "cohorts"))]
 pub type CohortRouterParams = Option<()>;
 
 /// Workspaces router params: pool. When None, Workspaces routes return 503.
-#[cfg(feature = "full")]
+#[cfg(feature = "workspaces")]
 pub type WorkspacesRouterParams = Option<sqlx::PgPool>;
-#[cfg(not(feature = "full"))]
+#[cfg(not(feature = "workspaces"))]
 pub type WorkspacesRouterParams = Option<()>;
 
 fn cors_layer(cfg: Option<&FerrumConfig>, require_auth: bool) -> CorsLayer {
@@ -298,7 +298,7 @@ pub fn app(
             }
         }
     }
-    #[cfg(feature = "full")]
+    #[cfg(feature = "trs")]
     if hot_reload || cfg.map(|c| c.services.enable_trs).unwrap_or(true) {
         let trs_routers = match trs_params {
             Some(pool) => ferrum_trs::routers(pool),
@@ -306,7 +306,7 @@ pub fn app(
         };
         app = ferrum_core::mount_service(app, "/ga4gh/trs/v2", "/api/v1/trs", trs_routers);
     }
-    #[cfg(feature = "full")]
+    #[cfg(feature = "wes")]
     if hot_reload || cfg.map(|c| c.services.enable_wes).unwrap_or(true) {
         let wes_router = match &wes_params {
             Some((
@@ -333,13 +333,15 @@ pub fn app(
                 allowed_workflow_sources.clone(),
                 ads_introspect.clone(),
                 solum_consent.clone(),
+                wes_run_hooks(pool),
+                #[cfg(feature = "discovery")]
                 cfg.map(|c| std::sync::Arc::new(c.clone())),
             ),
             None => ferrum_wes::routers_unconfigured(),
         };
         app = ferrum_core::mount_service(app, "/ga4gh/wes/v1", "/api/v1/wes", wes_router);
     }
-    #[cfg(feature = "full")]
+    #[cfg(feature = "tes")]
     if hot_reload || cfg.map(|c| c.services.enable_tes).unwrap_or(true) {
         let tes_routers = match tes_params {
             Some((pool, backend, work_dir)) => ferrum_tes::routers(pool, backend, work_dir),
@@ -407,7 +409,7 @@ pub fn app(
             );
         }
     }
-    #[cfg(feature = "full")]
+    #[cfg(feature = "passports")]
     if hot_reload
         || cfg
             .map(|c| c.services.enable_passports && !c.auth.is_external())
@@ -431,11 +433,11 @@ pub fn app(
         };
         app = app.nest("/ga4gh/htsget/v1", hts_router);
     }
-    #[cfg(feature = "full")]
+    #[cfg(feature = "cohorts")]
     if let Some(pool) = cohort_params {
         app = app.nest("/cohorts/v1", ferrum_cohorts::router(pool));
     }
-    #[cfg(feature = "full")]
+    #[cfg(feature = "workspaces")]
     if let Some(pool) = workspaces_pool {
         let (email_sender, invite_base_url) = match cfg.and_then(|c| c.email.as_ref()) {
             Some(email_cfg) => {
@@ -582,21 +584,21 @@ pub fn app(
                         } else if path.starts_with("/ga4gh/wes/v1")
                             || path.starts_with("/api/v1/wes")
                         {
-                            !cfg!(feature = "full") || cfg.services.enable_wes
+                            !cfg!(feature = "wes") || cfg.services.enable_wes
                         } else if path.starts_with("/ga4gh/tes/v1")
                             || path.starts_with("/api/v1/tes")
                         {
-                            !cfg!(feature = "full") || cfg.services.enable_tes
+                            !cfg!(feature = "tes") || cfg.services.enable_tes
                         } else if path.starts_with("/ga4gh/trs/v2")
                             || path.starts_with("/api/v1/trs")
                         {
-                            !cfg!(feature = "full") || cfg.services.enable_trs
+                            !cfg!(feature = "trs") || cfg.services.enable_trs
                         } else if path.starts_with("/ga4gh/beacon/v2")
                             || path.starts_with("/api/v1/beacon")
                         {
                             !cfg!(feature = "beacon") || cfg.services.enable_beacon
                         } else if path.starts_with("/passports/v1") {
-                            !cfg!(feature = "full") || cfg.services.enable_passports
+                            !cfg!(feature = "passports") || cfg.services.enable_passports
                         } else if path.starts_with("/api/v1/crypt4gh") {
                             cfg.services.enable_crypt4gh
                         } else if path.starts_with("/ga4gh/htsget/v1") {
@@ -646,6 +648,19 @@ pub fn app_edge_embed(
         shutdown_coordinator,
         None,
     )
+}
+
+/// Run-submission hooks for WES (ADR-043): the reference/population check where
+/// reference data is built in (`beacon` feature).
+#[cfg(feature = "wes")]
+#[cfg_attr(not(feature = "beacon"), allow(unused_variables))]
+fn wes_run_hooks(pool: &sqlx::PgPool) -> ferrum_core::RunHooks {
+    let hooks = ferrum_core::RunHooks::new();
+    #[cfg(feature = "beacon")]
+    let hooks = hooks.with(Arc::new(ferrum_reference::ReferenceMismatchHook::new(
+        ferrum_core::FerrumPool::Postgres(pool.clone()),
+    )));
+    hooks
 }
 
 async fn ui_placeholder() -> &'static str {
