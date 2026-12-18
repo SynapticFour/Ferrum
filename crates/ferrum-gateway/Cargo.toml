@@ -57,7 +57,7 @@ beacon = [
     "dep:ferrum-drs-beacon",
 ]
 htsget = ["dep:ferrum-htsget"]
-postgres = ["sqlx/postgres"]
+postgres = ["sqlx/postgres", "dep:ferrum-provenance"]
 wes = ["dep:ferrum-wes"]
 tes = ["dep:ferrum-tes"]
 trs = ["dep:ferrum-trs"]
@@ -76,6 +76,7 @@ external-auth = ["ferrum-core/clearinghouse", "discovery"]
 ferrum-audit = { path = "../ferrum-audit" }
 ferrum-outbreak = { path = "../ferrum-outbreak" }
 ferrum-power = { path = "../ferrum-power" }
+ferrum-provenance = { path = "../ferrum-provenance", optional = true }
 clap = { version = "4", features = ["derive"] }
 ferrum-core = { path = "../ferrum-core" }
 ferrum-embed = { path = "../ferrum-embed" }

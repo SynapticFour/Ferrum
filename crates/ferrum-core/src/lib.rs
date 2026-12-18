@@ -69,8 +69,8 @@ pub use hooks::{
     AccessDenied, AccessPolicies, AccessPolicy, AuditSink, BackgroundWork, BeaconFederation,
     BeaconQueryParams, CatalogObject, CatalogStorageRef, CreateRequest, DeniedAccessSink,
     DeniedReason, EmergencyAccess, FederatedBeaconAnswer, HubRewrap, ObjectAccess, ObjectCatalog,
-    ObjectCreated, ObjectEventHooks, ObjectEvents, ReadRequest, RecipientIdentity, ReferenceLookup,
-    RunHooks, RunSubmission, RunSubmitHooks, RunWarning,
+    ObjectCreated, ObjectEventHooks, ObjectEvents, Provenance, ReadRequest, RecipientIdentity,
+    ReferenceLookup, RunHooks, RunSubmission, RunSubmitHooks, RunWarning,
 };
 pub use ops::{
     create_field_backup, resolve_sqlite_path, restore_field_backup, verify_local_checksums,
@@ -83,9 +83,7 @@ pub use pipeline::{
     classify_htsget_file, is_htsget_supported, is_vcf_like, HtsgetFileKind, PipelineConfig,
 };
 pub use pool::{postgres_pool_from_config, DbDialect, FerrumPool};
-pub use provenance::{
-    EdgeType, NodeType, ProvenanceEdge, ProvenanceGraph, ProvenanceNode, ProvenanceStore,
-};
+pub use provenance::{EdgeType, NodeType, ProvenanceEdge, ProvenanceGraph, ProvenanceNode};
 pub use security::{
     safe_join, validate_drs_name, validate_object_key, ResourceAuthorizer, SecurityEvent,
     SecurityEventLogger,

@@ -129,7 +129,7 @@ pub fn routers(
     work_dir_base: Option<PathBuf>,
     tes_url: Option<String>,
     trs_register_url: Option<String>,
-    provenance_store: Option<Arc<ferrum_core::ProvenanceStore>>,
+    provenance_store: Option<Arc<dyn ferrum_core::Provenance>>,
     pricing: Option<ferrum_core::PricingConfig>,
     multiqc_config: Option<ferrum_core::MultiQCConfig>,
     drs_ingest_base_url: Option<String>,

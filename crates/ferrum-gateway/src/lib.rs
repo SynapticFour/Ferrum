@@ -39,7 +39,7 @@ pub type WesRouterParams = (
     Option<std::path::PathBuf>,
     Option<String>,
     Option<String>,
-    Option<std::sync::Arc<ferrum_core::ProvenanceStore>>,
+    Option<std::sync::Arc<dyn ferrum_core::Provenance>>,
     Option<ferrum_core::PricingConfig>,
     Option<ferrum_core::MultiQCConfig>,
     Option<String>,

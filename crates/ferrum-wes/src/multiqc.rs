@@ -18,7 +18,7 @@ pub struct MultiQCRunner {
     /// Base URL for DRS API (e.g. http://gateway:8080/api/v1/drs). Ingest at {base}/ingest/file.
     pub drs_ingest_base_url: String,
     pub repo: Arc<WesRepo>,
-    pub provenance_store: Option<Arc<ferrum_core::ProvenanceStore>>,
+    pub provenance_store: Option<Arc<dyn ferrum_core::Provenance>>,
     client: reqwest::Client,
 }
 
@@ -27,7 +27,7 @@ impl MultiQCRunner {
         config: MultiQCConfig,
         drs_ingest_base_url: String,
         repo: Arc<WesRepo>,
-        provenance_store: Option<Arc<ferrum_core::ProvenanceStore>>,
+        provenance_store: Option<Arc<dyn ferrum_core::Provenance>>,
     ) -> Self {
         Self {
             config,
