@@ -12,9 +12,13 @@ path = "src/main.rs"
 
 [features]
 default = ["full"]
-# Slim embedded / Edge mode binary: DRS + Beacon + htsget + Crypt4GH on SQLite only.
-# Published as ghcr.io/synapticfour/ferrum:<sha>-edge (see docs/IMAGE-VARIANTS.md).
-edge = ["s3", "beacon", "htsget"]
+# ADR-043 profile `edge`: DRS + Ferrum DRS API, Beacon v2 (Outbreak Mode, residency audit,
+# reference data, DRS x Beacon VCF indexing), htsget and Crypt4GH on SQLite. No WES, TES,
+# TRS, Passports, cohorts or workspaces. Published as ghcr.io/synapticfour/ferrum:<tag>-edge
+# (see docs/IMAGE-VARIANTS.md). Proofs: deploy/scripts/ci-profile.sh edge.
+profile-edge = ["s3", "beacon", "htsget"]
+# The name images, scripts and docs use for `profile-edge`. Same build.
+edge = ["profile-edge"]
 # ADR-043 profile `drs`: DRS 1.4 + Ferrum DRS API (ingest, catalog, stream, metadata, sync),
 # Crypt4GH, auth, SQLite or Postgres. No Beacon, htsget, federation, reference data,
 # WES, TES or TRS. Build with `--no-default-features --features profile-drs`.

@@ -2144,6 +2144,7 @@ dependencies = [
  "ferrum-core",
  "ferrum-crypt4gh",
  "ferrum-drs",
+ "ferrum-storage",
 ]
 
 [[package]]
