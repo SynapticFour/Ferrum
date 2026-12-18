@@ -284,7 +284,7 @@ async fn ticket_for_object(
         .repo
         .resolve_id_or_uri(raw_id)
         .await
-        .map_err(map_drs_err)?;
+        .map_err(map_catalog_err)?;
     let canonical = resolved.ok_or_else(|| {
         htsget_error_response(
             StatusCode::NOT_FOUND,
@@ -295,9 +295,9 @@ async fn ticket_for_object(
 
     if let Some(dataset_id) = state
         .repo
-        .get_dataset_id(&canonical)
+        .dataset_id(&canonical)
         .await
-        .map_err(map_drs_err)?
+        .map_err(map_catalog_err)?
     {
         let claims = auth.ok_or_else(|| {
             htsget_error_response(
@@ -317,9 +317,9 @@ async fn ticket_for_object(
 
     let obj = state
         .repo
-        .get_object(&canonical, false)
+        .object(&canonical)
         .await
-        .map_err(map_drs_err)?
+        .map_err(map_catalog_err)?
         .ok_or_else(|| {
             htsget_error_response(StatusCode::NOT_FOUND, "NotFound", "object not found")
         })?;
@@ -342,9 +342,10 @@ async fn ticket_for_object(
 
     let storage_ref = state
         .repo
-        .get_storage_ref(&canonical)
+        .storage_ref(&canonical)
         .await
-        .map_err(map_drs_err)?
+        .map_err(map_catalog_err)?
+        .map(|r| (r.backend, r.key, r.encrypted))
         .ok_or_else(|| {
             htsget_error_response(
                 StatusCode::NOT_FOUND,
@@ -421,11 +422,11 @@ async fn find_index_object(
 ) -> Result<Option<String>, Response> {
     let meta = state
         .repo
-        .get_metadata(canonical)
+        .metadata(canonical)
         .await
-        .map_err(map_drs_err)?;
+        .map_err(map_catalog_err)?;
     if let Some((_, id)) = meta.iter().find(|(k, _)| k == "htsget.index") {
-        if let Some(c) = state.repo.resolve_id(id).await.map_err(map_drs_err)? {
+        if let Some(c) = state.repo.resolve_id(id).await.map_err(map_catalog_err)? {
             return Ok(Some(c));
         }
     }
@@ -434,17 +435,17 @@ async fn find_index_object(
     };
     let dataset = state
         .repo
-        .get_dataset_id(canonical)
+        .dataset_id(canonical)
         .await
-        .map_err(map_drs_err)?;
+        .map_err(map_catalog_err)?;
     for suffix in index_suffixes(fmt) {
         let candidates = state
             .repo
-            .find_object_ids_by_name(&format!("{name}{suffix}"))
+            .ids_by_name(&format!("{name}{suffix}"))
             .await
-            .map_err(map_drs_err)?;
+            .map_err(map_catalog_err)?;
         for id in candidates {
-            let ds = state.repo.get_dataset_id(&id).await.map_err(map_drs_err)?;
+            let ds = state.repo.dataset_id(&id).await.map_err(map_catalog_err)?;
             if ds == dataset {
                 return Ok(Some(id));
             }
@@ -528,9 +529,10 @@ async fn region_ticket(
         })?;
     let (index_backend, index_key, index_encrypted) = state
         .repo
-        .get_storage_ref(&index_id)
+        .storage_ref(&index_id)
         .await
-        .map_err(map_drs_err)?
+        .map_err(map_catalog_err)?
+        .map(|r| (r.backend, r.key, r.encrypted))
         .ok_or_else(|| {
             htsget_error_response(
                 StatusCode::NOT_FOUND,
@@ -600,7 +602,7 @@ async fn region_ticket(
         },
     );
     let storage: Arc<dyn ferrum_storage::ObjectStorage> = if plaintext_view {
-        let mut view = ferrum_drs::plaintext_storage::PlaintextStorage::new(storage);
+        let mut view = ferrum_crypt4gh::plaintext_storage::PlaintextStorage::new(storage);
         if encrypted {
             view = view.with_encrypted(&data_key, node_keys_for(state, canonical).await?);
         }
@@ -676,7 +678,7 @@ async fn node_keys_for(
     })?;
     let key_id = state
         .repo
-        .crypt4gh_key_id_or_default(object_id, &state.crypt4gh_master_key_id)
+        .crypt4gh_key_id(object_id, &state.crypt4gh_master_key_id)
         .await
         .map_err(|e| {
             htsget_error_response(StatusCode::BAD_REQUEST, "InvalidInput", e.to_string())
@@ -702,17 +704,12 @@ async fn node_keys_for(
         })
 }
 
-fn map_drs_err(e: ferrum_drs::error::DrsError) -> Response {
+fn map_catalog_err(e: ferrum_core::FerrumError) -> Response {
+    use ferrum_core::FerrumError as E;
     match e {
-        ferrum_drs::error::DrsError::NotFound(m) => {
-            htsget_error_response(StatusCode::NOT_FOUND, "NotFound", m)
-        }
-        ferrum_drs::error::DrsError::Forbidden(m) => {
-            htsget_error_response(StatusCode::FORBIDDEN, "PermissionDenied", m)
-        }
-        ferrum_drs::error::DrsError::Validation(m) => {
-            htsget_error_response(StatusCode::BAD_REQUEST, "InvalidInput", m)
-        }
+        E::NotFound(m) => htsget_error_response(StatusCode::NOT_FOUND, "NotFound", m),
+        E::Forbidden(m) => htsget_error_response(StatusCode::FORBIDDEN, "PermissionDenied", m),
+        E::ValidationError(m) => htsget_error_response(StatusCode::BAD_REQUEST, "InvalidInput", m),
         _ => htsget_error_response(
             StatusCode::INTERNAL_SERVER_ERROR,
             "InvalidInput",

@@ -42,7 +42,13 @@ async fn test_pathogen_reference_beacon_integration() {
 
     let fp = FerrumPool::Sqlite(pool);
     let registry = Arc::new(ReferenceRegistry::new(fp.clone()));
-    let app = router_with_services(fp, None, None, None, Some(registry));
+    let app = router_with_services(
+        fp,
+        None,
+        None,
+        None,
+        Some(registry as Arc<dyn ferrum_core::ReferenceLookup>),
+    );
 
     let body = serde_json::json!({
         "meta": { "apiVersion": "v2.0.0" },

@@ -383,9 +383,16 @@ pub fn app(
             Some(pool) => ferrum_beacon::routers_with_services(
                 pool,
                 outbreak_service.clone(),
-                federation,
+                federation.map(|client| {
+                    Arc::new(ferrum_federation::BeaconPeerFederation::new(
+                        client,
+                        residency_audit.clone(),
+                    )) as Arc<dyn ferrum_core::BeaconFederation>
+                }),
                 residency_audit.clone(),
-                reference_registry.clone(),
+                reference_registry
+                    .clone()
+                    .map(|r| r as Arc<dyn ferrum_core::ReferenceLookup>),
             ),
             None => ferrum_beacon::routers_unconfigured(),
         };

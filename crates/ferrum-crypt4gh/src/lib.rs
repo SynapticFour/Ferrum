@@ -4,6 +4,7 @@
 pub mod encryption;
 pub mod error;
 pub mod keygen;
+pub mod plaintext_storage;
 pub mod policy;
 pub mod proxy;
 pub mod random_access;
