@@ -358,6 +358,13 @@ pub struct BeaconQueryParams {
     pub amr_gene: Option<String>,
     pub serotype: Option<String>,
     pub min_qscore: Option<f32>,
+    /// Sample metadata filters (F1): inclusive collection-day range `YYYY-MM-DD`, ISO 3166-1
+    /// alpha-2 country, host name or `NCBITaxon:<id>`, sample type.
+    pub collection_date_from: Option<String>,
+    pub collection_date_to: Option<String>,
+    pub country: Option<String>,
+    pub host: Option<String>,
+    pub sample_type: Option<String>,
 }
 
 /// Local result combined with the peers' answers.

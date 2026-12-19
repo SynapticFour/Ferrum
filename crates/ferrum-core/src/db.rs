@@ -132,11 +132,15 @@ impl DatabasePool {
                 let mut m = sqlx::migrate!("./migrations");
                 m.set_ignore_missing(true);
                 m.run(&*p).await?;
+                crate::migrate::run_shared_migrations(&crate::FerrumPool::Sqlite(p.clone()))
+                    .await?;
             }
             DatabasePool::Postgres(p) => {
                 let mut m = sqlx::migrate!("./migrations");
                 m.set_ignore_missing(true);
                 m.run(&*p).await?;
+                crate::migrate::run_shared_migrations(&crate::FerrumPool::Postgres(p.clone()))
+                    .await?;
             }
         }
         Ok(())

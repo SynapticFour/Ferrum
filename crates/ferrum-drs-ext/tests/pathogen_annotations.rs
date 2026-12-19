@@ -25,6 +25,9 @@ async fn setup(ingest_require_auth: bool) -> (axum::Router, sqlx::SqlitePool, Ar
         .run(&pool)
         .await
         .expect("migrate");
+    ferrum_core::migrate::run_shared_migrations(&ferrum_core::FerrumPool::Sqlite(pool.clone()))
+        .await
+        .expect("shared migrations");
     let repo = Arc::new(DrsRepo::new(
         FerrumPool::Sqlite(pool.clone()),
         "localhost".into(),
@@ -110,6 +113,13 @@ async fn beacon_count(
         .bind(taxon)
         // Datasets the requester may see (F11); unassigned annotations are public.
         .bind("[]")
+        // Sample metadata filters (F1), unused here.
+        .bind(None::<String>)
+        .bind(None::<String>)
+        .bind(None::<String>)
+        .bind(None::<String>)
+        .bind(None::<i64>)
+        .bind(None::<String>)
         .fetch_one(pool)
         .await
         .unwrap();
@@ -338,4 +348,113 @@ async fn organism_spellings_and_taxon_id_find_the_same_annotation() {
         .await
         .unwrap();
     assert_eq!(res.status(), StatusCode::BAD_REQUEST);
+}
+
+async fn sample_row(
+    pool: &sqlx::SqlitePool,
+) -> (
+    Option<String>,
+    Option<String>,
+    Option<String>,
+    Option<i64>,
+    Option<String>,
+) {
+    sqlx::query_as(
+        "SELECT collection_date, country, host, host_taxon_id, sample_type
+         FROM pathogen_annotations WHERE drs_object_id = $1",
+    )
+    .bind(OBJECT_ID)
+    .fetch_one(pool)
+    .await
+    .unwrap()
+}
+
+#[tokio::test]
+async fn sample_metadata_is_normalized_stored_and_kept_when_omitted() {
+    let (app, pool, _repo) = setup(false).await;
+
+    let res = app
+        .clone()
+        .oneshot(post(
+            "/pathogen-annotations",
+            serde_json::json!({
+                "drs_object_id": OBJECT_ID,
+                "organism": "Vibrio cholerae",
+                "collection_date": " 2024-03-07 ",
+                "country": "ke",
+                "host": "Homo_sapiens",
+                "host_taxon_id": 9606,
+                "sample_type": "  Stool "
+            })
+            .to_string(),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(res.status(), StatusCode::CREATED);
+    let v = json_body(res).await;
+    assert_eq!(v["collection_date"], "2024-03-07");
+    assert_eq!(v["country"], "KE");
+    assert_eq!(v["host"], "Homo sapiens");
+    assert_eq!(v["host_taxon_id"], 9606);
+    assert_eq!(v["sample_type"], "stool");
+    assert_eq!(
+        sample_row(&pool).await,
+        (
+            Some("2024-03-07".into()),
+            Some("KE".into()),
+            Some("Homo sapiens".into()),
+            Some(9606),
+            Some("stool".into())
+        )
+    );
+
+    // An update that sends only the AMR genes keeps the sample metadata.
+    let res = app
+        .clone()
+        .oneshot(post(
+            "/pathogen-annotations",
+            serde_json::json!({
+                "drs_object_id": OBJECT_ID,
+                "organism": "Vibrio cholerae",
+                "amr_genes": ["catB9"],
+                "country": "MZ"
+            })
+            .to_string(),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(res.status(), StatusCode::OK);
+    let row = sample_row(&pool).await;
+    assert_eq!(row.0.as_deref(), Some("2024-03-07"));
+    assert_eq!(row.1.as_deref(), Some("MZ"));
+    assert_eq!(row.4.as_deref(), Some("stool"));
+}
+
+#[tokio::test]
+async fn sample_metadata_refuses_bad_values() {
+    let (app, pool, _repo) = setup(false).await;
+    for (field, value) in [
+        ("collection_date", serde_json::json!("2024-03")),
+        ("collection_date", serde_json::json!("2024-02-30")),
+        ("country", serde_json::json!("Kenya")),
+        ("country", serde_json::json!("KEN")),
+        ("host_taxon_id", serde_json::json!(0)),
+        ("sample_type", serde_json::json!("stool\u{0007}")),
+    ] {
+        let mut body =
+            serde_json::json!({ "drs_object_id": OBJECT_ID, "organism": "Vibrio cholerae" });
+        body[field] = value.clone();
+        let res = app
+            .clone()
+            .oneshot(post("/pathogen-annotations", body.to_string()))
+            .await
+            .unwrap();
+        assert_eq!(res.status(), StatusCode::BAD_REQUEST, "{field}={value}");
+    }
+    // Nothing was written by the refused calls.
+    let (n,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM pathogen_annotations")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(n, 0);
 }

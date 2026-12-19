@@ -71,6 +71,9 @@ async fn state_with(mode: DrsIsolationMode) -> AppState {
         .run(&pool)
         .await
         .expect("migrate");
+    ferrum_core::migrate::run_shared_migrations(&ferrum_core::FerrumPool::Sqlite(pool.clone()))
+        .await
+        .expect("shared migrations");
     let repo = Arc::new(DrsRepo::new(FerrumPool::Sqlite(pool), "localhost".into()));
     let policies = ferrum_drs_policy::with_owner_isolation(
         ferrum_drs_policy::policies(repo.clone(), None, None, None),

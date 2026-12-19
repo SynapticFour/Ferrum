@@ -21,6 +21,9 @@ async fn base_state() -> (AppState, tempfile::TempDir, Arc<DrsRepo>) {
         .run(&pool)
         .await
         .expect("migrate");
+    ferrum_core::migrate::run_shared_migrations(&ferrum_core::FerrumPool::Sqlite(pool.clone()))
+        .await
+        .expect("shared migrations");
     let fp = FerrumPool::Sqlite(pool);
     let repo = Arc::new(DrsRepo::new(fp, "localhost".into()));
     let tmp = tempfile::tempdir().unwrap();

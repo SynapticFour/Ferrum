@@ -19,6 +19,9 @@ async fn test_pathogen_reference_beacon_integration() {
         .run(&pool)
         .await
         .unwrap();
+    ferrum_core::migrate::run_shared_migrations(&ferrum_core::FerrumPool::Sqlite(pool.clone()))
+        .await
+        .expect("shared migrations");
 
     sqlx::query(
         "INSERT INTO beacon_datasets (id, name, description, assembly_id) VALUES ('default', 'Default', 'test', 'GRCh38')",

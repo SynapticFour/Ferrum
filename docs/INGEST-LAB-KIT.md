@@ -256,7 +256,7 @@ A minimal end-to-end script (no auth header; use demo gateway) lives at [`script
 
 ### `POST /api/v1/ingest/pathogen-annotations`
 
-Set the pathogen annotation of an existing DRS object, for example after AMRFinderPlus or a serotyping tool has run. The Beacon pathogen filters `organism`, `amrGene`, `serotype` and `minQscore` read these fields. The ONT ingest routes only write `organism` and the Q-score; AMR genes, serotype and virulence factors come in through this route. Requires the same auth as other ingest routes.
+Set the pathogen annotation of an existing DRS object, for example after AMRFinderPlus or a serotyping tool has run, together with the sample metadata. The Beacon pathogen filters `organism`, `amrGene`, `serotype`, `qScore`, `collectionDate`, `country`, `host` and `sampleType` read these fields. The ONT ingest routes only write `organism` and the Q-score; AMR genes, serotype and virulence factors come in through this route. Requires the same auth as other ingest routes.
 
 ```json
 {
@@ -266,11 +266,18 @@ Set the pathogen annotation of an existing DRS object, for example after AMRFind
   "serotype": "O1 Ogawa",
   "virulence_factors": ["ctxA", "tcpA"],
   "ont_qscore_min": 12.5,
-  "taxon_id": 666
+  "taxon_id": 666,
+  "collection_date": "2024-03-07",
+  "country": "KE",
+  "host": "Homo sapiens",
+  "host_taxon_id": 9606,
+  "sample_type": "stool"
 }
 ```
 
 Only `drs_object_id` and `organism` are required; `dataset_id` and `taxon_id` (NCBI Taxonomy ID, positive integer) are optional. The organism is stored with underscores as spaces and whitespace collapsed; case is kept. Entries are trimmed, empty entries dropped and duplicates removed; at most 500 entries of up to 128 characters per list. The first call for an object creates the annotation (`201`, `"created": true`). A later call updates it in place (`200`, `"created": false`): organism, AMR genes, serotype and virulence factors are replaced; `ont_qscore_min`, `dataset_id` and `taxon_id` are kept when not sent. Unknown objects return `404`.
+
+Sample metadata (all optional): `collection_date` is a full ISO 8601 day (`YYYY-MM-DD`; partial dates are refused), `country` an ISO 3166-1 alpha-2 code (stored in upper case), `host` an organism name (stored like `organism`) with an optional positive `host_taxon_id`, and `sample_type` free text of up to 128 characters (stored in lower case, whitespace collapsed). A field that is not sent keeps its stored value; the response shows the values sent in this call. A malformed value returns `400` and writes nothing.
 
 ## Tests & coverage
 

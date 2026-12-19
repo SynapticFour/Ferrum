@@ -13,6 +13,9 @@ async fn pool_with_african_drs() -> sqlx::SqlitePool {
         .run(&pool)
         .await
         .unwrap();
+    ferrum_core::migrate::run_shared_migrations(&ferrum_core::FerrumPool::Sqlite(pool.clone()))
+        .await
+        .expect("shared migrations");
     sqlx::query(
         "INSERT INTO drs_objects (id, name, description, size, created_time, updated_time)
          VALUES ('africa-sample-1', 'H3Africa cohort sample', 'East Africa genomic data', 100, datetime('now'), datetime('now'))",

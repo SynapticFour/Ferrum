@@ -64,6 +64,9 @@ async fn test_federation_disabled_by_default() {
         .run(&pool)
         .await
         .unwrap();
+    ferrum_core::migrate::run_shared_migrations(&ferrum_core::FerrumPool::Sqlite(pool.clone()))
+        .await
+        .expect("shared migrations");
     let app = router_with_services(FerrumPool::Sqlite(pool), None, None, None, None);
 
     let req = Request::builder()
@@ -102,6 +105,9 @@ async fn test_peer_timeout_non_fatal() {
         .run(&pool)
         .await
         .unwrap();
+    ferrum_core::migrate::run_shared_migrations(&ferrum_core::FerrumPool::Sqlite(pool.clone()))
+        .await
+        .expect("shared migrations");
     seed_variant(&pool, "1", 1000, "A", "T").await;
     let app = router_with_services(
         FerrumPool::Sqlite(pool),
@@ -143,6 +149,11 @@ async fn test_federated_beacon_union() {
         .run(&peer_pool)
         .await
         .unwrap();
+    ferrum_core::migrate::run_shared_migrations(&ferrum_core::FerrumPool::Sqlite(
+        peer_pool.clone(),
+    ))
+    .await
+    .expect("shared migrations");
     seed_variant(&peer_pool, "1", 3000, "G", "C").await;
     let peer_app = router_with_services(FerrumPool::Sqlite(peer_pool), None, None, None, None);
     tokio::spawn(async move {
@@ -157,6 +168,11 @@ async fn test_federated_beacon_union() {
         .run(&local_pool)
         .await
         .unwrap();
+    ferrum_core::migrate::run_shared_migrations(&ferrum_core::FerrumPool::Sqlite(
+        local_pool.clone(),
+    ))
+    .await
+    .expect("shared migrations");
     seed_variant(&local_pool, "1", 1000, "A", "T").await;
 
     let peer_url = format!("http://{}/ga4gh/beacon/v2", peer_addr);
@@ -341,6 +357,11 @@ async fn test_federated_beacon_intersection_e2e() {
         .run(&peer_pool)
         .await
         .unwrap();
+    ferrum_core::migrate::run_shared_migrations(&ferrum_core::FerrumPool::Sqlite(
+        peer_pool.clone(),
+    ))
+    .await
+    .expect("shared migrations");
     seed_variant(&peer_pool, "1", 1000, "A", "T").await;
     let peer_app = Router::new().route(
         "/ga4gh/beacon/v2/g_variants/query",
@@ -359,6 +380,11 @@ async fn test_federated_beacon_intersection_e2e() {
         .run(&local_pool)
         .await
         .unwrap();
+    ferrum_core::migrate::run_shared_migrations(&ferrum_core::FerrumPool::Sqlite(
+        local_pool.clone(),
+    ))
+    .await
+    .expect("shared migrations");
     seed_variant(&local_pool, "1", 3000, "G", "C").await;
 
     let peer_url = format!("http://{}/ga4gh/beacon/v2", peer_addr);
@@ -418,6 +444,11 @@ async fn spawn_nested_peer_with_variant() -> String {
         .run(&peer_pool)
         .await
         .unwrap();
+    ferrum_core::migrate::run_shared_migrations(&ferrum_core::FerrumPool::Sqlite(
+        peer_pool.clone(),
+    ))
+    .await
+    .expect("shared migrations");
     seed_variant(&peer_pool, "11", 5227002, "T", "A").await;
     let peer_app = Router::new().nest(
         "/ga4gh/beacon/v2",
@@ -438,6 +469,11 @@ async fn local_app_with_peer(peer_url: String) -> Router {
         .run(&local_pool)
         .await
         .unwrap();
+    ferrum_core::migrate::run_shared_migrations(&ferrum_core::FerrumPool::Sqlite(
+        local_pool.clone(),
+    ))
+    .await
+    .expect("shared migrations");
     let federation = FederationClient::new(
         FederationRuntime::from_config(&FederationConfig {
             enabled: true,

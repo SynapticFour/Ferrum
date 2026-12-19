@@ -93,6 +93,9 @@ async fn test_audit_chain_integrity() {
         .run(&pool)
         .await
         .unwrap();
+    ferrum_core::migrate::run_shared_migrations(&ferrum_core::FerrumPool::Sqlite(pool.clone()))
+        .await
+        .expect("shared migrations");
     let audit = ResidencyAuditLog::new(FerrumPool::Sqlite(pool.clone()));
     for i in 0..100 {
         audit
@@ -126,6 +129,9 @@ async fn test_audit_append_only() {
         .run(&pool)
         .await
         .unwrap();
+    ferrum_core::migrate::run_shared_migrations(&ferrum_core::FerrumPool::Sqlite(pool.clone()))
+        .await
+        .expect("shared migrations");
     let audit = ResidencyAuditLog::new(FerrumPool::Sqlite(pool.clone()));
     audit
         .append("beacon_query", None, Some("bob"), None, false, None)

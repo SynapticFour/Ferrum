@@ -5,6 +5,11 @@
 //! `vibrio  cholerae`. Ferrum stores a normalized display form ([`normalize_organism`]) and
 //! compares names case-insensitively ([`organisms_match`]). An NCBI Taxonomy ID
 //! (`NCBITaxon:666`, `taxid:666` or `666`) is parsed by [`parse_taxon_id`].
+//!
+//! Sample metadata of a pathogen annotation (F1) is normalized here too, so the DRS write
+//! path and the Beacon filters agree: collection date ([`parse_collection_date`]), country
+//! ([`normalize_country`]) and sample type ([`normalize_sample_type`]). The host is an
+//! organism name or taxon ID like the pathogen itself.
 
 /// Display form: trimmed, underscores as spaces, runs of whitespace collapsed to one space.
 /// Case is kept (`SARS-CoV-2` stays as written).
@@ -72,6 +77,54 @@ impl OrganismFilter {
     }
 }
 
+/// Longest sample type accepted (characters).
+pub const SAMPLE_TYPE_MAX_LEN: usize = 128;
+
+/// Collection date as a full ISO 8601 calendar date `YYYY-MM-DD`. Partial dates (`2024`,
+/// `2024-03`) are refused: Beacon date filters compare whole days.
+pub fn parse_collection_date(raw: &str) -> Option<time::Date> {
+    let t = raw.trim();
+    let b = t.as_bytes();
+    if b.len() != 10 || b[4] != b'-' || b[7] != b'-' {
+        return None;
+    }
+    let num = |r: std::ops::Range<usize>| -> Option<i32> {
+        let part = t.get(r)?;
+        part.bytes()
+            .all(|c| c.is_ascii_digit())
+            .then(|| part.parse().ok())?
+    };
+    let (y, m, d) = (num(0..4)?, num(5..7)?, num(8..10)?);
+    let month = time::Month::try_from(u8::try_from(m).ok()?).ok()?;
+    time::Date::from_calendar_date(y, month, u8::try_from(d).ok()?).ok()
+}
+
+/// `YYYY-MM-DD` form of a date, as stored and as bound in SQL.
+pub fn format_collection_date(d: time::Date) -> String {
+    format!("{:04}-{:02}-{:02}", d.year(), u8::from(d.month()), d.day())
+}
+
+/// Country as an ISO 3166-1 alpha-2 code in upper case (`ke` → `KE`). Other forms
+/// (names, alpha-3) are refused so that filters compare one spelling.
+pub fn normalize_country(raw: &str) -> Option<String> {
+    let t = raw.trim();
+    (t.len() == 2 && t.bytes().all(|b| b.is_ascii_alphabetic())).then(|| t.to_ascii_uppercase())
+}
+
+/// Sample type (`stool`, `blood`, `environmental water`): trimmed, whitespace collapsed,
+/// lower case. `None` when empty, too long or containing control characters.
+pub fn normalize_sample_type(raw: &str) -> Option<String> {
+    if raw.chars().any(|c| c.is_control() && !c.is_whitespace()) {
+        return None;
+    }
+    let v = raw
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+        .to_lowercase();
+    (!v.is_empty() && v.chars().count() <= SAMPLE_TYPE_MAX_LEN).then_some(v)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -119,5 +172,42 @@ mod tests {
             (None, Some(666))
         );
         assert_eq!(OrganismFilter::parse("  "), None);
+    }
+
+    #[test]
+    fn collection_dates_are_full_iso_days() {
+        let d = parse_collection_date(" 2024-03-07 ").unwrap();
+        assert_eq!(format_collection_date(d), "2024-03-07");
+        assert!(parse_collection_date("2024-02-29").is_some());
+        assert!(parse_collection_date("2023-02-29").is_none());
+        assert!(parse_collection_date("2024-03").is_none());
+        assert!(parse_collection_date("2024").is_none());
+        assert!(parse_collection_date("2024-13-01").is_none());
+        assert!(parse_collection_date("2024/03/07").is_none());
+        assert!(parse_collection_date("+024-03-07").is_none());
+    }
+
+    #[test]
+    fn countries_are_alpha2_upper_case() {
+        assert_eq!(normalize_country(" ke ").as_deref(), Some("KE"));
+        assert_eq!(normalize_country("ZA").as_deref(), Some("ZA"));
+        assert_eq!(normalize_country("KEN"), None);
+        assert_eq!(normalize_country("Kenya"), None);
+        assert_eq!(normalize_country("K1"), None);
+        assert_eq!(normalize_country(""), None);
+    }
+
+    #[test]
+    fn sample_types_are_lower_case_and_bounded() {
+        assert_eq!(
+            normalize_sample_type("  Environmental   Water ").as_deref(),
+            Some("environmental water")
+        );
+        assert_eq!(normalize_sample_type("   "), None);
+        assert_eq!(normalize_sample_type("stool\u{0}"), None);
+        assert_eq!(
+            normalize_sample_type(&"x".repeat(SAMPLE_TYPE_MAX_LEN + 1)),
+            None
+        );
     }
 }

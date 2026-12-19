@@ -54,6 +54,9 @@ async fn fixture() -> Fixture {
         .run(&pool)
         .await
         .expect("migrate");
+    ferrum_core::migrate::run_shared_migrations(&ferrum_core::FerrumPool::Sqlite(pool.clone()))
+        .await
+        .expect("shared migrations");
     let fp = FerrumPool::Sqlite(pool);
     let repo = Arc::new(ferrum_drs::repo::DrsRepo::new(fp, "ferrum.test".into()));
     let tmp = tempfile::tempdir().unwrap();

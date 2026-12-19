@@ -13,6 +13,11 @@
 //! (`deploy/scripts/ci-migrations.sh`). The gateway runs the baseline, then the sets of
 //! the crates it was built with ([`run_crate_migrations`]).
 //!
+//! Tables that several crates read and write (`pathogen_annotations`) take their new
+//! migrations in `ferrum-core/shared-migrations/{postgres,sqlite}` ([`shared_migrations`]).
+//! That set runs right after the baseline, wherever the baseline runs: the gateway and
+//! every standalone binary.
+//!
 //! Every migrator shares sqlx's `_sqlx_migrations` table and so runs with
 //! `ignore_missing`: versions applied by another crate's set are not an error.
 
@@ -27,6 +32,20 @@ pub struct CrateMigrations {
     pub name: &'static str,
     pub postgres: Migrator,
     pub sqlite: Migrator,
+}
+
+/// Migrations for tables shared across crates (see the module docs).
+pub fn shared_migrations() -> CrateMigrations {
+    CrateMigrations {
+        name: "ferrum-core (shared tables)",
+        postgres: sqlx::migrate!("./shared-migrations/postgres"),
+        sqlite: sqlx::migrate!("./shared-migrations/sqlite"),
+    }
+}
+
+/// Run [`shared_migrations`] for the pool's dialect. Call it right after the baseline.
+pub async fn run_shared_migrations(pool: &FerrumPool) -> Result<()> {
+    run_crate_migrations(pool, vec![shared_migrations()]).await
 }
 
 /// Run one migrator on the pool, tolerating versions that other migrators applied.

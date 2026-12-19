@@ -19,6 +19,9 @@ async fn sqlite_range_includes_rows_at_both_bounds() {
         .run(&pool)
         .await
         .unwrap();
+    ferrum_core::migrate::run_shared_migrations(&ferrum_core::FerrumPool::Sqlite(pool.clone()))
+        .await
+        .expect("shared migrations");
     let audit = ResidencyAuditLog::new(FerrumPool::Sqlite(pool));
     for i in 0..3 {
         audit

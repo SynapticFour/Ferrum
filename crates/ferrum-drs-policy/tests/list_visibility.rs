@@ -20,6 +20,9 @@ async fn workspace_drs_state() -> (AppState, tempfile::TempDir) {
         .run(&pool)
         .await
         .expect("migrate");
+    ferrum_core::migrate::run_shared_migrations(&ferrum_core::FerrumPool::Sqlite(pool.clone()))
+        .await
+        .expect("shared migrations");
     sqlx::query(
         "CREATE TABLE workspaces (
             id TEXT PRIMARY KEY,

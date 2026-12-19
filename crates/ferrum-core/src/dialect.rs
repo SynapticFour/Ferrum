@@ -51,7 +51,10 @@ pub fn sql_insert_drs_object(d: DbDialect) -> String {
 /// Count pathogen annotations matching optional filters.
 ///
 /// Binds: `$1` organism (normalized; compared case-insensitively, stored `_` read as space), `$2` AMR gene, `$3` serotype,
-/// `$4` minimum Q-score, `$5` NCBI Taxonomy ID. See [`crate::organism::OrganismFilter`].
+/// `$4` minimum Q-score, `$5` NCBI Taxonomy ID, `$6` visible datasets (JSON array). Sample
+/// metadata (F1): `$7` / `$8` first / last collection date (`YYYY-MM-DD`, inclusive), `$9`
+/// country (ISO 3166-1 alpha-2), `$10` host name, `$11` host NCBI Taxonomy ID, `$12` sample
+/// type. See [`crate::organism::OrganismFilter`].
 pub fn sql_pathogen_count(d: DbDialect) -> String {
     let count_expr = match d {
         DbDialect::Postgres => "COUNT(*)::bigint",
@@ -89,8 +92,33 @@ pub fn sql_pathogen_count(d: DbDialect) -> String {
            AND {amr_contains}
            AND {serotype_clause}
            AND {qscore_clause}
-           AND {dataset_clause}"
+           AND {dataset_clause}
+           AND {sample}",
+        sample = pathogen_sample_clauses(d),
     )
+}
+
+/// Sample-metadata conditions (F1), binds `$7`..`$12` (see [`sql_pathogen_count`]). A row
+/// without the value never matches a filter on it.
+fn pathogen_sample_clauses(d: DbDialect) -> &'static str {
+    match d {
+        DbDialect::Postgres => {
+            "($7::text IS NULL OR collection_date >= $7)
+           AND ($8::text IS NULL OR collection_date <= $8)
+           AND ($9::text IS NULL OR country = $9)
+           AND ($10::text IS NULL OR LOWER(REPLACE(host, '_', ' ')) = LOWER($10))
+           AND ($11::bigint IS NULL OR host_taxon_id = $11)
+           AND ($12::text IS NULL OR sample_type = $12)"
+        }
+        DbDialect::Sqlite => {
+            "($7 IS NULL OR collection_date >= $7)
+           AND ($8 IS NULL OR collection_date <= $8)
+           AND ($9 IS NULL OR country = $9)
+           AND ($10 IS NULL OR LOWER(REPLACE(host, '_', ' ')) = LOWER($10))
+           AND ($11 IS NULL OR host_taxon_id = $11)
+           AND ($12 IS NULL OR sample_type = $12)"
+        }
+    }
 }
 
 /// Dataset visibility for pathogen queries (F11). `$6` is a JSON array of the dataset ids the
@@ -142,7 +170,9 @@ pub fn sql_pathogen_exists(d: DbDialect) -> String {
               AND {serotype_clause}
               AND {qscore_clause}
               AND {dataset_clause}
-         )"
+              AND {sample}
+         )",
+        sample = pathogen_sample_clauses(d),
     )
 }
 

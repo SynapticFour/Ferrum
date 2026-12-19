@@ -237,6 +237,23 @@ pub fn pathogen_filters(params: &BeaconQueryParams) -> Vec<Value> {
     if let Some(q) = params.min_qscore {
         filters.push(json!({ "id": "qScore", "operator": ">=", "value": q }));
     }
+    // Sample metadata (F1). A peer older than v0.5.5 refuses these filters: that shows as a
+    // peer error, never as an unfiltered count.
+    if let Some(d) = params.collection_date_from.as_deref() {
+        filters.push(json!({ "id": "collectionDate", "operator": ">=", "value": d }));
+    }
+    if let Some(d) = params.collection_date_to.as_deref() {
+        filters.push(json!({ "id": "collectionDate", "operator": "<=", "value": d }));
+    }
+    if let Some(c) = params.country.as_deref() {
+        filters.push(json!({ "id": "country", "operator": "=", "value": c }));
+    }
+    if let Some(h) = params.host.as_deref() {
+        filters.push(json!({ "id": "host", "operator": "=", "value": h }));
+    }
+    if let Some(t) = params.sample_type.as_deref() {
+        filters.push(json!({ "id": "sampleType", "operator": "=", "value": t }));
+    }
     filters
 }
 
@@ -289,6 +306,35 @@ mod pathogen_filter_tests {
                 "{old}"
             );
         }
+    }
+
+    #[test]
+    fn sample_metadata_goes_out_as_filters() {
+        let params = BeaconQueryParams {
+            collection_date_from: Some("2024-01-01".into()),
+            collection_date_to: Some("2024-06-30".into()),
+            country: Some("KE".into()),
+            host: Some("NCBITaxon:9606".into()),
+            sample_type: Some("stool".into()),
+            ..Default::default()
+        };
+        let f = pathogen_filters(&params);
+        let ids: Vec<(&str, &str)> = f
+            .iter()
+            .map(|v| (v["id"].as_str().unwrap(), v["operator"].as_str().unwrap()))
+            .collect();
+        assert_eq!(
+            ids,
+            [
+                ("collectionDate", ">="),
+                ("collectionDate", "<="),
+                ("country", "="),
+                ("host", "="),
+                ("sampleType", "=")
+            ]
+        );
+        assert_eq!(f[0]["value"], "2024-01-01");
+        assert_eq!(f[3]["value"], "NCBITaxon:9606");
     }
 
     #[test]

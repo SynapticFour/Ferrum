@@ -284,10 +284,14 @@ Beacon v2 accepts pathogen constraints as Beacon `filters` (full table in [GA4GH
 | AMR gene | `{"id": "amrGene", "operator": "=", "value": "blaNDM-1"}` |
 | serotype | `{"id": "serotype", "operator": "=", "value": "O1"}` |
 | minimum Q-score | `{"id": "qScore", "operator": ">=", "value": 10}` |
+| collected from | `{"id": "collectionDate", "operator": ">=", "value": "2024-01-01"}` |
+| country | `{"id": "country", "operator": "=", "value": "KE"}` |
+| host | `{"id": "host", "operator": "=", "value": "NCBITaxon:9606"}` |
+| sample type | `{"id": "sampleType", "operator": "=", "value": "stool"}` |
 
 `organism` matches without regard to case, and underscores count as spaces: `Vibrio_cholerae` finds `Vibrio cholerae`. A value of `NCBITaxon:666` (or `taxid:666`, or `666`) matches the NCBI Taxonomy ID stored with the annotation instead of the name. There is no partial matching: `Vibrio` does not find `Vibrio cholerae`. Outbreak policies compare `trigger_pathogen` the same way.
 
-`amrGene`, `serotype` and virulence factors are set per DRS object through `POST /api/v1/ingest/pathogen-annotations` ([INGEST-LAB-KIT.md](INGEST-LAB-KIT.md)); the ONT ingest routes only set `organism` and the Q-score.
+`amrGene`, `serotype`, virulence factors and the sample metadata (collection date, country, host, sample type) are set per DRS object through `POST /api/v1/ingest/pathogen-annotations` ([INGEST-LAB-KIT.md](INGEST-LAB-KIT.md)); the ONT ingest routes only set `organism` and the Q-score.
 
 Human genomics queries **without** these fields behave exactly as before. Meta-schema extension: [`crates/ferrum-beacon/schemas/pathogen-extension.json`](../crates/ferrum-beacon/schemas/pathogen-extension.json).
 

@@ -3,7 +3,7 @@
 //! v0.5.3 migrated. SQLite always; Postgres when `FERRUM_TEST_PG_URL` names an empty
 //! database (CI's Postgres jobs, or a local server).
 
-use ferrum_core::migrate::{run_crate_migrations, run_migrator};
+use ferrum_core::migrate::{run_crate_migrations, run_migrator, run_shared_migrations};
 use ferrum_core::FerrumPool;
 use sqlx::migrate::Migrator;
 
@@ -42,6 +42,29 @@ async fn table_exists(pool: &FerrumPool) -> bool {
     n == 1
 }
 
+/// Columns the first shared-table migration (F1, `20261219000001`) adds.
+async fn pathogen_sample_columns(pool: &FerrumPool) -> Vec<String> {
+    let mut cols: Vec<String> = match pool {
+        FerrumPool::Sqlite(p) => sqlx::query_scalar(
+            "SELECT name FROM pragma_table_info('pathogen_annotations')
+             WHERE name IN ('collection_date','country','host','host_taxon_id','sample_type')",
+        )
+        .fetch_all(p)
+        .await
+        .unwrap(),
+        FerrumPool::Postgres(p) => sqlx::query_scalar(
+            "SELECT column_name::text FROM information_schema.columns
+             WHERE table_name = 'pathogen_annotations'
+               AND column_name IN ('collection_date','country','host','host_taxon_id','sample_type')",
+        )
+        .fetch_all(p)
+        .await
+        .unwrap(),
+    };
+    cols.sort();
+    cols
+}
+
 async fn check(pool: FerrumPool) {
     // 1. A database as v0.5.3 left it: the baseline, run the way v0.5.3 ran it.
     let v053 = baseline(&pool);
@@ -52,16 +75,40 @@ async fn check(pool: FerrumPool) {
         ferrum_core::migrate::BASELINE_LAST_VERSION
     );
 
-    // 2. The new start sequence (baseline, then every crate's set) changes nothing.
+    // 2. The new start sequence: baseline, shared-table set, every crate's set. It keeps
+    //    the baseline's recorded checksums and adds only versions after the baseline.
     run_migrator(&pool, baseline(&pool)).await.unwrap();
+    run_shared_migrations(&pool).await.unwrap();
     run_crate_migrations(&pool, ferrum_gateway::crate_migration_sets())
         .await
         .unwrap();
+    let upgraded = applied(&pool).await;
     assert_eq!(
-        applied(&pool).await,
-        before,
-        "upgrade must not touch the schema"
+        &upgraded[..before.len()],
+        &before[..],
+        "upgrade must not touch the baseline"
     );
+    assert!(upgraded[before.len()..]
+        .iter()
+        .all(|(v, _)| *v > ferrum_core::migrate::BASELINE_LAST_VERSION));
+    assert!(upgraded.iter().any(|(v, _)| *v == 20261219000001));
+    assert_eq!(
+        pathogen_sample_columns(&pool).await,
+        [
+            "collection_date",
+            "country",
+            "host",
+            "host_taxon_id",
+            "sample_type"
+        ]
+    );
+    // Running the whole sequence again changes nothing.
+    run_migrator(&pool, baseline(&pool)).await.unwrap();
+    run_shared_migrations(&pool).await.unwrap();
+    run_crate_migrations(&pool, ferrum_gateway::crate_migration_sets())
+        .await
+        .unwrap();
+    assert_eq!(applied(&pool).await, upgraded);
 
     // 3. A crate adds a migration after the baseline: it runs, and the baseline still
     //    starts afterwards (it would refuse without ignore_missing).
@@ -86,16 +133,17 @@ async fn check(pool: FerrumPool) {
     run_migrator(&pool, Migrator::new(dir.path()).await.unwrap())
         .await
         .unwrap();
-    assert_eq!(applied(&pool).await.len(), before.len() + 1);
+    assert_eq!(applied(&pool).await.len(), upgraded.len() + 1);
 
     // 5. Why ignore_missing: run strictly, as v0.5.3 did, the baseline refuses a database
     //    that carries a crate's version. Last, because a failed run on Postgres keeps its
     //    advisory lock on that connection.
     let strict = baseline(&pool);
     let err = pool.run_migrations(strict).await.unwrap_err();
+    let msg = err.to_string();
     assert!(
-        err.to_string().contains("20991231000001"),
-        "without ignore_missing the baseline refuses: {err}"
+        msg.contains("20991231000001") || msg.contains("20261219000001"),
+        "without ignore_missing the baseline refuses a version after it: {err}"
     );
 }
 

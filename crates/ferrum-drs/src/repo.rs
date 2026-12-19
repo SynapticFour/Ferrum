@@ -1778,6 +1778,40 @@ impl DrsRepo {
         Ok((id, false))
     }
 
+    /// Set the sample metadata of a pathogen annotation (F1). Fields given as `None` keep
+    /// their stored value. Values must already be normalized (see
+    /// [`crate::types::PathogenSampleMetadata`]).
+    pub async fn set_pathogen_sample_metadata(
+        &self,
+        annotation_id: &str,
+        meta: &crate::types::PathogenSampleMetadata,
+    ) -> Result<()> {
+        if meta.is_empty() {
+            return Ok(());
+        }
+        pool_query!(self, |p| {
+            sqlx::query(
+                "UPDATE pathogen_annotations
+                 SET collection_date = COALESCE($2, collection_date),
+                     country = COALESCE($3, country),
+                     host = COALESCE($4, host),
+                     host_taxon_id = COALESCE($5, host_taxon_id),
+                     sample_type = COALESCE($6, sample_type)
+                 WHERE id = $1",
+            )
+            .bind(annotation_id)
+            .bind(meta.collection_date.as_deref())
+            .bind(meta.country.as_deref())
+            .bind(meta.host.as_deref())
+            .bind(meta.host_taxon_id)
+            .bind(meta.sample_type.as_deref())
+            .execute(p)
+            .await?;
+            Ok::<(), DrsError>(())
+        })?;
+        Ok(())
+    }
+
     /// Object metadata needed for publish-side Beacon indexing.
     pub async fn get_object_publish_info(
         &self,

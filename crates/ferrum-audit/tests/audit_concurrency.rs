@@ -27,6 +27,9 @@ async fn concurrent_appends_keep_chain_valid() {
         .run(&pool)
         .await
         .unwrap();
+    ferrum_core::migrate::run_shared_migrations(&ferrum_core::FerrumPool::Sqlite(pool.clone()))
+        .await
+        .expect("shared migrations");
     let audit = Arc::new(ResidencyAuditLog::new(FerrumPool::Sqlite(pool)));
     let trials = 20u32;
     let writers = 8u32;

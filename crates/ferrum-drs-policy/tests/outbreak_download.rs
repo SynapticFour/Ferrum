@@ -22,6 +22,9 @@ async fn outbreak_drs_state() -> (AppState, Arc<OutbreakService>) {
         .run(&pool)
         .await
         .expect("migrate");
+    ferrum_core::migrate::run_shared_migrations(&ferrum_core::FerrumPool::Sqlite(pool.clone()))
+        .await
+        .expect("shared migrations");
     let fp = FerrumPool::Sqlite(pool);
     let repo = Arc::new(DrsRepo::new(fp.clone(), "localhost".into()));
     let tmp = tempfile::tempdir().unwrap();

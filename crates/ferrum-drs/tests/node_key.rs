@@ -20,6 +20,9 @@ async fn state(key_dir: Option<PathBuf>, root: &std::path::Path) -> AppState {
         .run(&pool)
         .await
         .expect("migrate");
+    ferrum_core::migrate::run_shared_migrations(&ferrum_core::FerrumPool::Sqlite(pool.clone()))
+        .await
+        .expect("shared migrations");
     let fp = FerrumPool::Sqlite(pool);
     let storage = Arc::new(LocalStorage::new(root).expect("storage"));
     AppState {

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 use crate::error::Result;
+use crate::handlers::PathogenFilterParams;
 use ferrum_core::{
     chromosomes_json, sql_beacon_variant_count_coord, sql_beacon_variant_count_exact,
     sql_beacon_variant_exists_coord, sql_beacon_variant_exists_exact, sql_beacon_variant_match_ids,
@@ -304,42 +305,26 @@ impl BeaconRepo {
     /// Pathogen annotation existence (multi-organism Beacon).
     pub async fn pathogen_exists(
         &self,
-        organism: Option<&str>,
-        amr_gene: Option<&str>,
-        serotype: Option<&str>,
-        min_qscore: Option<f32>,
+        p: &PathogenFilterParams,
         visible_datasets: &[String],
     ) -> Result<bool> {
-        // A name that normalizes to nothing matches no annotation.
-        let filter = organism.map(OrganismFilter::parse);
-        if matches!(filter, Some(None)) {
+        let Some(b) = PathogenBinds::new(p, visible_datasets) else {
             return Ok(false);
-        }
-        let (organism, taxon_id) = OrganismFilter::binds(filter.flatten().as_ref());
+        };
         let row: (bool,) = match &self.pool {
-            FerrumPool::Postgres(p) => {
-                sqlx::query_as(sqlx::AssertSqlSafe(sql_pathogen_exists(
+            FerrumPool::Postgres(pool) => {
+                b.bind(sqlx::query_as(sqlx::AssertSqlSafe(sql_pathogen_exists(
                     DbDialect::Postgres,
-                )))
-                .bind(organism.as_deref())
-                .bind(amr_gene)
-                .bind(serotype)
-                .bind(min_qscore)
-                .bind(taxon_id)
-                .bind(visible_json(visible_datasets))
-                .fetch_one(p)
+                ))))
+                .fetch_one(pool)
                 .await?
             }
-            FerrumPool::Sqlite(p) => {
-                sqlx::query_as(sqlx::AssertSqlSafe(sql_pathogen_exists(DbDialect::Sqlite)))
-                    .bind(organism.as_deref())
-                    .bind(amr_gene)
-                    .bind(serotype)
-                    .bind(min_qscore)
-                    .bind(taxon_id)
-                    .bind(visible_json(visible_datasets))
-                    .fetch_one(p)
-                    .await?
+            FerrumPool::Sqlite(pool) => {
+                b.bind(sqlx::query_as(sqlx::AssertSqlSafe(sql_pathogen_exists(
+                    DbDialect::Sqlite,
+                ))))
+                .fetch_one(pool)
+                .await?
             }
         };
         Ok(row.0)
@@ -368,40 +353,26 @@ impl BeaconRepo {
     /// Pathogen annotation count.
     pub async fn pathogen_count(
         &self,
-        organism: Option<&str>,
-        amr_gene: Option<&str>,
-        serotype: Option<&str>,
-        min_qscore: Option<f32>,
+        p: &PathogenFilterParams,
         visible_datasets: &[String],
     ) -> Result<i64> {
-        // A name that normalizes to nothing matches no annotation.
-        let filter = organism.map(OrganismFilter::parse);
-        if matches!(filter, Some(None)) {
+        let Some(b) = PathogenBinds::new(p, visible_datasets) else {
             return Ok(0);
-        }
-        let (organism, taxon_id) = OrganismFilter::binds(filter.flatten().as_ref());
+        };
         let row: (i64,) = match &self.pool {
-            FerrumPool::Postgres(p) => {
-                sqlx::query_as(sqlx::AssertSqlSafe(sql_pathogen_count(DbDialect::Postgres)))
-                    .bind(organism.as_deref())
-                    .bind(amr_gene)
-                    .bind(serotype)
-                    .bind(min_qscore)
-                    .bind(taxon_id)
-                    .bind(visible_json(visible_datasets))
-                    .fetch_one(p)
-                    .await?
+            FerrumPool::Postgres(pool) => {
+                b.bind(sqlx::query_as(sqlx::AssertSqlSafe(sql_pathogen_count(
+                    DbDialect::Postgres,
+                ))))
+                .fetch_one(pool)
+                .await?
             }
-            FerrumPool::Sqlite(p) => {
-                sqlx::query_as(sqlx::AssertSqlSafe(sql_pathogen_count(DbDialect::Sqlite)))
-                    .bind(organism.as_deref())
-                    .bind(amr_gene)
-                    .bind(serotype)
-                    .bind(min_qscore)
-                    .bind(taxon_id)
-                    .bind(visible_json(visible_datasets))
-                    .fetch_one(p)
-                    .await?
+            FerrumPool::Sqlite(pool) => {
+                b.bind(sqlx::query_as(sqlx::AssertSqlSafe(sql_pathogen_count(
+                    DbDialect::Sqlite,
+                ))))
+                .fetch_one(pool)
+                .await?
             }
         };
         Ok(row.0)
@@ -498,6 +469,77 @@ impl BeaconRepo {
             }
         }
         Ok(())
+    }
+}
+
+/// SQL parameters `$1`..`$12` of the pathogen queries (see `ferrum_core::sql_pathogen_count`).
+struct PathogenBinds {
+    organism: Option<String>,
+    amr_gene: Option<String>,
+    serotype: Option<String>,
+    min_qscore: Option<f32>,
+    taxon_id: Option<i64>,
+    visible: String,
+    date_from: Option<String>,
+    date_to: Option<String>,
+    country: Option<String>,
+    host: Option<String>,
+    host_taxon_id: Option<i64>,
+    sample_type: Option<String>,
+}
+
+impl PathogenBinds {
+    /// `None` when a name filter normalizes to nothing: such a filter matches no annotation.
+    fn new(p: &PathogenFilterParams, visible_datasets: &[String]) -> Option<Self> {
+        let organism = match p.organism.as_deref().map(OrganismFilter::parse) {
+            Some(None) => return None,
+            other => other.flatten(),
+        };
+        let host = match p.host.as_deref().map(OrganismFilter::parse) {
+            Some(None) => return None,
+            other => other.flatten(),
+        };
+        let (organism, taxon_id) = OrganismFilter::binds(organism.as_ref());
+        let (host, host_taxon_id) = OrganismFilter::binds(host.as_ref());
+        Some(Self {
+            organism,
+            amr_gene: p.amr_gene.clone(),
+            serotype: p.serotype.clone(),
+            min_qscore: p.min_qscore,
+            taxon_id,
+            visible: visible_json(visible_datasets),
+            date_from: p.collection_date_from.clone(),
+            date_to: p.collection_date_to.clone(),
+            country: p.country.clone(),
+            host,
+            host_taxon_id,
+            sample_type: p.sample_type.clone(),
+        })
+    }
+
+    fn bind<'q, DB, O>(
+        self,
+        q: sqlx::query::QueryAs<'q, DB, O, <DB as sqlx::Database>::Arguments>,
+    ) -> sqlx::query::QueryAs<'q, DB, O, <DB as sqlx::Database>::Arguments>
+    where
+        DB: sqlx::Database,
+        Option<String>: sqlx::Encode<'q, DB> + sqlx::Type<DB>,
+        Option<f32>: sqlx::Encode<'q, DB> + sqlx::Type<DB>,
+        Option<i64>: sqlx::Encode<'q, DB> + sqlx::Type<DB>,
+        String: sqlx::Encode<'q, DB> + sqlx::Type<DB>,
+    {
+        q.bind(self.organism)
+            .bind(self.amr_gene)
+            .bind(self.serotype)
+            .bind(self.min_qscore)
+            .bind(self.taxon_id)
+            .bind(self.visible)
+            .bind(self.date_from)
+            .bind(self.date_to)
+            .bind(self.country)
+            .bind(self.host)
+            .bind(self.host_taxon_id)
+            .bind(self.sample_type)
     }
 }
 

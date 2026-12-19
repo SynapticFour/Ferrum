@@ -4,7 +4,11 @@
 //! Spec form, Beacon v2 `filters`:
 //! - ontology filter `{ "id": "NCBITaxon:666" }` (GET: `filters=NCBITaxon:666`) for the organism;
 //! - alphanumeric filters `{ "id": "organism" | "amrGene" | "serotype", "operator": "=", "value": "…" }`
-//!   and `{ "id": "qScore", "operator": ">=", "value": 12 }`.
+//!   and `{ "id": "qScore", "operator": ">=", "value": 12 }`;
+//! - sample metadata (F1): `collectionDate` with `=`, `>=`, `>`, `<=`, `<` and an ISO day
+//!   `YYYY-MM-DD` (several filters narrow one inclusive range), `country` (ISO 3166-1
+//!   alpha-2), `host` (name or `NCBITaxon:<id>`; not an ontology filter, because a bare
+//!   `NCBITaxon` filter means the pathogen) and `sampleType`, each with `=`.
 //!
 //! The v0.4.x legacy form (`requestParameters` / GET fields `organism`, `amrGene`,
 //! `serotype`, `minQscore`, filter id `PathoGenFilter`) was removed in v0.5.0 (G7).
@@ -26,6 +30,22 @@ pub const ALPHANUMERIC_TERMS: &[(&str, &str)] = &[
     (
         "qScore",
         "Minimum ONT read Q-score of the sequencing run (operator >= or >)",
+    ),
+    (
+        "collectionDate",
+        "Sample collection day YYYY-MM-DD (operators =, >=, >, <=, <)",
+    ),
+    (
+        "country",
+        "Country of collection, ISO 3166-1 alpha-2, e.g. KE (operator =)",
+    ),
+    (
+        "host",
+        "Host organism name or NCBITaxon:<id>, e.g. NCBITaxon:9606 (operator =)",
+    ),
+    (
+        "sampleType",
+        "Sample type, e.g. stool, blood, environmental water (operator =)",
     ),
 ];
 
@@ -92,6 +112,36 @@ fn merge_from_beacon_filter(
                 _ => out.serotype = Some(value),
             }
         }
+        "collectionDate" => merge_collection_date(out, f, op)?,
+        "country" => {
+            require_eq(f, op)?;
+            let raw = text_value(f)?;
+            out.country = Some(ferrum_core::normalize_country(&raw).ok_or_else(|| {
+                BeaconError::Validation(
+                    "filter 'country' needs an ISO 3166-1 alpha-2 code, e.g. KE".into(),
+                )
+            })?);
+        }
+        "host" => {
+            require_eq(f, op)?;
+            let raw = text_value(f)?;
+            out.host = Some(match ferrum_core::OrganismFilter::parse(&raw) {
+                Some(ferrum_core::OrganismFilter::Taxon(t)) => format!("NCBITaxon:{t}"),
+                Some(ferrum_core::OrganismFilter::Name(n)) => n,
+                None => {
+                    return Err(BeaconError::Validation(
+                        "filter 'host' needs a name or NCBITaxon:<id>".into(),
+                    ))
+                }
+            });
+        }
+        "sampleType" => {
+            require_eq(f, op)?;
+            let raw = text_value(f)?;
+            out.sample_type = Some(ferrum_core::normalize_sample_type(&raw).ok_or_else(|| {
+                BeaconError::Validation("filter 'sampleType' needs a text value".into())
+            })?);
+        }
         "qScore" => {
             if op != ">=" && op != ">" {
                 return Err(BeaconError::Validation(
@@ -104,6 +154,65 @@ fn merge_from_beacon_filter(
             return Err(BeaconError::Validation(format!(
                 "unsupported alphanumeric filter '{other}'; see /filtering_terms"
             )))
+        }
+    }
+    Ok(())
+}
+
+fn require_eq(f: &BeaconFilter, op: &str) -> Result<(), BeaconError> {
+    if op == "=" {
+        Ok(())
+    } else {
+        Err(BeaconError::Validation(format!(
+            "filter '{}' supports operator '=' only",
+            f.id
+        )))
+    }
+}
+
+/// Narrow the inclusive collection-day range. `>` and `<` move the bound by one day.
+fn merge_collection_date(
+    out: &mut PathogenFilterParams,
+    f: &BeaconFilter,
+    op: &str,
+) -> Result<(), BeaconError> {
+    let raw = text_value(f)?;
+    let day = ferrum_core::parse_collection_date(&raw).ok_or_else(|| {
+        BeaconError::Validation(
+            "filter 'collectionDate' needs a full ISO 8601 date YYYY-MM-DD".into(),
+        )
+    })?;
+    let (from, to) = match op {
+        "=" => (Some(day), Some(day)),
+        ">=" => (Some(day), None),
+        ">" => (day.next_day(), None),
+        "<=" => (None, Some(day)),
+        "<" => (None, day.previous_day()),
+        _ => {
+            return Err(BeaconError::Validation(
+                "filter 'collectionDate' supports operators =, >=, >, <= and <".into(),
+            ))
+        }
+    };
+    if let Some(d) = from {
+        let d = ferrum_core::format_collection_date(d);
+        // ISO days compare correctly as text.
+        if out
+            .collection_date_from
+            .as_deref()
+            .is_none_or(|cur| d.as_str() > cur)
+        {
+            out.collection_date_from = Some(d);
+        }
+    }
+    if let Some(d) = to {
+        let d = ferrum_core::format_collection_date(d);
+        if out
+            .collection_date_to
+            .as_deref()
+            .is_none_or(|cur| d.as_str() < cur)
+        {
+            out.collection_date_to = Some(d);
         }
     }
     Ok(())
@@ -152,7 +261,15 @@ pub fn filters_from_get_param(raw: Option<&str>) -> Vec<BeaconFilterExpr> {
 }
 
 pub fn has_pathogen_params(p: &PathogenFilterParams) -> bool {
-    p.organism.is_some() || p.amr_gene.is_some() || p.serotype.is_some() || p.min_qscore.is_some()
+    p.organism.is_some()
+        || p.amr_gene.is_some()
+        || p.serotype.is_some()
+        || p.min_qscore.is_some()
+        || p.collection_date_from.is_some()
+        || p.collection_date_to.is_some()
+        || p.country.is_some()
+        || p.host.is_some()
+        || p.sample_type.is_some()
 }
 
 #[cfg(test)]
@@ -240,5 +357,88 @@ mod tests {
     fn get_filters_split_on_commas() {
         let f = filters_from_get_param(Some("NCBITaxon:666, ,NCBITaxon:5833"));
         assert_eq!(f.len(), 2);
+    }
+
+    #[test]
+    fn sample_metadata_filters_parse_and_normalize() {
+        let p = merge_pathogen_params(
+            PathogenFilterParams::default(),
+            &[
+                alnum("country", "=", serde_json::json!("ke")),
+                alnum("host", "=", serde_json::json!("Homo_sapiens")),
+                alnum("sampleType", "=", serde_json::json!(" Stool ")),
+            ],
+        )
+        .unwrap();
+        assert_eq!(p.country.as_deref(), Some("KE"));
+        assert_eq!(p.host.as_deref(), Some("Homo sapiens"));
+        assert_eq!(p.sample_type.as_deref(), Some("stool"));
+        assert!(has_pathogen_params(&p));
+
+        let p = merge_pathogen_params(
+            PathogenFilterParams::default(),
+            &[alnum("host", "=", serde_json::json!("NCBITaxon:9606"))],
+        )
+        .unwrap();
+        assert_eq!(p.host.as_deref(), Some("NCBITaxon:9606"));
+        // A host filter does not set the pathogen organism.
+        assert_eq!(p.organism, None);
+    }
+
+    #[test]
+    fn collection_date_filters_narrow_one_inclusive_range() {
+        let p = merge_pathogen_params(
+            PathogenFilterParams::default(),
+            &[
+                alnum("collectionDate", ">=", serde_json::json!("2024-01-01")),
+                alnum("collectionDate", ">", serde_json::json!("2024-02-29")),
+                alnum("collectionDate", "<", serde_json::json!("2024-06-01")),
+                alnum("collectionDate", "<=", serde_json::json!("2024-12-31")),
+            ],
+        )
+        .unwrap();
+        assert_eq!(p.collection_date_from.as_deref(), Some("2024-03-01"));
+        assert_eq!(p.collection_date_to.as_deref(), Some("2024-05-31"));
+
+        let p = merge_pathogen_params(
+            PathogenFilterParams::default(),
+            &[alnum(
+                "collectionDate",
+                "=",
+                serde_json::json!("2024-03-07"),
+            )],
+        )
+        .unwrap();
+        assert_eq!(p.collection_date_from.as_deref(), Some("2024-03-07"));
+        assert_eq!(p.collection_date_to.as_deref(), Some("2024-03-07"));
+    }
+
+    #[test]
+    fn sample_metadata_filters_refuse_bad_values() {
+        for f in [
+            alnum("collectionDate", ">=", serde_json::json!("2024-03")),
+            alnum("collectionDate", "!", serde_json::json!("2024-03-01")),
+            alnum("country", "=", serde_json::json!("Kenya")),
+            alnum("country", ">=", serde_json::json!("KE")),
+            alnum("host", "=", serde_json::json!("   ")),
+            alnum("sampleType", "<", serde_json::json!("stool")),
+        ] {
+            assert!(
+                merge_pathogen_params(PathogenFilterParams::default(), std::slice::from_ref(&f))
+                    .is_err(),
+                "{f:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn sample_metadata_terms_are_listed() {
+        for id in ["collectionDate", "country", "host", "sampleType"] {
+            assert!(ALPHANUMERIC_TERMS.iter().any(|(t, _)| *t == id), "{id}");
+            assert!(is_pathogen_filter(&BeaconFilter {
+                operator: Some("=".into()),
+                ..BeaconFilter::with_id(id)
+            }));
+        }
     }
 }

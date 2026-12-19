@@ -26,6 +26,9 @@ async fn encrypted_app() -> (AppState, tempfile::TempDir, String) {
         .run(&pool)
         .await
         .expect("migrate");
+    ferrum_core::migrate::run_shared_migrations(&ferrum_core::FerrumPool::Sqlite(pool.clone()))
+        .await
+        .expect("shared migrations");
     let fp = FerrumPool::Sqlite(pool);
     let repo = Arc::new(ferrum_drs::repo::DrsRepo::new(
         fp.clone(),
@@ -205,6 +208,9 @@ async fn each_object_opens_with_the_server_key_stored_on_that_object() {
         .run(&pool)
         .await
         .expect("migrate");
+    ferrum_core::migrate::run_shared_migrations(&ferrum_core::FerrumPool::Sqlite(pool.clone()))
+        .await
+        .expect("shared migrations");
     let repo = Arc::new(ferrum_drs::repo::DrsRepo::new(
         FerrumPool::Sqlite(pool),
         "localhost".into(),

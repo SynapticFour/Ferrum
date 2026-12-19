@@ -269,6 +269,16 @@ pub struct PathogenFilterParams {
     pub amr_gene: Option<String>,
     pub serotype: Option<String>,
     pub min_qscore: Option<f32>,
+    /// First collection day, inclusive (`YYYY-MM-DD`; F1).
+    pub collection_date_from: Option<String>,
+    /// Last collection day, inclusive (`YYYY-MM-DD`; F1).
+    pub collection_date_to: Option<String>,
+    /// ISO 3166-1 alpha-2, upper case (F1).
+    pub country: Option<String>,
+    /// Host name or `NCBITaxon:<id>` (F1).
+    pub host: Option<String>,
+    /// Lower case (F1).
+    pub sample_type: Option<String>,
 }
 
 /// Beacon identifier (reverse domain), used in `meta.beaconId` and `/info`.
@@ -818,29 +828,11 @@ async fn run_pathogen_query(
     }
     let mut resp = match gran {
         VariantGranularity::Boolean => {
-            let exists = state
-                .repo
-                .pathogen_exists(
-                    organism,
-                    p.amr_gene.as_deref(),
-                    p.serotype.as_deref(),
-                    p.min_qscore,
-                    visible_datasets,
-                )
-                .await?;
+            let exists = state.repo.pathogen_exists(p, visible_datasets).await?;
             VariantQueryResponse::from_parts(meta, Some(exists), None)
         }
         VariantGranularity::Count => {
-            let count = state
-                .repo
-                .pathogen_count(
-                    organism,
-                    p.amr_gene.as_deref(),
-                    p.serotype.as_deref(),
-                    p.min_qscore,
-                    visible_datasets,
-                )
-                .await?;
+            let count = state.repo.pathogen_count(p, visible_datasets).await?;
             VariantQueryResponse::from_parts(meta, None, Some(count))
         }
     };
@@ -965,6 +957,11 @@ async fn g_variants(
         amr_gene: pathogen.amr_gene.clone(),
         serotype: pathogen.serotype.clone(),
         min_qscore: pathogen.min_qscore,
+        collection_date_from: pathogen.collection_date_from.clone(),
+        collection_date_to: pathogen.collection_date_to.clone(),
+        country: pathogen.country.clone(),
+        host: pathogen.host.clone(),
+        sample_type: pathogen.sample_type.clone(),
     };
 
     let mut resp = crate::federation::maybe_federate_get(

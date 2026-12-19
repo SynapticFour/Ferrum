@@ -14,16 +14,50 @@
         },
         "amr_genes": {
           "type": "array",
-          "items": { "type": "string" }
+          "items": {
+            "type": "string"
+          }
         },
-        "serotype": { "type": "string" },
+        "serotype": {
+          "type": "string"
+        },
         "virulence_factors": {
           "type": "array",
-          "items": { "type": "string" }
+          "items": {
+            "type": "string"
+          }
         },
-        "ont_qscore_min": { "type": "number" }
+        "ont_qscore_min": {
+          "type": "number"
+        },
+        "collection_date": {
+          "type": "string",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+          "description": "Collection day, ISO 8601 (YYYY-MM-DD)"
+        },
+        "country": {
+          "type": "string",
+          "pattern": "^[A-Z]{2}$",
+          "description": "Country of collection, ISO 3166-1 alpha-2"
+        },
+        "host": {
+          "type": "string",
+          "description": "Host organism name"
+        },
+        "host_taxon_id": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Host NCBI Taxonomy ID"
+        },
+        "sample_type": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "Sample type in lower case, e.g. stool"
+        }
       },
-      "required": ["organism"]
+      "required": [
+        "organism"
+      ]
     }
   }
 }

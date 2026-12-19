@@ -15,6 +15,9 @@ async fn seeded_pool() -> FerrumPool {
         .run(&pool)
         .await
         .expect("migrate");
+    ferrum_core::migrate::run_shared_migrations(&ferrum_core::FerrumPool::Sqlite(pool.clone()))
+        .await
+        .expect("shared migrations");
 
     sqlx::query(
         "INSERT INTO beacon_datasets (id, name, description, assembly_id) VALUES ('ds-hg38', 'Human', 'test', 'GRCh38')",

@@ -13,6 +13,9 @@ async fn sqlite_service(policies: Vec<OutbreakPolicy>) -> OutbreakService {
         .run(&pool)
         .await
         .expect("migrate");
+    ferrum_core::migrate::run_shared_migrations(&ferrum_core::FerrumPool::Sqlite(pool.clone()))
+        .await
+        .expect("shared migrations");
     OutbreakService::new(
         ferrum_core::FerrumPool::Sqlite(pool),
         OutbreakConfig {
@@ -96,6 +99,9 @@ async fn test_outbreak_audit_immutable_no_delete() {
         .run(&pool)
         .await
         .expect("migrate");
+    ferrum_core::migrate::run_shared_migrations(&ferrum_core::FerrumPool::Sqlite(pool.clone()))
+        .await
+        .expect("shared migrations");
     sqlx::query(
         "INSERT INTO outbreak_audit (policy_name, action, actor) VALUES ('p', 'activate', 'a')",
     )
@@ -260,6 +266,9 @@ async fn test_emergency_access_by_affiliation() {
         .run(&pool)
         .await
         .unwrap();
+    ferrum_core::migrate::run_shared_migrations(&ferrum_core::FerrumPool::Sqlite(pool.clone()))
+        .await
+        .expect("shared migrations");
     let svc = ferrum_outbreak::OutbreakService::new(
         ferrum_core::FerrumPool::Sqlite(pool),
         ferrum_core::OutbreakConfig {

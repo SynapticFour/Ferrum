@@ -69,6 +69,7 @@ impl Database for SqliteStorage {
             m.set_ignore_missing(true);
             m.run(p).await?;
         }
+        ferrum_core::migrate::run_shared_migrations(&self.pool).await?;
         Ok(())
     }
 }
@@ -107,6 +108,7 @@ impl Database for PostgresStorage {
             m.set_ignore_missing(true);
             m.run(p).await?;
         }
+        ferrum_core::migrate::run_shared_migrations(&self.pool).await?;
         Ok(())
     }
 }

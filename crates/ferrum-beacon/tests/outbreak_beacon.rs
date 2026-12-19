@@ -16,6 +16,9 @@ async fn outbreak_beacon_app() -> axum::Router {
         .run(&pool)
         .await
         .expect("migrate");
+    ferrum_core::migrate::run_shared_migrations(&ferrum_core::FerrumPool::Sqlite(pool.clone()))
+        .await
+        .expect("shared migrations");
     let fp = FerrumPool::Sqlite(pool.clone());
     let repo = BeaconRepo::new(fp.clone());
     repo.insert_pathogen_annotation("mpox1", "Monkeypox_virus", &[], None, None, None, None)
@@ -104,6 +107,9 @@ async fn emergency_recipient_sees_controlled_pathogen_dataset() {
         .run(&pool)
         .await
         .expect("migrate");
+    ferrum_core::migrate::run_shared_migrations(&ferrum_core::FerrumPool::Sqlite(pool.clone()))
+        .await
+        .expect("shared migrations");
     sqlx::query(
         "INSERT INTO beacon_datasets (id, name, description, access_level)
          VALUES ('ds-mpox', 'Mpox', 'test', 'controlled')",
