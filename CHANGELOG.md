@@ -4,6 +4,16 @@ All notable changes to this project will be documented in this file. The format 
 
 ## [Unreleased]
 
+### Security
+
+- **Quickstart publishes on 127.0.0.1.** `deploy/docker-compose.yml` and the ga4gh-infra overlay publish their ports on `${FERRUM_PUBLISH_ADDR:-127.0.0.1}` instead of all addresses. `make demo` runs `deploy/scripts/quickstart-preflight.sh` first: with any non-loopback `FERRUM_PUBLISH_ADDR` it refuses to start unless `FERRUM_AUTH__REQUIRE_AUTH=true` and `POSTGRES_PASSWORD`, `S3_SECRET_KEY` and `KEYCLOAK_ADMIN_PASSWORD` differ from the development defaults. Local use keeps the development defaults, so existing volumes keep working. The TES stack (`make up-tes`) still publishes on all addresses by default, because its task containers reach the gateway through `host.docker.internal`.
+- **crypt4gh-rs bump workflow pinned to a commit.** `.github/workflows/crypt4gh-rs-bump.yml` calls the reusable workflow at `9bd54607…` instead of `@main`; that job runs with `contents: write`. The reusable workflow still fetches its script from crypt4gh-rs `main`; pinning that too is a follow-up in crypt4gh-rs.
+
+### Documentation
+
+- **`LICENSING-HISTORY.md` names the commits.** Last BUSL-1.1 release `v0.3.10` (`0bc901bf…`), relicensing commit `1642a36f…`, first Apache-2.0 release `v0.3.11` (`4a558d7a…`), each with the sha256 of its `LICENSE`, and a note that `main` starts at `93787c4e…` (`v0.3.26`).
+- **CI comments match the triggers.** CI runs on `workflow_dispatch` only; comments that still spoke of PR and main-push runs are corrected, and the `on:` block says that `rust-toolchain.toml` pins 1.100.0.
+
 ## [0.5.4] - 2026-12-19
 
 Tag `v0.5.4`. ADR-043 phase 3 is complete: every GA4GH standard crate depends only on `ferrum-core` (plus storage and Crypt4GH), `ferrum-core` holds only the shared base and the hook traits, every feature across standards is its own crate behind a hook, and migrations go into the crate that owns the tables after a frozen baseline. CI proves all of it (`ci-pure-crates.sh`, `ci-migrations.sh`, the three profile lanes). Feature work resumes.

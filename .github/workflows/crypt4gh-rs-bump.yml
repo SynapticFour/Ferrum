@@ -14,9 +14,13 @@ permissions:
 
 jobs:
   bump:
-    uses: SynapticFour/crypt4gh-rs/.github/workflows/bump-consumer.yml@main
-    # Fine-grained token so the bump PR starts this repository's pull_request CI.
-    # Without the secret the reusable workflow falls back to GITHUB_TOKEN.
+    # Pinned to a reviewed commit of crypt4gh-rs (main, 2026-12-16): this job runs
+    # with contents: write. Move the SHA deliberately after reviewing the change.
+    uses: SynapticFour/crypt4gh-rs/.github/workflows/bump-consumer.yml@9bd546078180fafe6fefb4c4c39b52a52db2d63e
+    # Optional fine-grained token for the push and the PR. CI here is
+    # workflow_dispatch only, so the bump PR does not start CI by itself; run CI
+    # on its branch before merging. Without the secret the reusable workflow
+    # falls back to GITHUB_TOKEN.
     secrets:
       token: ${{ secrets.CRYPT4GH_BUMP_TOKEN }}
     with:

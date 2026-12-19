@@ -1,5 +1,9 @@
 name: CI
 
+# Manual runs only (owner decision): run this workflow on a branch before merging.
+# The `push` branches in job conditions below are dormant while no push trigger exists.
+# Toolchain: dtolnay/rust-toolchain@stable installs rustup; rust-toolchain.toml pins
+# 1.100.0, and cargo uses that pin.
 on:
   workflow_dispatch:
 
@@ -265,7 +269,7 @@ jobs:
       - run: cargo check -p ferrum-core --features libdeflate
       - run: cargo check -p ferrum-meta-connect
 
-  # ARM + size budget: main / manual only (PR already covered by rust job on x86).
+  # ARM + size budget: manual runs (the main-push condition is dormant, see `on:`).
   build-arm64:
     if: |
       github.actor != 'dependabot[bot]' &&
@@ -345,7 +349,7 @@ jobs:
         working-directory: services/ui
         run: npm run test:e2e
 
-  # Docker TES stack: main / manual only (cold image builds dominate minutes).
+  # Docker TES stack: manual runs (cold image builds dominate minutes).
   test-tes:
     if: |
       github.actor != 'dependabot[bot]' &&
