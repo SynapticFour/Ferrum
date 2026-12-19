@@ -21,6 +21,9 @@ async fn sqlite_pool() -> FerrumPool {
         .run(&pool)
         .await
         .expect("migrate embed schema");
+    ferrum_core::migrate::run_shared_migrations(&ferrum_core::FerrumPool::Sqlite(pool.clone()))
+        .await
+        .expect("shared migrations");
     FerrumPool::Sqlite(pool)
 }
 

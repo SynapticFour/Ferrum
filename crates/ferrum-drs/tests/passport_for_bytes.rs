@@ -19,6 +19,9 @@ async fn unbound_object_state(require_passport_for_bytes: bool) -> (AppState, te
         .run(&pool)
         .await
         .expect("migrate");
+    ferrum_core::migrate::run_shared_migrations(&ferrum_core::FerrumPool::Sqlite(pool.clone()))
+        .await
+        .expect("shared migrations");
     let repo = Arc::new(DrsRepo::new(FerrumPool::Sqlite(pool), "localhost".into()));
     let tmp = tempfile::tempdir().unwrap();
     let storage = Arc::new(LocalStorage::new(tmp.path()).expect("storage"));

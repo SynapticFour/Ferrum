@@ -23,6 +23,9 @@ async fn app() -> axum::Router {
         .run(&pool)
         .await
         .expect("migrate");
+    ferrum_core::migrate::run_shared_migrations(&ferrum_core::FerrumPool::Sqlite(pool.clone()))
+        .await
+        .expect("shared migrations");
     let repo = Arc::new(DrsRepo::new(FerrumPool::Sqlite(pool), "localhost".into()));
     let state = AppState {
         repo,

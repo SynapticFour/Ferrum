@@ -1152,8 +1152,10 @@ async fn do_ont_metrics_update(
 }
 
 /// POST /api/v1/ingest/pathogen-annotations — set organism, AMR genes, serotype and
-/// virulence factors of a DRS object, e.g. after an AMRFinderPlus or serotyping run.
-/// The Beacon pathogen filters (`organism`, `amrGene`, `serotype`, `minQscore`) read these.
+/// virulence factors of a DRS object, e.g. after an AMRFinderPlus or serotyping run, and
+/// the sample metadata (collection date, country, host, sample type; F1).
+/// The Beacon pathogen filters (`organism`, `amrGene`, `serotype`, `qScore`,
+/// `collectionDate`, `country`, `host`, `sampleType`) read these.
 #[derive(Debug, Deserialize)]
 pub struct PathogenAnnotationRequest {
     pub drs_object_id: String,
@@ -1172,6 +1174,21 @@ pub struct PathogenAnnotationRequest {
     /// form `NCBITaxon:666` match it.
     #[serde(default)]
     pub taxon_id: Option<i64>,
+    /// Collection date, ISO 8601 day `YYYY-MM-DD` (partial dates are refused).
+    #[serde(default)]
+    pub collection_date: Option<String>,
+    /// Country of collection, ISO 3166-1 alpha-2 (e.g. `KE`).
+    #[serde(default)]
+    pub country: Option<String>,
+    /// Host organism name, e.g. `Homo sapiens`.
+    #[serde(default)]
+    pub host: Option<String>,
+    /// Host NCBI Taxonomy ID, e.g. `9606`.
+    #[serde(default)]
+    pub host_taxon_id: Option<i64>,
+    /// Sample type, e.g. `stool`, `blood`, `environmental water`.
+    #[serde(default)]
+    pub sample_type: Option<String>,
 }
 
 const PATHOGEN_MAX_TERMS: usize = 500;
@@ -1208,6 +1225,65 @@ struct PathogenAnnotationFields {
     amr_genes: Vec<String>,
     serotype: Option<String>,
     virulence_factors: Vec<String>,
+    sample: ferrum_drs::types::PathogenSampleMetadata,
+}
+
+/// Normalized sample metadata (F1); `None` input fields stay `None`.
+fn validate_pathogen_sample(
+    body: &PathogenAnnotationRequest,
+) -> Result<ferrum_drs::types::PathogenSampleMetadata, IngestApiError> {
+    let given = |v: &Option<String>| {
+        v.as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(str::to_string)
+    };
+    let collection_date = match given(&body.collection_date) {
+        Some(raw) => Some(ferrum_core::format_collection_date(
+            ferrum_core::parse_collection_date(&raw).ok_or_else(|| {
+                IngestApiError::validation(
+                    "collection_date must be a full ISO 8601 date YYYY-MM-DD",
+                )
+            })?,
+        )),
+        None => None,
+    };
+    let country = match given(&body.country) {
+        Some(raw) => Some(ferrum_core::normalize_country(&raw).ok_or_else(|| {
+            IngestApiError::validation("country must be an ISO 3166-1 alpha-2 code, e.g. KE")
+        })?),
+        None => None,
+    };
+    let host = given(&body.host).map(|h| ferrum_core::normalize_organism(&h));
+    if host
+        .as_ref()
+        .is_some_and(|h| h.len() > PATHOGEN_MAX_TERM_LEN)
+    {
+        return Err(IngestApiError::validation(format!(
+            "host longer than {PATHOGEN_MAX_TERM_LEN} characters"
+        )));
+    }
+    if body.host_taxon_id.is_some_and(|t| t <= 0) {
+        return Err(IngestApiError::validation(
+            "host_taxon_id must be a positive NCBI Taxonomy ID",
+        ));
+    }
+    let sample_type = match given(&body.sample_type) {
+        Some(raw) => Some(ferrum_core::normalize_sample_type(&raw).ok_or_else(|| {
+            IngestApiError::validation(format!(
+                "sample_type must be 1 to {} characters without control characters",
+                ferrum_core::SAMPLE_TYPE_MAX_LEN
+            ))
+        })?),
+        None => None,
+    };
+    Ok(ferrum_drs::types::PathogenSampleMetadata {
+        collection_date,
+        country,
+        host,
+        host_taxon_id: body.host_taxon_id,
+        sample_type,
+    })
 }
 
 fn validate_pathogen_annotation(
@@ -1251,11 +1327,13 @@ fn validate_pathogen_annotation(
             "serotype longer than {PATHOGEN_MAX_TERM_LEN} characters"
         )));
     }
+    let sample = validate_pathogen_sample(body)?;
     Ok(PathogenAnnotationFields {
         organism: organism.to_string(),
         amr_genes: amr,
         serotype,
         virulence_factors: vf,
+        sample,
     })
 }
 
@@ -1281,6 +1359,7 @@ async fn do_pathogen_annotation(
         amr_genes: amr,
         serotype,
         virulence_factors: vf,
+        sample,
     } = validate_pathogen_annotation(&body)?;
     let exists = state
         .repo
@@ -1310,6 +1389,11 @@ async fn do_pathogen_annotation(
         )
         .await
         .map_err(IngestApiError::from_drs)?;
+    state
+        .repo
+        .set_pathogen_sample_metadata(&annotation_id, &sample)
+        .await
+        .map_err(IngestApiError::from_drs)?;
     let status = if created {
         StatusCode::CREATED
     } else {
@@ -1326,6 +1410,11 @@ async fn do_pathogen_annotation(
             "amr_genes": amr,
             "serotype": serotype,
             "virulence_factors": vf,
+            "collection_date": sample.collection_date,
+            "country": sample.country,
+            "host": sample.host,
+            "host_taxon_id": sample.host_taxon_id,
+            "sample_type": sample.sample_type,
         }),
     ))
 }

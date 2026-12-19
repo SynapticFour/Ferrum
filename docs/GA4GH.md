@@ -253,7 +253,7 @@ The router mounted at `/ga4gh/beacon/v2` registers these routes (`crates/ferrum-
 | GET | `/ga4gh/beacon/v2/configuration` | `beaconConfigurationResponse`: `maturityAttributes.productionStatus`, `securityAttributes` (`boolean`, `PUBLIC`), `entryTypes` |
 | GET | `/ga4gh/beacon/v2/entry_types` | `entryTypes` (`genomicVariant`) |
 | GET | `/ga4gh/beacon/v2/map` | `beaconMapResponse`: endpoint set `genomicVariant` with `rootUrl` and `filteringTermsUrl` (absolute when `FERRUM_PUBLIC_BASE_URL` is set) |
-| GET | `/ga4gh/beacon/v2/filtering_terms` | Filtering terms: one `ontologyTerm` per stored `NCBITaxon` id, plus the alphanumeric terms `organism`, `amrGene`, `serotype`, `qScore`; resource `NCBITaxon`. |
+| GET | `/ga4gh/beacon/v2/filtering_terms` | Filtering terms: one `ontologyTerm` per stored `NCBITaxon` id, plus the alphanumeric terms `organism`, `amrGene`, `serotype`, `qScore`, `collectionDate`, `country`, `host`, `sampleType`; resource `NCBITaxon`. |
 | GET | `/ga4gh/beacon/v2/g_variants` | Variant query (query parameters). |
 | POST | `/ga4gh/beacon/v2/g_variants` | Variant query (request body). |
 | POST | `/ga4gh/beacon/v2/individuals`, `/biosamples` | Return empty result lists. |
@@ -279,8 +279,12 @@ The three access tiers (public, registered, controlled) are not implemented. The
 | Resistance gene | alphanumeric, `=` | `{"id": "amrGene", "operator": "=", "value": "blaNDM-1"}` |
 | Serotype | alphanumeric, `=` | `{"id": "serotype", "operator": "=", "value": "O1"}` |
 | Minimum ONT Q-score | alphanumeric, `>=` or `>` | `{"id": "qScore", "operator": ">=", "value": 12}` |
+| Collection date | alphanumeric, `=` `>=` `>` `<=` `<` | `{"id": "collectionDate", "operator": ">=", "value": "2024-01-01"}` (full ISO day; several filters narrow one range) |
+| Country of collection | alphanumeric, `=` | `{"id": "country", "operator": "=", "value": "KE"}` (ISO 3166-1 alpha-2, any case) |
+| Host | alphanumeric, `=` | `{"id": "host", "operator": "=", "value": "NCBITaxon:9606"}` or a name such as `Homo sapiens` |
+| Sample type | alphanumeric, `=` | `{"id": "sampleType", "operator": "=", "value": "stool"}` (any case) |
 
-Filters are AND-ed; pathogen filters inside an OR group are rejected (400). `responseSummary.numTotalResults` carries the count for `requestedGranularity: count`. The reference genome that matches the organism is in `info.referenceGenome`.
+Filters are AND-ed; pathogen filters inside an OR group are rejected (400). The host is an alphanumeric filter because a bare `NCBITaxon:<id>` filter selects the pathogen. An annotation without a value never matches a filter on that value. Malformed values (a partial date, a country name instead of a code) are a 400. Federated queries forward the sample-metadata filters; a peer older than v0.5.5 refuses them, which shows as a peer error, not as an unfiltered count. `responseSummary.numTotalResults` carries the count for `requestedGranularity: count`. The reference genome that matches the organism is in `info.referenceGenome`.
 
 v0.5.0 (G7) removed the v0.4.x legacy form: `requestParameters` / GET fields `organism`, `amrGene`, `serotype`, `minQscore` and the filter id `PathoGenFilter` no longer select pathogen data; `federate=true` on `/ga4gh/beacon/v2/g_variants` no longer fans out (use `GET /api/v1/beacon/federated/g_variants`). Responses no longer carry `meta.referenceGenome`, `meta.warnings`, `meta.peerResults` or the `response.exists` / `response.count` object; read `info.referenceGenome`, `info.federation` and `responseSummary`. Federated queries send the filters only, so peers older than v0.4.0 do not see pathogen constraints.
 

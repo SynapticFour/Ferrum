@@ -88,6 +88,9 @@ async fn sqlite_repo(dir: &Path) -> (SqlitePool, DrsRepo) {
         .run(&pool)
         .await
         .unwrap();
+    ferrum_core::migrate::run_shared_migrations(&ferrum_core::FerrumPool::Sqlite(pool.clone()))
+        .await
+        .expect("shared migrations");
     let repo = DrsRepo::new(FerrumPool::Sqlite(pool.clone()), "localhost".into());
     (pool, repo)
 }

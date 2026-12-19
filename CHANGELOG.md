@@ -4,6 +4,11 @@ All notable changes to this project will be documented in this file. The format 
 
 ## [Unreleased]
 
+### Added
+
+- **Pathogen sample metadata (F1).** `POST /api/v1/ingest/pathogen-annotations` takes `collection_date` (ISO day), `country` (ISO 3166-1 alpha-2), `host` / `host_taxon_id` and `sample_type`, normalized and validated (400 on malformed values; fields not sent keep their value). The pathogen Beacon filters on them with the new alphanumeric terms `collectionDate` (`=`, `>=`, `>`, `<=`, `<`), `country`, `host` (name or `NCBITaxon:<id>`) and `sampleType`, listed at `/filtering_terms` and forwarded to federation peers. Tested on SQLite and Postgres.
+- **Shared-table migrations.** `ferrum-core/shared-migrations/{postgres,sqlite}` holds migrations after the v0.5.3 baseline for tables several crates use; it runs right after the baseline in the gateway and in every standalone binary (`ferrum_core::migrate::run_shared_migrations`). First entry: `20261219000001_pathogen_sample_metadata` (five nullable columns and two indexes on `pathogen_annotations`). `ci-migrations.sh` checks the set; the upgrade test covers it on SQLite and Postgres.
+
 ### Changed
 
 - **Pins: published v0.5.4 images.** Helm chart 0.5.4 (`v0.5.4-full-infra`), `deploy/.env.example` and the demo compose (`v0.5.4-full-infra@sha256:fbf781fd…`, UI `v0.5.4@sha256:e5618fa5…`). Other variants of this tag: `compute` `sha256:98d198bf…`, `drs` `sha256:ae4bd2b5…`, `edge` `sha256:b9000b83…`, `edge-infra` `sha256:ece78a31…`, `full` `sha256:1489a14e…`. BRA v0.2.19 stays on `v0.5.3-compute` until its next release.

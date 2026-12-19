@@ -3,8 +3,9 @@
 # ADR-043 (3): migrations per crate after a frozen baseline.
 #  1. The baseline (ferrum-core/migrations, ferrum-embed/migrations: everything up to
 #     v0.5.3) is unchanged byte for byte: existing databases hold its checksums.
-#  2. Crate migrations (<crate>/migrations/{postgres,sqlite}) have versions after the
-#     baseline, unique across crates, and each version exists for both dialects.
+#  2. Crate migrations (<crate>/migrations/{postgres,sqlite}) and shared-table migrations
+#     (ferrum-core/shared-migrations/{postgres,sqlite}) have versions after the baseline,
+#     unique across sets, and each version exists for both dialects.
 set -euo pipefail
 cd "$(dirname "$0")/../../crates"
 
@@ -22,9 +23,10 @@ fi
 baseline_last="$(grep -oE 'BASELINE_LAST_VERSION: i64 = [0-9]+' ferrum-core/src/migrate.rs | grep -oE '[0-9]+$')"
 declare -A owner=()
 count=0
-for dir in */migrations/postgres */migrations/sqlite; do
+for dir in */migrations/postgres */migrations/sqlite \
+  ferrum-core/shared-migrations/postgres ferrum-core/shared-migrations/sqlite; do
   [ -d "$dir" ] || continue
-  crate="${dir%%/*}"
+  crate="${dir%/*}"
   for f in "$dir"/*.sql; do
     [ -e "$f" ] || continue
     v="$(basename "$f" | grep -oE '^[0-9]+')"
@@ -37,11 +39,11 @@ for dir in */migrations/postgres */migrations/sqlite; do
     [ -n "${owner[$v]:-}" ] || count=$((count + 1))
     owner[$v]="$crate"
     other="postgres"; case "$dir" in */postgres) other="sqlite" ;; esac
-    if ! ls "$crate/migrations/$other/${v}_"*.up.sql >/dev/null 2>&1 \
-      && ! ls "$crate/migrations/$other/${v}_"*.sql >/dev/null 2>&1; then
+    if ! ls "$crate/$other/${v}_"*.up.sql >/dev/null 2>&1 \
+      && ! ls "$crate/$other/${v}_"*.sql >/dev/null 2>&1; then
       echo "FAIL $f has no $other migration with version $v" >&2; status=1
     fi
   done
 done
-echo "ok   crate migrations: $count version(s) after $baseline_last"
+echo "ok   crate and shared migrations: $count version(s) after $baseline_last"
 exit $status

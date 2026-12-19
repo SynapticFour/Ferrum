@@ -32,6 +32,9 @@ async fn ingest_calls_object_created_hooks() {
         .run(&pool)
         .await
         .unwrap();
+    ferrum_core::migrate::run_shared_migrations(&ferrum_core::FerrumPool::Sqlite(pool.clone()))
+        .await
+        .expect("shared migrations");
     let recorder = Arc::new(Recorder::default());
     let state = AppState {
         repo: Arc::new(ferrum_drs::repo::DrsRepo::new(

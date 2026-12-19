@@ -188,3 +188,26 @@ pub enum IngestBatchItem {
         derived_from: Option<Vec<String>>,
     },
 }
+
+/// Sample metadata of a pathogen annotation (F1), normalized: collection date `YYYY-MM-DD`,
+/// country ISO 3166-1 alpha-2 in upper case, host as a normalized organism name and/or NCBI
+/// Taxonomy ID, sample type in lower case. Beacon filters `collectionDate`, `country`,
+/// `host` and `sampleType` read these.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PathogenSampleMetadata {
+    pub collection_date: Option<String>,
+    pub country: Option<String>,
+    pub host: Option<String>,
+    pub host_taxon_id: Option<i64>,
+    pub sample_type: Option<String>,
+}
+
+impl PathogenSampleMetadata {
+    pub fn is_empty(&self) -> bool {
+        self.collection_date.is_none()
+            && self.country.is_none()
+            && self.host.is_none()
+            && self.host_taxon_id.is_none()
+            && self.sample_type.is_none()
+    }
+}

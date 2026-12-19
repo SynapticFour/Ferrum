@@ -20,6 +20,9 @@ async fn app(root: &std::path::Path, encrypt: bool) -> axum::Router {
         .run(&pool)
         .await
         .expect("migrate");
+    ferrum_core::migrate::run_shared_migrations(&ferrum_core::FerrumPool::Sqlite(pool.clone()))
+        .await
+        .expect("shared migrations");
     let storage = Arc::new(LocalStorage::new(root).expect("storage"));
     let ingest = ferrum_core::IngestConfig {
         default_encrypt_upload: encrypt,

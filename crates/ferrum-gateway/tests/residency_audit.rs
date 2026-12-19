@@ -40,6 +40,9 @@ async fn audit_pool() -> (FerrumPool, Arc<ResidencyAuditLog>) {
         .run(&pool)
         .await
         .unwrap();
+    ferrum_core::migrate::run_shared_migrations(&ferrum_core::FerrumPool::Sqlite(pool.clone()))
+        .await
+        .expect("shared migrations");
     let fp = FerrumPool::Sqlite(pool);
     let audit = Arc::new(ResidencyAuditLog::new(fp.clone()));
     (fp, audit)

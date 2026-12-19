@@ -16,6 +16,9 @@ async fn pool() -> FerrumPool {
         .run(&pool)
         .await
         .expect("migrate");
+    ferrum_core::migrate::run_shared_migrations(&ferrum_core::FerrumPool::Sqlite(pool.clone()))
+        .await
+        .expect("shared migrations");
     for (id, level) in [
         ("ds-public", "public"),
         ("ds-registered", "registered"),

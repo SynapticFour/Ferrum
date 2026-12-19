@@ -70,7 +70,9 @@ pub use hooks::{
     RunSubmitHooks, RunWarning,
 };
 pub use organism::{
-    normalize_organism, organism_key, organisms_match, parse_taxon_id, OrganismFilter,
+    format_collection_date, normalize_country, normalize_organism, normalize_sample_type,
+    organism_key, organisms_match, parse_collection_date, parse_taxon_id, OrganismFilter,
+    SAMPLE_TYPE_MAX_LEN,
 };
 pub use pipeline::{
     classify_htsget_file, is_htsget_supported, is_vcf_like, HtsgetFileKind, PipelineConfig,

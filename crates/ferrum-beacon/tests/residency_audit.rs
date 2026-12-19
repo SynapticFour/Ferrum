@@ -19,6 +19,9 @@ async fn test_post_query_logs_beacon_query_residency() {
         .run(&pool)
         .await
         .unwrap();
+    ferrum_core::migrate::run_shared_migrations(&ferrum_core::FerrumPool::Sqlite(pool.clone()))
+        .await
+        .expect("shared migrations");
     let fp = FerrumPool::Sqlite(pool);
     let audit = Arc::new(ResidencyAuditLog::new(fp.clone()));
     let app = router_with_services(fp, None, None, Some(audit.clone()), None);
