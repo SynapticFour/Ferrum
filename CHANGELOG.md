@@ -16,7 +16,7 @@ All notable changes to this project will be documented in this file. The format 
 ### Security
 
 - **Quickstart publishes on 127.0.0.1.** `deploy/docker-compose.yml` and the ga4gh-infra overlay publish their ports on `${FERRUM_PUBLISH_ADDR:-127.0.0.1}` instead of all addresses. `make demo` runs `deploy/scripts/quickstart-preflight.sh` first: with any non-loopback `FERRUM_PUBLISH_ADDR` it refuses to start unless `FERRUM_AUTH__REQUIRE_AUTH=true` and `POSTGRES_PASSWORD`, `S3_SECRET_KEY` and `KEYCLOAK_ADMIN_PASSWORD` differ from the development defaults. Local use keeps the development defaults, so existing volumes keep working. The TES stack (`make up-tes`) still publishes on all addresses by default, because its task containers reach the gateway through `host.docker.internal`.
-- **crypt4gh-rs bump workflow pinned to a commit.** `.github/workflows/crypt4gh-rs-bump.yml` calls the reusable workflow at `9bd54607…` instead of `@main`; that job runs with `contents: write`. The reusable workflow still fetches its script from crypt4gh-rs `main`; pinning that too is a follow-up in crypt4gh-rs.
+- **crypt4gh-rs bump workflow pinned to a commit.** `.github/workflows/crypt4gh-rs-bump.yml` calls the reusable workflow at a fixed commit instead of `@main`; that job runs with `contents: write`. The pin is crypt4gh-rs `17635da1…` (crypt4gh-rs#23), from which the reusable workflow also fetches its script from its own commit (`job.workflow_sha`) instead of `main`, so the pin covers the script too.
 
 ### Documentation
 
