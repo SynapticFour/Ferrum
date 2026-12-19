@@ -4,6 +4,10 @@ All notable changes to this project will be documented in this file. The format 
 
 ## [Unreleased]
 
+### Changed
+
+- **Pins: published v0.5.4 images.** Helm chart 0.5.4 (`v0.5.4-full-infra`), `deploy/.env.example` and the demo compose (`v0.5.4-full-infra@sha256:fbf781fd…`, UI `v0.5.4@sha256:e5618fa5…`). Other variants of this tag: `compute` `sha256:98d198bf…`, `drs` `sha256:ae4bd2b5…`, `edge` `sha256:b9000b83…`, `edge-infra` `sha256:ece78a31…`, `full` `sha256:1489a14e…`. BRA v0.2.19 stays on `v0.5.3-compute` until its next release.
+
 ### Security
 
 - **Quickstart publishes on 127.0.0.1.** `deploy/docker-compose.yml` and the ga4gh-infra overlay publish their ports on `${FERRUM_PUBLISH_ADDR:-127.0.0.1}` instead of all addresses. `make demo` runs `deploy/scripts/quickstart-preflight.sh` first: with any non-loopback `FERRUM_PUBLISH_ADDR` it refuses to start unless `FERRUM_AUTH__REQUIRE_AUTH=true` and `POSTGRES_PASSWORD`, `S3_SECRET_KEY` and `KEYCLOAK_ADMIN_PASSWORD` differ from the development defaults. Local use keeps the development defaults, so existing volumes keep working. The TES stack (`make up-tes`) still publishes on all addresses by default, because its task containers reach the gateway through `host.docker.internal`.
