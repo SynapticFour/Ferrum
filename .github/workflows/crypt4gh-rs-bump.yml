@@ -14,9 +14,11 @@ permissions:
 
 jobs:
   bump:
-    # Pinned to a reviewed commit of crypt4gh-rs (main, 2026-12-16): this job runs
-    # with contents: write. Move the SHA deliberately after reviewing the change.
-    uses: SynapticFour/crypt4gh-rs/.github/workflows/bump-consumer.yml@9bd546078180fafe6fefb4c4c39b52a52db2d63e
+    # Pinned to a reviewed commit of crypt4gh-rs (crypt4gh-rs#23, 2026-12-19): this job
+    # runs with contents: write. From this commit on, the reusable workflow also fetches
+    # its script from the same commit (job.workflow_sha), so the pin covers both.
+    # Move the SHA deliberately after reviewing the change.
+    uses: SynapticFour/crypt4gh-rs/.github/workflows/bump-consumer.yml@17635da1506ebc5a9f5aae0304a83d909aee227c
     # Optional fine-grained token for the push and the PR. CI here is
     # workflow_dispatch only, so the bump PR does not start CI by itself; run CI
     # on its branch before merging. Without the secret the reusable workflow
