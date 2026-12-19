@@ -25,6 +25,8 @@ htsget is part of **edge** at compile time; Lab Kit `field-edge` still sets `FER
 
 **Profile `edge` (ADR-043 phase 2):** the **edge** image. `--features edge` is the same build as `--features profile-edge`: DRS, the Ferrum DRS API, Beacon v2 (Outbreak Mode, residency audit, reference data, DRS × Beacon VCF indexing), htsget and Crypt4GH on SQLite. WES, TES, TRS, Passports, cohorts, workspaces and `/admin` answer 404. CI proof: job `profile-edge` in `ci.yml` (`deploy/scripts/ci-profile.sh edge`), with HelixTest `--profile edge` on the fixtures in `profiles/edge/fixtures/`.
 
+**Single-standard images (ADR-044):** `trs`, `beacon`, `htsget`, `wes` and `tes`, built with `--no-default-features --features profile-<name>`, tags `:<tag>-<name>`. Each serves one GA4GH standard and answers 404 on the others; trs, beacon, wes and tes contain no DRS, htsget contains DRS as its object store. `wes` uses the `runtime-compute` stage (JRE and Nextflow) like `compute`. Configuration, Compose examples and `ferrum beacon-index`: [BUILDING-BLOCKS.md](BUILDING-BLOCKS.md). CI proof: matrix job `profile-standard` in `ci.yml`.
+
 ## Local / custom architecture
 
 GHCR gateway images are multi-arch from tag **v0.3.12**: **linux/amd64** and **linux/arm64**, musl/distroless. Tag v0.3.11 has no gateway images (its arm64 build failed); v0.3.10 and earlier are amd64-only; check with `docker buildx imagetools inspect ghcr.io/synapticfour/ferrum:<tag>`. For a local build, a custom feature set, or air-gap:
@@ -49,7 +51,7 @@ Every image has an empty `/data` (with `/data/objects`) owned by the nonroot use
 
 | ARG | Meaning |
 |-----|---------|
-| `FERRUM_VARIANT` | `full` (default), `edge`, `edge-infra`, `full-infra`, `drs` |
+| `FERRUM_VARIANT` | `full` (default), `edge`, `edge-infra`, `full-infra`, `drs`, `compute`, `trs`, `beacon`, `htsget`, `wes`, `tes` |
 | `FERRUM_GATEWAY_FEATURES` | Optional cargo feature list; overrides `FERRUM_VARIANT` |
 | `TARGETARCH` | `amd64` / `arm64` (BuildKit). Selects musl target in `deploy/Dockerfile`. |
 | `FERRUM_GIT_SHA` | Recorded as `FERRUM_BUILD__GIT_SHA` |
@@ -74,7 +76,7 @@ GHCR publish builds each gateway variant twice, natively: amd64 on `ubuntu-lates
 
 ## GHCR matrix / runner minutes
 
-Tag pushes build `full`, `edge`, `edge-infra`, `full-infra`, `drs` and `compute` for two architectures (eight gateway jobs, four merge jobs) plus `ferrum-ui`. `workflow_dispatch` defaults to `["full","edge","edge-infra"]`; pass `variants: '["full-infra"]'` to build only that gateway (plus UI). Rough wall time per gateway job on `ubuntu-latest` with GHA cache warm: **15–25 minutes**; cold: **30–45 minutes**. Four-variant tag run ≈ **120–200 runner-minutes** for gateways (both architectures; free on public repositories) + ~10–20 for UI (parallel matrix).
+Tag pushes build `full`, `edge`, `edge-infra`, `full-infra`, `drs`, `compute` and the ADR-044 single-standard images `trs`, `beacon`, `htsget`, `wes`, `tes` for two architectures (22 gateway jobs, 11 merge jobs) plus `ferrum-ui`. `workflow_dispatch` defaults to `["full","edge","edge-infra","drs","compute"]`; pass `variants: '["full-infra"]'` to build only that gateway (plus UI). Rough wall time per gateway job on `ubuntu-latest` with GHA cache warm: **15–25 minutes**; cold: **30–45 minutes**. Four-variant tag run ≈ **120–200 runner-minutes** for gateways (both architectures; free on public repositories) + ~10–20 for UI (parallel matrix).
 
 ## Health, readiness, metrics
 

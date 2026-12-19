@@ -22,6 +22,27 @@ enum Commands {
     },
     /// Start the gateway server (default)
     Start,
+    /// Read a VCF (plain or gzip) into a Beacon dataset, using this gateway's configuration
+    /// and database. For builds without DRS (profile `beacon`), where no upload route feeds
+    /// Beacon. The dataset is created when missing (access level `controlled`).
+    #[cfg(feature = "beacon")]
+    BeaconIndex {
+        /// Beacon dataset id; queries without an assemblyId read the "default" dataset
+        #[arg(long, default_value = "default")]
+        dataset: String,
+        /// Name shown at /datasets (default: the id)
+        #[arg(long)]
+        name: Option<String>,
+        /// Assembly of the VCF
+        #[arg(long, default_value = "GRCh38")]
+        assembly: String,
+        /// Who may see the dataset: public, registered or controlled (default: keep the
+        /// current level; new datasets are controlled)
+        #[arg(long)]
+        access_level: Option<String>,
+        /// The VCF file
+        path: PathBuf,
+    },
 }
 
 #[derive(Subcommand)]
@@ -193,6 +214,24 @@ async fn async_main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         }
         Some(Commands::Start) | None => {
             run_gateway_server().await?;
+        }
+        #[cfg(feature = "beacon")]
+        Some(Commands::BeaconIndex {
+            dataset,
+            name,
+            assembly,
+            access_level,
+            path,
+        }) => {
+            let n = ferrum_gateway::server::beacon_index(
+                &dataset,
+                name.as_deref(),
+                &assembly,
+                access_level.as_deref(),
+                &path,
+            )
+            .await?;
+            println!("ferrum beacon-index: {n} variants written to dataset {dataset}");
         }
     }
     Ok(())

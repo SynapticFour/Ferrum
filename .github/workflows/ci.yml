@@ -209,6 +209,56 @@ jobs:
           HELIXTEST_DIR: ${{ github.workspace }}/helixtest-repo
           PROFILE_DATABASE_URL: postgresql://ferrum:ferrum@127.0.0.1:5432/ferrum_compute
         run: bash deploy/scripts/ci-profile.sh compute
+
+  # ADR-044 single-standard profiles: each gateway carries one GA4GH standard and its
+  # crates only (htsget brings DRS, its object store). Tree, routes (the standard answers,
+  # every other service 404), HelixTest for that standard alone; streaming memory for
+  # htsget. Locally: [PROFILE_DATABASE_URL=...] deploy/scripts/ci-profile.sh <name>.
+  profile-standard:
+    if: github.actor != 'dependabot[bot]'
+    name: Profile ${{ matrix.profile }} (tree, routes, HelixTest)
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        profile: [trs, beacon, htsget, wes, tes]
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: ferrum
+          POSTGRES_PASSWORD: ferrum
+          POSTGRES_DB: ferrum_profile
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U ferrum" --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/load-versions
+      - uses: ./.github/actions/clone-ga4gh-infra
+        with:
+          ref: ${{ env.GA4GH_INFRA_REF }}
+      - uses: ./.github/actions/clone-helixtest
+        with:
+          ref: ${{ env.HELIXTEST_REF }}
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: ./.github/actions/rust-deps
+      - name: sqlite3 (HelixTest fixture seed)
+        if: matrix.profile == 'htsget'
+        run: command -v sqlite3 || (sudo apt-get update -q && sudo apt-get install -y -q sqlite3)
+      - name: Build ferrum-gateway (profile-${{ matrix.profile }})
+        run: cargo build --locked --release -p ferrum-gateway --no-default-features --features profile-${{ matrix.profile }}
+      - name: Binary size
+        run: |
+          ls -l target/release/ferrum-gateway \
+            | awk -v p="${{ matrix.profile }}" '{printf "profile-%s gateway: %.1f MiB\n", p, $5/1048576}' >> "$GITHUB_STEP_SUMMARY"
+      - name: Profile proofs
+        env:
+          FERRUM_GATEWAY_BIN: ${{ github.workspace }}/target/release/ferrum-gateway
+          HELIXTEST_DIR: ${{ github.workspace }}/helixtest-repo
+          PROFILE_DATABASE_URL: postgresql://ferrum:ferrum@127.0.0.1:5432/ferrum_profile
+        run: bash deploy/scripts/ci-profile.sh ${{ matrix.profile }}
   test-edge-mode:
     if: github.actor != 'dependabot[bot]'
     runs-on: ubuntu-latest

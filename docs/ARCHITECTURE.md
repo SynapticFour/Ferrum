@@ -126,7 +126,7 @@ Ferrum uses a single Cargo workspace so that:
 
 ## Service isolation model
 
-Each service crate exposes a `router()` (or equivalent) that returns an `axum::Router`. The gateway composes them by nesting under standard GA4GH paths.
+Each service crate exposes a `router()` (or equivalent) that returns an `axum::Router`. The gateway composes them by nesting under standard GA4GH paths. Every standard, DRS included, is a cargo feature of `ferrum-gateway` (ADR-044), so one gateway can be built with a single standard (`profile-trs`, `profile-beacon`, `profile-htsget`, `profile-wes`, `profile-tes`) or a bundle (`profile-drs`, `profile-edge`, `profile-compute`, `full`); see [BUILDING-BLOCKS.md](BUILDING-BLOCKS.md).
 
 **Per-service pattern:**
 

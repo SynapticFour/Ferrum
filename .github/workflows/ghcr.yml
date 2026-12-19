@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       variants:
-        description: "JSON array of gateway variants (full|edge|edge-infra|full-infra|drs|compute). Showcase pin is edge-infra. Dispatch default omits full-infra; pass [\"full-infra\"] to build only it. A v* tag publishes all six."
+        description: "JSON array of gateway variants (full|edge|edge-infra|full-infra|drs|compute|trs|beacon|htsget|wes|tes). Showcase pin is edge-infra. Dispatch default omits full-infra and the ADR-044 single-standard images; pass e.g. [\"trs\"] to build only one. A v* tag publishes all eleven."
         required: false
         default: '["full","edge","edge-infra","drs","compute"]'
         type: string
@@ -33,7 +33,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        variant: ${{ fromJSON(github.event_name == 'workflow_dispatch' && github.event.inputs.variants || '["full","edge","edge-infra","full-infra","drs","compute"]') }}
+        variant: ${{ fromJSON(github.event_name == 'workflow_dispatch' && github.event.inputs.variants || '["full","edge","edge-infra","full-infra","drs","compute","trs","beacon","htsget","wes","tes"]') }}
         arch: [amd64, arm64]
     steps:
       - uses: actions/checkout@v7
@@ -54,8 +54,9 @@ jobs:
         with:
           context: .
           file: ./deploy/Dockerfile
-          # Profile `compute` needs a JRE and Nextflow: its own final stage.
-          target: ${{ matrix.variant == 'compute' && 'runtime-compute' || '' }}
+          # Profiles `compute` and `wes` run Nextflow themselves: a JRE and Nextflow in
+          # their own final stage.
+          target: ${{ (matrix.variant == 'compute' || matrix.variant == 'wes') && 'runtime-compute' || '' }}
           platforms: linux/${{ matrix.arch }}
           outputs: type=image,name=ghcr.io/synapticfour/ferrum,push-by-digest=true,name-canonical=true,push=true
           build-args: |
@@ -85,7 +86,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        variant: ${{ fromJSON(github.event_name == 'workflow_dispatch' && github.event.inputs.variants || '["full","edge","edge-infra","full-infra","drs","compute"]') }}
+        variant: ${{ fromJSON(github.event_name == 'workflow_dispatch' && github.event.inputs.variants || '["full","edge","edge-infra","full-infra","drs","compute","trs","beacon","htsget","wes","tes"]') }}
     steps:
       # Exact names: a pattern like gateway-digest-full-* also matches full-infra.
       - uses: actions/download-artifact@v8
