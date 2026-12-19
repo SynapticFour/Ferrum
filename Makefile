@@ -13,7 +13,9 @@ COMPOSE_PILOT_CLOUD := $(COMPOSE_BIN) -f deploy/docker-compose.yml -f deploy/doc
 # Third-party images used by deploy/docker-compose.yml. `up --pull never` keeps Ferrum/ga4gh-infra
 # local --build; these still have to exist in the daemon (CI runners start empty).
 PILOT_BASE_IMAGES := postgres:16-alpine@sha256:721873c34ceb9f8d8fc265984940dc982404c105f19ad51be9fdc5970a6080ea chrislusf/seaweedfs:3.80@sha256:1055999e08eed1789b0ae45d235126e4495e23d3fb9d6396293fd42539b1ae6a keycloak/keycloak:26.0@sha256:09a381c715ab0b111835b70f2905955274843a219c6f27efb348e4d9f4086858 nginx:alpine@sha256:df221db836e1754089190208cee7eeda94f233197056426eda74a43ab1abeac2
-COMPOSE_TES := $(COMPOSE_BIN) -f deploy/docker-compose.yml -f deploy/docker-compose.tes.yml
+# TES task containers call the gateway on host.docker.internal (the Docker bridge), so the
+# TES stack publishes on all addresses unless FERRUM_PUBLISH_ADDR says otherwise.
+COMPOSE_TES := FERRUM_PUBLISH_ADDR=$${FERRUM_PUBLISH_ADDR:-0.0.0.0} $(COMPOSE_BIN) -f deploy/docker-compose.yml -f deploy/docker-compose.tes.yml
 FERRUM_WES_TES_WORK_HOST_PREFIX ?= $(CURDIR)/deploy/.wes-runs
 export FERRUM_WES_TES_WORK_HOST_PREFIX
 DOCKER_BIN ?= $(shell command -v docker 2>/dev/null || echo /usr/local/bin/docker)
@@ -234,6 +236,7 @@ minion-chain:
 # Pull images, build, start stack. Wait for gateway and UI to be reachable; fail with hint if not.
 # Init seeds demo data (workspace, DRS, TRS, Keycloak). Use demo-user when auth is disabled.
 demo:
+	bash deploy/scripts/quickstart-preflight.sh
 	$(COMPOSE) pull --ignore-buildable
 	$(COMPOSE) up -d --build
 	@echo "Waiting for gateway (max 60s)..."
