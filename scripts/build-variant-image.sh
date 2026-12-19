@@ -25,7 +25,8 @@ usage() {
   cat <<'EOF'
 Usage: ./scripts/build-variant-image.sh [options]
 
-  --variant full|edge|edge-infra|full-infra|drs   Named Ferrum image variant (default: full)
+  --variant <name>                 full|edge|edge-infra|full-infra|drs|compute|trs|beacon|
+                                   htsget|wes|tes (default: full)
   --features <cargo-features>      Override variant (comma-separated, --no-default-features)
   --platform linux/amd64|linux/arm64
   --tag <name:tag>                 Image tag (default: ferrum:<variant>)
@@ -98,7 +99,7 @@ CMD=(docker build -f "$DOCKERFILE"
 if [[ -n "$PLATFORM" ]]; then
   CMD+=(--platform "$PLATFORM")
 fi
-if [[ "$VARIANT" == "compute" ]]; then
+if [[ "$VARIANT" == "compute" || "$VARIANT" == "wes" ]]; then
   # JRE and Nextflow: the Dockerfile's own final stage for this profile.
   CMD+=(--target runtime-compute)
 fi

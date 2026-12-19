@@ -18,6 +18,7 @@ use std::sync::Arc;
 use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt, EnvFilter};
 
 /// Merge `FERRUM_STORAGE__*` env into storage config so Docker/CI never lose nested fields
+#[cfg_attr(not(feature = "drs"), allow(dead_code))]
 pub(crate) fn merged_storage_config(
     base: Option<&ferrum_core::StorageConfig>,
 ) -> ferrum_core::StorageConfig {
@@ -91,6 +92,7 @@ pub(crate) fn merged_storage_config(
     s
 }
 
+#[cfg_attr(not(feature = "drs"), allow(dead_code))]
 fn storage_backend_is_s3_like(backend: &str) -> bool {
     matches!(
         backend.trim().to_ascii_lowercase().as_str(),
@@ -98,6 +100,7 @@ fn storage_backend_is_s3_like(backend: &str) -> bool {
     )
 }
 
+#[cfg_attr(not(feature = "drs"), allow(dead_code))]
 async fn build_object_storage(
     storage_cfg: &ferrum_core::StorageConfig,
 ) -> Option<std::sync::Arc<dyn ferrum_storage::ObjectStorage>> {
@@ -184,6 +187,84 @@ fn sweep_interrupted_writes(cfg: &ferrum_core::FerrumConfig) {
             }
         }
     }
+}
+
+/// Open the configured database and run the baseline, shared and crate migrations when
+/// `[database] run_migrations` is on. Used by the server and by `ferrum beacon-index`.
+pub async fn open_database(
+    cfg: &ferrum_core::FerrumConfig,
+    embed_mode: EmbedMode,
+) -> Result<ferrum_core::FerrumPool, Box<dyn std::error::Error + Send + Sync>> {
+    let pool = match embed_mode {
+        #[cfg(feature = "postgres")]
+        EmbedMode::Full => {
+            let storage = PostgresStorage::connect(cfg).await?;
+            if cfg.database.run_migrations {
+                storage.migrate().await?;
+                ferrum_core::migrate::run_crate_migrations(
+                    storage.pool(),
+                    crate::crate_migration_sets(),
+                )
+                .await?;
+            }
+            storage.pool().clone()
+        }
+        #[cfg(not(feature = "postgres"))]
+        EmbedMode::Full => {
+            tracing::warn!(
+                "postgres/full embed mode requested but this binary was built without the postgres feature; using SQLite"
+            );
+            open_sqlite(cfg).await?
+        }
+        EmbedMode::Sqlite | EmbedMode::Auto => open_sqlite(cfg).await?,
+    };
+    Ok(pool)
+}
+
+async fn open_sqlite(
+    cfg: &ferrum_core::FerrumConfig,
+) -> Result<ferrum_core::FerrumPool, Box<dyn std::error::Error + Send + Sync>> {
+    let storage = SqliteStorage::connect(cfg).await?;
+    if cfg.database.run_migrations {
+        storage.migrate().await?;
+        ferrum_core::migrate::run_crate_migrations(storage.pool(), crate::crate_migration_sets())
+            .await?;
+    }
+    Ok(storage.pool().clone())
+}
+
+/// `ferrum beacon-index` (ADR-044 profile `beacon`): read a VCF into a Beacon dataset from
+/// the command line, with the gateway's configuration and database. Returns the number of
+/// variants written.
+#[cfg(feature = "beacon")]
+pub async fn beacon_index(
+    dataset: &str,
+    name: Option<&str>,
+    assembly: &str,
+    access_level: Option<&str>,
+    path: &std::path::Path,
+) -> Result<usize, Box<dyn std::error::Error + Send + Sync>> {
+    let level = match access_level {
+        Some(raw) => Some(ferrum_beacon::repo::AccessLevel::parse(raw).ok_or_else(|| {
+            format!("access level {raw:?}: use public, registered or controlled")
+        })?),
+        None => None,
+    };
+    let default_bind = ferrum_core::default_bind_for_profile(!cfg!(feature = "full"));
+    let mut cfg = ferrum_core::FerrumConfig::load_with_bind_default(default_bind)?;
+    cfg.apply_embedded_defaults();
+    if !path.is_file() {
+        return Err(format!("{} is not a file", path.display()).into());
+    }
+    let pool = open_database(&cfg, EmbedMode::resolve(&cfg)).await?;
+    let repo = ferrum_beacon::repo::BeaconRepo::new(pool.clone());
+    repo.ensure_dataset(dataset, name.unwrap_or(dataset), None, assembly)
+        .await?;
+    if let Some(level) = level {
+        repo.set_dataset_access(dataset, level).await?;
+    }
+    let n = ferrum_beacon::vcf_index::index_vcf_path(&pool, dataset, path).await?;
+    Ok(n)
 }
 
 pub async fn run_gateway_server() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
@@ -289,53 +370,9 @@ pub async fn run_gateway_server() -> Result<(), Box<dyn std::error::Error + Send
             .expect("built-in bind address is a socket address"),
     };
 
-    let ferrum_pool: Option<ferrum_core::FerrumPool> = if let Some(ref cfg) = config {
-        let result = match embed_mode {
-            #[cfg(feature = "postgres")]
-            EmbedMode::Full => {
-                let storage = PostgresStorage::connect(cfg).await?;
-                if cfg.database.run_migrations {
-                    storage.migrate().await?;
-                    ferrum_core::migrate::run_crate_migrations(
-                        storage.pool(),
-                        crate::crate_migration_sets(),
-                    )
-                    .await?;
-                }
-                Some(storage.pool().clone())
-            }
-            EmbedMode::Sqlite | EmbedMode::Auto => {
-                let storage = SqliteStorage::connect(cfg).await?;
-                if cfg.database.run_migrations {
-                    storage.migrate().await?;
-                    ferrum_core::migrate::run_crate_migrations(
-                        storage.pool(),
-                        crate::crate_migration_sets(),
-                    )
-                    .await?;
-                }
-                Some(storage.pool().clone())
-            }
-            #[cfg(not(feature = "postgres"))]
-            EmbedMode::Full => {
-                tracing::warn!(
-                    "postgres/full embed mode requested but this binary was built without the postgres feature; using SQLite"
-                );
-                let storage = SqliteStorage::connect(cfg).await?;
-                if cfg.database.run_migrations {
-                    storage.migrate().await?;
-                    ferrum_core::migrate::run_crate_migrations(
-                        storage.pool(),
-                        crate::crate_migration_sets(),
-                    )
-                    .await?;
-                }
-                Some(storage.pool().clone())
-            }
-        };
-        result
-    } else {
-        None
+    let ferrum_pool: Option<ferrum_core::FerrumPool> = match config {
+        Some(ref cfg) => Some(open_database(cfg, embed_mode).await?),
+        None => None,
     };
 
     #[cfg(feature = "postgres")]
@@ -449,7 +486,8 @@ pub async fn run_gateway_server() -> Result<(), Box<dyn std::error::Error + Send
     #[cfg(not(feature = "postgres"))]
     let provenance_store: Option<Arc<dyn ferrum_core::Provenance>> = None;
 
-    let drs_state: Option<ferrum_drs::AppState> = if let Some(ref pool) = ferrum_pool {
+    #[cfg(feature = "drs")]
+    let drs_state: Option<crate::DrsState> = if let Some(ref pool) = ferrum_pool {
         let repo = Arc::new(ferrum_drs::repo::DrsRepo::new(
             pool.clone(),
             drs_hostname.clone(),
@@ -526,8 +564,9 @@ pub async fn run_gateway_server() -> Result<(), Box<dyn std::error::Error + Send
         None
     };
     // DRS × Beacon: index new VCF objects (ADR-043 hook; DRS does not depend on Beacon).
+    #[cfg(feature = "drs")]
     let drs_state = drs_state.map(|mut s| {
-        #[cfg(feature = "beacon")]
+        #[cfg(feature = "drs-beacon")]
         {
             let indexer = Arc::new(ferrum_drs_beacon::VcfBeaconIndexer::for_drs(&s));
             s.object_events.push(indexer);
@@ -559,6 +598,17 @@ pub async fn run_gateway_server() -> Result<(), Box<dyn std::error::Error + Send
         }
         s
     });
+    // ADR-044: a build without DRS (profiles trs, beacon, wes, tes) mounts no DRS route.
+    #[cfg(not(feature = "drs"))]
+    let drs_state: Option<crate::DrsState> = {
+        let _ = (
+            &drs_hostname,
+            &ads_introspect,
+            &solum_consent,
+            &provenance_store,
+        );
+        None
+    };
 
     #[cfg(feature = "htsget")]
     let htsget_state = drs_state.as_ref().map(|s| {

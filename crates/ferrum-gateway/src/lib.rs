@@ -88,6 +88,15 @@ pub type WorkspacesRouterParams = Option<sqlx::PgPool>;
 #[cfg(not(feature = "workspaces"))]
 pub type WorkspacesRouterParams = Option<()>;
 
+/// DRS state handed to [`app`] and [`run`]. Without the `drs` feature (ADR-044 profiles
+/// `trs`, `beacon`, `wes`, `tes`) it is an empty placeholder and no DRS route is mounted.
+#[cfg(feature = "drs")]
+pub type DrsState = ferrum_drs::AppState;
+/// DRS state handed to [`app`] and [`run`]: empty, because this build has no DRS.
+#[cfg(not(feature = "drs"))]
+#[derive(Clone, Debug, Default)]
+pub struct DrsState;
+
 fn cors_layer(cfg: Option<&FerrumConfig>, require_auth: bool) -> CorsLayer {
     let listed = cfg
         .and_then(|c| c.security.as_ref())
@@ -130,7 +139,7 @@ fn cors_layer(cfg: Option<&FerrumConfig>, require_auth: bool) -> CorsLayer {
 #[cfg_attr(not(feature = "full"), allow(unused_variables))]
 pub fn app(
     config: Option<&ferrum_core::AppConfig>,
-    mut drs_state: Option<ferrum_drs::AppState>,
+    #[cfg_attr(not(feature = "drs"), allow(unused_mut))] mut drs_state: Option<DrsState>,
     htsget_state: HtsgetRouterParams,
     wes_params: Option<WesRouterParams>,
     tes_params: Option<TesRouterParams>,
@@ -190,21 +199,22 @@ pub fn app(
 
     // ADR-032: authorization_denied residency events (middleware: invalid/revoked tokens).
     // Disabled when no residency audit log is available.
-    let denied_audit_log = drs_state
-        .as_ref()
-        .and_then(|s| s.residency_audit.clone())
-        .or_else(|| {
-            beacon_params.clone().map(|pool| {
-                Arc::new(ferrum_audit::ResidencyAuditLog::new(pool))
-                    as Arc<dyn ferrum_core::AuditSink>
-            })
-        });
+    #[cfg(feature = "drs")]
+    let drs_audit = drs_state.as_ref().and_then(|s| s.residency_audit.clone());
+    #[cfg(not(feature = "drs"))]
+    let drs_audit: Option<Arc<dyn ferrum_core::AuditSink>> = None;
+    let denied_audit_log = drs_audit.or_else(|| {
+        beacon_params.clone().map(|pool| {
+            Arc::new(ferrum_audit::ResidencyAuditLog::new(pool)) as Arc<dyn ferrum_core::AuditSink>
+        })
+    });
     if let Some(log) = denied_audit_log {
         let audit_cfg = cfg.map(|c| c.audit.clone()).unwrap_or_default();
         let sink: Arc<dyn ferrum_core::DeniedAccessSink> =
             Arc::new(ferrum_audit::DeniedAuditSink::new(log, &audit_cfg));
         resolved_auth.denied_audit = Some(Arc::clone(&sink));
         // Share the same rate-limited sink with DRS access / mutation denial paths (ADR-032).
+        #[cfg(feature = "drs")]
         if let Some(ref mut ds) = drs_state {
             ds.denied_audit = Some(sink);
         }
@@ -249,6 +259,7 @@ pub fn app(
         ));
 
     // GA4GH standard paths (add all nests first)
+    #[cfg(feature = "drs")]
     if hot_reload || cfg.map(|c| c.services.enable_drs).unwrap_or(true) {
         match &drs_state {
             Some(state) => {
@@ -378,13 +389,12 @@ pub fn app(
                 .map(ferrum_federation::FederationClient::new)
                 .map(Arc::new)
         });
-        let reference_registry = drs_state
-            .as_ref()
-            .map(|ds| {
-                Arc::new(ferrum_reference::ReferenceRegistry::new(
-                    ds.repo.pool().clone(),
-                ))
-            })
+        #[cfg(feature = "drs")]
+        let drs_reference_pool = drs_state.as_ref().map(|ds| ds.repo.pool().clone());
+        #[cfg(not(feature = "drs"))]
+        let drs_reference_pool: Option<ferrum_core::FerrumPool> = None;
+        let reference_registry = drs_reference_pool
+            .map(|pool| Arc::new(ferrum_reference::ReferenceRegistry::new(pool)))
             .or_else(|| {
                 beacon_params
                     .clone()
@@ -445,6 +455,8 @@ pub fn app(
         };
         app = app.nest("/passports/v1", passport_router);
     }
+    // Crypt4GH belongs to the object store: builds without DRS (ADR-044) leave it out.
+    #[cfg(feature = "drs")]
     if hot_reload || cfg.map(|c| c.services.enable_crypt4gh).unwrap_or(true) {
         // Crypt4GH is a GA4GH file format, not an API: the whole router is Ferrum-only.
         app = app.nest("/api/v1/crypt4gh", ferrum_crypt4gh::router());
@@ -652,7 +664,7 @@ pub fn app(
 /// Minimal gateway app for Edge/embed integration tests (hides full vs edge `app` arg differences).
 pub fn app_edge_embed(
     config: Option<&ferrum_core::AppConfig>,
-    drs_state: Option<ferrum_drs::AppState>,
+    drs_state: Option<DrsState>,
     beacon_params: BeaconRouterParams,
     shutdown_coordinator: Arc<shutdown::ShutdownCoordinator>,
 ) -> Router {
@@ -741,7 +753,7 @@ async fn external_shutdown_requested() {
 pub async fn run(
     bind: SocketAddr,
     config: Option<ferrum_core::AppConfig>,
-    drs_state: Option<ferrum_drs::AppState>,
+    drs_state: Option<DrsState>,
     htsget_state: HtsgetRouterParams,
     wes_params: Option<WesRouterParams>,
     tes_params: Option<TesRouterParams>,
@@ -794,16 +806,20 @@ pub async fn run(
 
     let power_cfg = config.as_ref().map(|c| c.power.clone()).unwrap_or_default();
     let power_state = Arc::new(tokio::sync::Mutex::new(power::PowerState::new(power_cfg)));
+    #[cfg(feature = "drs")]
     let background_gate = drs_state
         .as_ref()
         .and_then(|s| s.background_gate.as_ref())
         .map(|_| ferrum_power::node_background_gate());
+    #[cfg(not(feature = "drs"))]
+    let background_gate = None;
     power::spawn_power_watcher(
         Arc::clone(&power_state),
         beacon_params.clone(),
         background_gate.clone(),
     );
 
+    #[cfg(feature = "drs")]
     if let Some(ref ds) = drs_state {
         if ds.ingest.default_encrypt_upload {
             // ADR-041: uploads are encrypted by default; without a node key the
@@ -869,6 +885,7 @@ pub async fn run(
         });
     }
 
+    #[cfg(feature = "drs")]
     if let Some(ref ds) = drs_state {
         if let (Some(bw), Some(tq), Some(gate)) = (
             ds.bandwidth.clone(),
@@ -1055,13 +1072,15 @@ pub async fn run(
 /// point 3). Order: core features first, then standards, then extensions.
 pub fn crate_migration_sets() -> Vec<ferrum_core::migrate::CrateMigrations> {
     #[allow(unused_mut)]
-    let mut sets = vec![
-        ferrum_audit::migrations(),
-        ferrum_drs::migrations(),
-        ferrum_drs_ext::migrations(),
-        ferrum_outbreak::migrations(),
-        ferrum_sync::migrations(),
-    ];
+    let mut sets = vec![ferrum_audit::migrations()];
+    #[cfg(feature = "drs")]
+    {
+        sets.push(ferrum_drs::migrations());
+        sets.push(ferrum_drs_ext::migrations());
+    }
+    sets.push(ferrum_outbreak::migrations());
+    #[cfg(feature = "drs")]
+    sets.push(ferrum_sync::migrations());
     #[cfg(feature = "postgres")]
     sets.push(ferrum_provenance::migrations());
     #[cfg(feature = "beacon")]

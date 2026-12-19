@@ -58,7 +58,7 @@ RUN EXTRA="$(FERRUM_VARIANT="${FERRUM_VARIANT}" FERRUM_GATEWAY_FEATURES="${FERRU
 # Stage 3a: profile `compute` (ADR-043). WES runs workflows in this container
 # (FERRUM_WES_EXECUTOR=local), so it needs a shell, a JRE and Nextflow; distroless
 # cannot hold them. Same static gateway binary as the other variants. Built with
-# `--target runtime-compute` (ghcr.yml does this for FERRUM_VARIANT=compute).
+# `--target runtime-compute` (ghcr.yml does this for FERRUM_VARIANT=compute and wes).
 # Nextflow is the self-contained `-dist` launcher: no download at run time.
 # NEXTFLOW_SHA256 was computed from the release asset downloaded from GitHub.
 FROM ${DEBIAN_RUNTIME_IMAGE} AS runtime-compute

@@ -39,7 +39,8 @@ The records are in [DECISIONS.md](../DECISIONS.md). [AFRICA-DEPLOYMENT.md](AFRIC
 | [ADR-040](../DECISIONS.md#2026-12-09---adr-040-replace-chrono-with-time-behind-ferrum_coretimefmt) | Replace chrono with time, behind `ferrum_core::timefmt` |
 | [ADR-041](../DECISIONS.md#2026-12-09---adr-041-crypt4gh-at-rest-by-default-fail-closed-without-a-node-key) | Crypt4GH at rest by default, fail closed without a node key |
 | [ADR-042](../DECISIONS.md#2026-12-15---adr-042-ga4gh-paths-carry-only-the-specification) | GA4GH paths carry only the specification |
-| [ADR-043](../DECISIONS.md#2026-12-16---adr-043-composable-ga4gh-services-core-one-crate-per-standard-gateway) | Composable GA4GH services (core, one crate per standard, gateway) — accepted; phase 1 shipped in v0.5.1, phase 2 (`edge` profile) in v0.5.2; phase 3 (`compute` profile) on `main` |
+| [ADR-043](../DECISIONS.md#2026-12-16---adr-043-composable-ga4gh-services-core-one-crate-per-standard-gateway) | Composable GA4GH services (core, one crate per standard, gateway) — accepted; phase 1 shipped in v0.5.1, phase 2 (`edge` profile) in v0.5.2; phase 3 complete in v0.5.4 |
+| [ADR-044](../DECISIONS.md#2026-12-19---adr-044-ferrum-as-building-blocks-one-released-profile-per-ga4gh-standard) | Ferrum as building blocks (one released profile per GA4GH standard) — proposed |
 
 ADR-001 through ADR-011 are not headings in `DECISIONS.md`.
 

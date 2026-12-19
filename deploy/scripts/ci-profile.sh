@@ -3,18 +3,21 @@
 #   1. cargo tree: no crate outside the profile.
 #   2. Routes: the profile's endpoints answer, every other service answers 404.
 #   3. HelixTest for exactly the profile's standards (when HELIXTEST_DIR is set).
-#   4. Streaming memory: a 256 MiB upload and download raise the gateway's
-#      peak memory by less than MEMORY_BUDGET_MIB.
+#   4. Streaming memory (profiles with DRS): a 256 MiB upload and download raise
+#      the gateway's peak memory by less than MEMORY_BUDGET_MIB.
 #   5. compute only, when `nextflow` is on PATH: WES runs a Nextflow workflow
 #      itself (FERRUM_WES_EXECUTOR=local) with workflow_params and a workflow_attachment.
 #
-# Usage: ci-profile.sh drs|edge|compute
+# ADR-044 adds one profile per GA4GH standard (trs, beacon, htsget, wes, tes) with
+# the same proofs: only that standard's crates and routes, HelixTest for it alone.
+#
+# Usage: ci-profile.sh drs|edge|compute|trs|beacon|htsget|wes|tes
 #
 # Env:
 #   FERRUM_GATEWAY_BIN   prebuilt gateway for the profile (default: build it, release)
 #   HELIXTEST_DIR        HelixTest checkout; step 3 is skipped when unset (needs sqlite3,
 #                        or psql for compute)
-#   PROFILE_DATABASE_URL compute only: an empty Postgres database (required)
+#   PROFILE_DATABASE_URL compute, trs, wes, tes: an empty Postgres database (required)
 #   MEMORY_BUDGET_MIB    default 64
 #   STREAM_MIB           default 256
 set -euo pipefail
@@ -56,6 +59,51 @@ FULL_ONLY_ROUTES=(
 FULL_ONLY_CRATES=(ferrum-wes ferrum-tes ferrum-trs ferrum-passports ferrum-cohorts
   ferrum-workspaces ferrum-discovery)
 BEACON_CRATES=(ferrum-beacon ferrum-federation ferrum-reference ferrum-drs-beacon)
+DRS_CRATES=(ferrum-drs ferrum-drs-ext ferrum-drs-policy ferrum-sync ferrum-drs-beacon)
+# Every GA4GH service; a single-standard profile answers 404 on all but its own.
+ALL_SERVICE_ROUTES=(
+  /ga4gh/drs/v1/service-info
+  /api/v1/drs/objects
+  /api/v1/ingest/jobs
+  /api/v1/sync/status
+  /api/v1/crypt4gh/service-info
+  /ga4gh/beacon/v2/info
+  /api/v1/beacon/g_variants/query
+  /ga4gh/htsget/v1/reads/service-info
+  /ga4gh/wes/v1/service-info
+  /ga4gh/tes/v1/service-info
+  /ga4gh/trs/v2/service-info
+  /passports/v1/visas
+  /cohorts/v1/cohorts
+  /workspaces/v1/workspaces
+  /admin/security-events
+  /access/v1/datasets
+  /api/v1/outbreak/policies
+  /api/v1/audit/residency/verify
+  /api/v1/references
+)
+# Routes $1.. are the profile's own: ROUTES_404 becomes every other service route.
+others_404() {
+  local r own
+  ROUTES_404=()
+  for r in "${ALL_SERVICE_ROUTES[@]}"; do
+    for own in "$@"; do [ "$r" = "$own" ] && continue 2; done
+    ROUTES_404+=("$r")
+  done
+}
+# Every crate of a standard other than the profile's own.
+STANDARD_CRATES=(ferrum-trs ferrum-wes ferrum-tes ferrum-htsget ferrum-passports
+  ferrum-cohorts ferrum-workspaces ferrum-discovery "${BEACON_CRATES[@]}" "${DRS_CRATES[@]}")
+forbid_except() {
+  local c own
+  FORBIDDEN=()
+  for c in "${STANDARD_CRATES[@]}"; do
+    for own in "$@"; do [ "$c" = "$own" ] && continue 2; done
+    FORBIDDEN+=("$c")
+  done
+}
+USES_POSTGRES=0
+HAS_DRS=1
 
 case "$PROFILE" in
   drs)
@@ -118,16 +166,65 @@ case "$PROFILE" in
       /api/v1/audit/residency/verify
       /api/v1/references
     )
-    [ -n "${PROFILE_DATABASE_URL:-}" ] || {
-      echo "ci-profile-compute: set PROFILE_DATABASE_URL to an empty Postgres database" >&2
-      exit 2
-    }
+    USES_POSTGRES=1
+    ;;
+  trs)
+    FEATURES=(--no-default-features --features profile-trs)
+    forbid_except ferrum-trs
+    REQUIRED=(ferrum-trs)
+    ROUTES_200=(/health /ga4gh/trs/v2/service-info /ga4gh/trs/v2/tools)
+    others_404 /ga4gh/trs/v2/service-info
+    USES_POSTGRES=1
+    HAS_DRS=0
+    ;;
+  wes)
+    FEATURES=(--no-default-features --features profile-wes)
+    forbid_except ferrum-wes
+    REQUIRED=(ferrum-wes)
+    ROUTES_200=(/health /ga4gh/wes/v1/service-info /ga4gh/wes/v1/runs)
+    others_404 /ga4gh/wes/v1/service-info
+    USES_POSTGRES=1
+    HAS_DRS=0
+    ;;
+  tes)
+    FEATURES=(--no-default-features --features profile-tes)
+    forbid_except ferrum-tes
+    REQUIRED=(ferrum-tes)
+    ROUTES_200=(/health /ga4gh/tes/v1/service-info /ga4gh/tes/v1/tasks)
+    others_404 /ga4gh/tes/v1/service-info
+    USES_POSTGRES=1
+    HAS_DRS=0
+    ;;
+  beacon)
+    # Beacon v2 with its filters, federation and reference data on SQLite. Variants
+    # come from `ferrum beacon-index`; there is no DRS to upload them through.
+    FEATURES=(--no-default-features --features profile-beacon)
+    forbid_except ferrum-beacon ferrum-federation ferrum-reference
+    REQUIRED=(ferrum-beacon ferrum-federation ferrum-reference)
+    ROUTES_200=(/health /ga4gh/beacon/v2/info /ga4gh/beacon/v2/filtering_terms
+      /api/v1/references /api/v1/audit/residency/verify)
+    others_404 /ga4gh/beacon/v2/info /api/v1/beacon/g_variants/query /api/v1/references \
+      /api/v1/audit/residency/verify
+    HAS_DRS=0
+    ;;
+  htsget)
+    # htsget serves reads and variants stored as DRS objects, so DRS comes with it.
+    FEATURES=(--no-default-features --features profile-htsget)
+    forbid_except ferrum-htsget ferrum-drs ferrum-drs-ext ferrum-drs-policy ferrum-sync
+    REQUIRED=(ferrum-htsget ferrum-drs ferrum-drs-ext ferrum-drs-policy)
+    ROUTES_200=("${DRS_ROUTES[@]}" /ga4gh/htsget/v1/reads/service-info
+      /ga4gh/htsget/v1/variants/service-info)
+    others_404 "${DRS_ROUTES[@]}" /ga4gh/htsget/v1/reads/service-info
     ;;
   *)
-    echo "usage: $0 drs|edge|compute" >&2
+    echo "usage: $0 drs|edge|compute|trs|beacon|htsget|wes|tes" >&2
     exit 2
     ;;
 esac
+if [ "$USES_POSTGRES" = 1 ] && [ -z "${PROFILE_DATABASE_URL:-}" ]; then
+  echo "ci-profile-${PROFILE}: set PROFILE_DATABASE_URL to an empty Postgres database" >&2
+  exit 2
+fi
 
 # --- 1. cargo tree --------------------------------------------------------------
 log "1/4 cargo tree (${FEATURES[*]})"
@@ -173,7 +270,7 @@ mkdir -p "$TMP/home" "$TMP/objects"
 {
   printf 'bind = "127.0.0.1:%s"\n\n' "$PORT"
   printf '[auth]\nrequire_auth = false\n\n'
-  if [ "$PROFILE" = compute ]; then
+  if [ "$USES_POSTGRES" = 1 ]; then
     printf '[database]\ndriver = "postgres"\nurl = "%s"\nrun_migrations = true\n\n' \
       "$PROFILE_DATABASE_URL"
   else
@@ -193,7 +290,7 @@ start_gateway() {
       export FERRUM_WES_EXECUTOR=local FERRUM_WES_WORK_DIR="$TMP/wes-runs" \
         NXF_HOME="$TMP/nextflow" NXF_OFFLINE=true \
         FERRUM_WES_ALLOWED_WORKFLOW_SOURCES="file://$ROOT/profiles/compute/fixtures/"
-    elif [ "$PROFILE" = compute ]; then
+    elif [ "$USES_POSTGRES" = 1 ]; then
       # NON-PILOT, as in conformance.yml: TES noop with HelixTest stubs, so WES/TES
       # lifecycle checks see state sequences. Real execution is a separate proof.
       export FERRUM_TES_BACKEND=noop FERRUM_TES_HELIXTEST_STUB=1 FERRUM_WES_HELIXTEST_STUBS=1
@@ -218,6 +315,16 @@ stop_gateway() {
   wait "$GW_PID" 2>/dev/null || true
   GW_PID=""
 }
+
+if [ "$PROFILE" = beacon ]; then
+  # Before the gateway starts, as an operator would load a VCF on a beacon-only node.
+  log "beacon-index profiles/edge/fixtures/edge-variants.vcf.gz"
+  (
+    cd "$TMP"
+    HOME="$TMP/home" FERRUM_CONFIG="$TMP/config.toml" \
+      "$GATEWAY" beacon-index --access-level public "$ROOT/profiles/edge/fixtures/edge-variants.vcf.gz"
+  ) >&2 || fail "ferrum beacon-index"
+fi
 
 start_gateway
 
@@ -261,9 +368,45 @@ VALUES ('test-object-1', 'local', 'drs/test-object-1', false);
 SQL
 }
 
-if [ -n "${HELIXTEST_DIR:-}" ]; then
+beacon_has_1000() {
+  local query='{"meta":{"apiVersion":"2.0"},"query":{"requestParameters":{"referenceName":"1","start":1000,"referenceBases":"A","alternateBases":"T"},"requestedGranularity":"boolean"}}'
+  curl -sf -X POST -H 'content-type: application/json' -d "$query" \
+    "$BASE/ga4gh/beacon/v2/g_variants" \
+    | python3 -c 'import json,sys; sys.exit(0 if json.load(sys.stdin)["responseSummary"]["exists"] else 1)'
+}
+if [ "$PROFILE" = beacon ]; then
+  beacon_has_1000 || { tail -50 "$TMP/gateway.log" >&2; fail "indexed variant 1:1000 A>T not found"; }
+fi
+
+helixtest() {
+  (cd "$HELIXTEST_DIR" && cargo run --locked --bin helixtest --release -- "$@" --fail-level 2) \
+    || { tail -50 "$TMP/gateway.log" >&2; fail "HelixTest $PROFILE"; }
+}
+
+if [ -n "${HELIXTEST_DIR:-}" ] && [ "$HAS_DRS" = 0 ]; then
+  case "$PROFILE" in
+    trs)
+      curl -sf -H 'content-type: application/json' -d '{"name":"ci-profile-echo","description":"Profile trs CI tool","workflow_type":"NFL","workflow_type_version":"24.10","workflow_content":"process echo { output: stdout\n script: \"echo hello\" }\nworkflow { echo() }\n"}' \
+        "$BASE/api/v1/trs/internal/register" >/dev/null || fail "register a TRS tool"
+      log "3/4 HelixTest TRS"
+      TRS_URL="$BASE/ga4gh/trs/v2" helixtest --all --mode ferrum --only trs
+      ;;
+    wes)
+      log "3/4 HelixTest WES (NON-PILOT: HelixTest stubs)"
+      WES_URL="$BASE/ga4gh/wes/v1" helixtest --all --mode ferrum --only wes
+      ;;
+    tes)
+      log "3/4 HelixTest TES (NON-PILOT: TES noop, HelixTest stubs)"
+      TES_URL="$BASE/ga4gh/tes/v1" helixtest --all --mode ferrum --only tes
+      ;;
+    beacon)
+      log "3/4 HelixTest Beacon"
+      BEACON_URL="$BASE/ga4gh/beacon/v2" helixtest --all --mode ferrum --only beacon
+      ;;
+  esac
+elif [ -n "${HELIXTEST_DIR:-}" ]; then
   log "3/4 HelixTest: seed test-object-1"
-  if [ "$PROFILE" = compute ]; then
+  if [ "$USES_POSTGRES" = 1 ]; then
     seed_test_object_postgres || fail "seed test-object-1 (Postgres)"
   else
     # The SQLite seed writes while the gateway is stopped.
@@ -328,12 +471,28 @@ if [ -n "${HELIXTEST_DIR:-}" ]; then
           --only drs --only wes --only tes --only trs --fail-level 2
       ) || { tail -50 "$TMP/gateway.log" >&2; fail "HelixTest compute"; }
       ;;
+    htsget)
+      FX="$ROOT/profiles/edge/fixtures"
+      reads_id="$(upload "$FX/edge-reads.bam")" || fail "upload edge-reads.bam"
+      upload "$FX/edge-reads.bam.bai" >/dev/null || fail "upload edge-reads.bam.bai"
+      variants_id="$(upload "$FX/edge-variants.vcf.gz")" || fail "upload edge-variants.vcf.gz"
+      upload "$FX/edge-variants.vcf.gz.tbi" >/dev/null || fail "upload edge-variants.vcf.gz.tbi"
+      log "3/4 HelixTest DRS, htsget"
+      DRS_URL="$BASE/ga4gh/drs/v1" HTSGET_URL="$BASE/ga4gh/htsget/v1" \
+        HTSGET_READS_OBJECT_ID="$reads_id" HTSGET_VARIANTS_OBJECT_ID="$variants_id" \
+        helixtest --all --mode ferrum --only drs --only htsget
+      ;;
   esac
 else
   log "3/4 HelixTest skipped (HELIXTEST_DIR not set)"
 fi
 
 # --- 4. streaming memory --------------------------------------------------------------
+if [ "$HAS_DRS" = 0 ]; then
+  log "4/4 streaming memory skipped (no DRS in profile $PROFILE)"
+  log "OK (cargo tree, routes${HELIXTEST_DIR:+, HelixTest})"
+  exit 0
+fi
 log "4/4 streaming memory (${STREAM_MIB} MiB, budget ${MEMORY_BUDGET_MIB} MiB)"
 [ -r "/proc/$GW_PID/status" ] || fail "no /proc/$GW_PID/status (Linux only)"
 peak_kib() { awk '/^VmHWM:/ {print $2}' "/proc/$GW_PID/status"; }

@@ -3,7 +3,8 @@
 # Sourced by Dockerfiles and scripts/build-variant-image.sh.
 #
 # Env:
-#   FERRUM_VARIANT            full | edge | edge-infra | full-infra | drs | compute  (default: full)
+#   FERRUM_VARIANT            full | edge | edge-infra | full-infra | drs | compute |
+#                             trs | beacon | htsget | wes | tes  (default: full)
 #   FERRUM_GATEWAY_FEATURES   if set, overrides variant (comma-separated cargo features;
 #                             always passed with --no-default-features)
 set -euo pipefail
@@ -36,13 +37,18 @@ case "$VARIANT" in
     # Dockerfile target `runtime-compute` (JRE and Nextflow; FERRUM_WES_EXECUTOR=local).
     printf '%s\n' "--no-default-features --features profile-compute"
     ;;
+  trs | beacon | htsget | wes | tes)
+    # ADR-044: one GA4GH standard per image (profile-<name> on ferrum-gateway). wes
+    # builds on the `runtime-compute` stage (JRE and Nextflow) like compute.
+    printf '%s\n' "--no-default-features --features profile-${VARIANT}"
+    ;;
   full-infra)
     # Full surfaces (WES/TES/TRS/admin/Postgres) plus ga4gh-infra external-auth
     # and Bollard TES (`tes-docker`) so FERRUM_TES_BACKEND=docker works.
     printf '%s\n' "--features external-auth,tes-docker"
     ;;
   *)
-    echo "error: unknown FERRUM_VARIANT=${VARIANT} (expected full|edge|edge-infra|full-infra|drs|compute)" >&2
+    echo "error: unknown FERRUM_VARIANT=${VARIANT} (expected full|edge|edge-infra|full-infra|drs|compute|trs|beacon|htsget|wes|tes)" >&2
     exit 1
     ;;
 esac

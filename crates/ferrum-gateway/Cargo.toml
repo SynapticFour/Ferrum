@@ -16,25 +16,41 @@ default = ["full"]
 # reference data, DRS x Beacon VCF indexing), htsget and Crypt4GH on SQLite. No WES, TES,
 # TRS, Passports, cohorts or workspaces. Published as ghcr.io/synapticfour/ferrum:<tag>-edge
 # (see docs/IMAGE-VARIANTS.md). Proofs: deploy/scripts/ci-profile.sh edge.
-profile-edge = ["s3", "beacon", "htsget"]
+profile-edge = ["s3", "drs", "beacon", "drs-beacon", "htsget"]
 # The name images, scripts and docs use for `profile-edge`. Same build.
 edge = ["profile-edge"]
 # ADR-043 profile `drs`: DRS 1.4 + Ferrum DRS API (ingest, catalog, stream, metadata, sync),
 # Crypt4GH, auth, SQLite or Postgres. No Beacon, htsget, federation, reference data,
 # WES, TES or TRS. Build with `--no-default-features --features profile-drs`.
-profile-drs = ["s3", "postgres"]
+profile-drs = ["s3", "postgres", "drs"]
 # ADR-043 profile `compute`: DRS (as in `drs`) plus WES 1.1, TES 1.1 and TRS 2.0 on Postgres.
 # No Beacon, htsget, federation, reference data, Passports, cohorts, workspaces, discovery or
 # /admin. FERRUM_WES_EXECUTOR=local runs workflows in the container (Nextflow on PATH) instead
 # of TES. The runtime for BRA standalone. Proofs: deploy/scripts/ci-profile.sh compute.
-profile-compute = ["s3", "postgres", "wes", "tes", "trs"]
+profile-compute = ["s3", "postgres", "drs", "wes", "tes", "trs"]
+# ADR-044 single-standard profiles. Each keeps the gateway's shared layer (auth, Passport
+# and visa checks, health, service-info, audit, CORS, metrics, OpenAPI). Proofs:
+# deploy/scripts/ci-profile.sh <name>. Images ghcr.io/synapticfour/ferrum:<tag>-<name>.
+# TRS 2.0 alone, Postgres. No DRS.
+profile-trs = ["postgres", "trs"]
+# Beacon v2 with federation and reference data, SQLite or Postgres. No DRS: load variants
+# with `ferrum beacon-index`.
+profile-beacon = ["postgres", "beacon"]
+# htsget 1.3 with DRS as its object store (htsget reads objects through DRS).
+profile-htsget = ["s3", "postgres", "htsget"]
+# WES 1.1 alone, Postgres; local executor or an external TES. No DRS.
+profile-wes = ["postgres", "wes"]
+# TES 1.1 alone, Postgres. No DRS.
+profile-tes = ["postgres", "tes"]
 # Deprecated alias for `edge` (ADR-018).
 laptop = ["edge"]
 # Full production stack (Postgres-backed WES/TES/TRS/Passports, optional Swagger deps).
 full = [
     "s3",
     "postgres",
+    "drs",
     "beacon",
+    "drs-beacon",
     "htsget",
     "wes",
     "tes",
@@ -54,9 +70,12 @@ beacon = [
     "dep:ferrum-beacon",
     "dep:ferrum-federation",
     "dep:ferrum-reference",
-    "dep:ferrum-drs-beacon",
 ]
-htsget = ["dep:ferrum-htsget"]
+# DRS 1.4, the Ferrum DRS API (ferrum-drs-ext), DRS access policies and field sync (ADR-044).
+drs = ["dep:ferrum-drs", "dep:ferrum-drs-ext", "dep:ferrum-drs-policy", "dep:ferrum-sync"]
+# DRS x Beacon VCF indexing (a VCF ingested through DRS is indexed into Beacon).
+drs-beacon = ["drs", "beacon", "dep:ferrum-drs-beacon"]
+htsget = ["dep:ferrum-htsget", "drs"]
 postgres = ["sqlx/postgres", "dep:ferrum-provenance"]
 wes = ["dep:ferrum-wes"]
 tes = ["dep:ferrum-tes"]
@@ -83,11 +102,11 @@ clap = { version = "4", features = ["derive"] }
 ferrum-core = { path = "../ferrum-core" }
 ferrum-embed = { path = "../ferrum-embed" }
 ferrum-storage = { path = "../ferrum-storage", default-features = false }
-ferrum-drs = { path = "../ferrum-drs" }
+ferrum-drs = { path = "../ferrum-drs", optional = true }
 ferrum-drs-beacon = { path = "../ferrum-drs-beacon", optional = true }
-ferrum-drs-policy = { path = "../ferrum-drs-policy" }
-ferrum-drs-ext = { path = "../ferrum-drs-ext" }
-ferrum-sync = { path = "../ferrum-sync" }
+ferrum-drs-policy = { path = "../ferrum-drs-policy", optional = true }
+ferrum-drs-ext = { path = "../ferrum-drs-ext", optional = true }
+ferrum-sync = { path = "../ferrum-sync", optional = true }
 ferrum-htsget = { path = "../ferrum-htsget", optional = true }
 ferrum-beacon = { path = "../ferrum-beacon", optional = true }
 ferrum-federation = { path = "../ferrum-federation", optional = true }
