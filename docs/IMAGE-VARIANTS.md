@@ -6,7 +6,7 @@ Lab Kit and operators should **select a published variant**, not compile an ad-h
 
 | Variant | Cargo | Surfaces compiled in | GHCR tags |
 |---------|--------|----------------------|-----------|
-| **full** | default (`full`) | Beacon, DRS, htsget, WES, TES, TRS, Passports, discovery, `/admin`, … | `:<sha>`, `:<sha>-full`, `:latest`, `:full`, version tags |
+| **full** | default (`full`) | Beacon, DRS, htsget, WES, TES, TRS, Passports, discovery, `/admin`, … | `:<sha>`, `:<sha>-full`, `:latest` (full image of the latest release; no other variant sets it), `:full`, version tags |
 | **edge** | `--no-default-features --features edge` (= `profile-edge`, ADR-043) | DRS + Beacon + htsget + Crypt4GH on SQLite | `:<sha>-edge`, `:edge` |
 | **edge-infra** | `--no-default-features --features edge,external-auth` | edge + ga4gh-infra clearinghouse + service-registry | `:<sha>-edge-infra`, `:edge-infra` |
 | **drs** | `--no-default-features --features profile-drs` | ADR-043 profile `drs`: DRS 1.4, Ferrum DRS API (`/api/v1/drs`, ingest, metadata, sync), Crypt4GH, auth; SQLite or Postgres. No Beacon, htsget, WES, TES, TRS. Used by BRA standalone. | `:<sha>-drs`, `:drs`, `:<tag>-drs` |
