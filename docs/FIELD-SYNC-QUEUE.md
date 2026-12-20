@@ -46,6 +46,8 @@ POST /api/v1/sync/enqueue?object_id=…&target=…
 POST /api/v1/sync/enqueue?all_local=true&target=…
 ```
 
+End to end with two gateways: `deploy/scripts/ci-sync-e2e.sh` (CI job `sync-e2e`) cuts the link part-way through a 12 MiB object and checks the resume, the 409, idempotence and the edge residency chain.
+
 ## Config (`[sync]`)
 
 ```toml
@@ -61,15 +63,20 @@ register_on_push = true   # ga4gh-infra service registry when online
 # (fetched from the hub), required for `sync export` of encrypted objects.
 # hub_public_key = "/etc/ferrum/hub-node.pub"
 # hub_key_id = "node"
+# Larger uploads go in chunks and resume where a broken link stopped them.
+chunked_threshold_bytes = 8388608
 ```
 
 ## Upload behaviour
 
 1. Operator runs `sync push` when link is available (no background daemon by default).
 2. `sync push` learns the hub's Crypt4GH public key: `[sync] hub_public_key` when set, otherwise `GET <hub>/api/v1/ingest/crypt4gh-public-key` (no bearer; a public key is public). It prints the key id and `fingerprint sha256:…`; compare it with the hub operator's value once, then pin it in `[sync] hub_public_key`.
-3. For each `pending` item, CLI streams object bytes via hub `/api/v1/ingest/upload` (multipart) or chunked resume, with `expected_sha256` of the plaintext.
+3. For each `pending` or `failed` item, the CLI sends the object to the hub with `expected_sha256` of the plaintext. Up to `[sync] chunked_threshold_bytes` (default 8 MiB) it is one multipart request to `/api/v1/ingest/upload`; above, it goes in 256 KiB chunks to `/api/v1/ingest/upload/chunk`, and the queue records every chunk the hub acknowledged (`bytes_sent`, `resume_token` = the hub's upload token). When the link breaks, the item is `failed` with that progress kept, and the next `sync push` continues from the byte the hub has (`resumed at byte N`), not from 0. If the hub took a chunk the edge had not recorded, the edge continues from the hub's count; if the hub no longer knows the session, it starts over once.
    - **Crypt4GH object** (the default since ADR-041): the header is re-wrapped for the hub's key and the body is sent unchanged, with `already_encrypted=true` and `crypt4gh_key_id=<hub key id>`. The hub opens it with its key, checks every segment and the plaintext SHA-256, and stores it as sent. Nothing is decrypted on the way and nothing is encrypted twice. Without the hub's key the item fails with a message; plaintext items still go.
    - **Plaintext object** (`encrypt=false` uploads): sent as is over TLS; the hub encrypts it under its own default.
+   - A re-wrap makes a new header each time, so the re-wrapped copy of a chunked item waits in `<objects>/.sync-staging/<item>.c4gh` until the item completes; a resumed push sends the rest of the same file. A failed item without progress, or one the hub refused, leaves no copy.
+   - **Sample metadata:** an item with a `metadata_ref` carries its ferrum-meta submission (`ferrum_meta`, with `metadata_conflict=reject`) on the request, or on the first and last chunk. The hub stores and links it; a sample it already holds with other metadata is refused (409) before the bytes travel. See [FIELD-SYNC-HUB.md](FIELD-SYNC-HUB.md).
+   - Every request carries `client_request_id = ferrum-sync-<item id>`; the hub returns the existing object for a repeated id, so a push repeated after a lost answer adds nothing.
 4. Successful push → `state = completed`, append `residency_audit` entry `sync_push_completed`.
 5. Failure → `state = failed`, retain `bytes_sent` + `resume_token` for retry.
 

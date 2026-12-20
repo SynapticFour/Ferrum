@@ -752,6 +752,18 @@ async fn do_upload_chunk(
                     }
                 }
             }
+            "ferrum_meta" | "metadata_ref" | "metadata_conflict" => {
+                let name = field.name().unwrap_or("").to_string();
+                let v =
+                    ferrum_drs::ingest::read_small_text(field, ferrum_drs::ingest::FORM_TEXT_MAX)
+                        .await
+                        .map_err(|e| IngestApiError::validation(e.to_string()))?;
+                match name.as_str() {
+                    "ferrum_meta" => parsed.ferrum_meta = Some(v),
+                    "metadata_ref" => parsed.metadata_ref = Some(v),
+                    _ => parsed.metadata_conflict = Some(v),
+                }
+            }
             _ => {}
         }
     }
@@ -870,6 +882,18 @@ async fn do_upload(
                     parsed.expected_sha256 = Some(v.trim().to_string());
                 }
             }
+            "ferrum_meta" | "metadata_ref" | "metadata_conflict" => {
+                let name = field.name().unwrap_or("").to_string();
+                let v =
+                    ferrum_drs::ingest::read_small_text(field, ferrum_drs::ingest::FORM_TEXT_MAX)
+                        .await
+                        .map_err(|e| IngestApiError::validation(e.to_string()))?;
+                match name.as_str() {
+                    "ferrum_meta" => parsed.ferrum_meta = Some(v),
+                    "metadata_ref" => parsed.metadata_ref = Some(v),
+                    _ => parsed.metadata_conflict = Some(v),
+                }
+            }
             _ => {}
         }
     }
@@ -884,6 +908,15 @@ async fn do_upload(
             return Ok(job_row_to_response(&existing));
         }
     }
+    let upload_meta = crate::metadata::parse_upload_metadata(
+        parsed.ferrum_meta.as_deref(),
+        parsed.metadata_ref.as_deref(),
+        parsed.metadata_conflict.as_deref(),
+    )
+    .map_err(IngestApiError::from_drs)?;
+    crate::metadata::precheck_upload_metadata(&state.repo, &upload_meta)
+        .await
+        .map_err(IngestApiError::from_drs)?;
 
     let job_id = ulid::Ulid::new().to_string();
     let client_id = parsed.client_request_id.as_deref();
@@ -909,11 +942,31 @@ async fn do_upload(
         .await
     {
         Ok(upload) => {
-            let result = json!({
+            let linked = if upload_meta.is_empty() {
+                None
+            } else {
+                match crate::metadata::apply_upload_metadata(&state.repo, &upload.id, &upload_meta)
+                    .await
+                {
+                    Ok(alias) => alias,
+                    Err(e) => {
+                        let api_err = IngestApiError::from_drs(e);
+                        let _ = state
+                            .repo
+                            .ingest_job_finish_failed(&job_id, &api_err.as_json_value())
+                            .await;
+                        return Err(api_err);
+                    }
+                }
+            };
+            let mut result = json!({
                 "object_ids": vec![upload.id.clone()],
                 "self_uris": vec![format!("drs://{}/{}", state.repo.hostname(), upload.id)],
                 "size": upload.size,
             });
+            if let Some(alias) = linked {
+                result["metadata_ref"] = json!(alias);
+            }
             state
                 .repo
                 .ingest_job_finish_success(&job_id, &result)

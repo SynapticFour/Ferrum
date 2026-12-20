@@ -453,7 +453,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
             std::process::exit(1);
         }
         Err(CliExit::RuntimeFailed(msg)) => {
-            eprintln!("ferrum mii validate runtime error: {msg}");
+            eprintln!("ferrum: {msg}");
             std::process::exit(2);
         }
     }

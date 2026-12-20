@@ -170,6 +170,17 @@ pub async fn process_chunked_upload_from_parts(
 
     let class = bw.map(|b| b.classify()).unwrap_or(BandwidthClass::Medium);
 
+    // Metadata may come with the first chunk (checked early, so a conflicting sample
+    // stops before its bytes travel) and must come with the last (stored and linked).
+    let upload_meta = crate::metadata::parse_upload_metadata(
+        parsed.ferrum_meta.as_deref(),
+        parsed.metadata_ref.as_deref(),
+        parsed.metadata_conflict.as_deref(),
+    )?;
+    if chunk_offset == 0 && !upload_meta.is_empty() {
+        crate::metadata::precheck_upload_metadata(&state.repo, &upload_meta).await?;
+    }
+
     if let (Some(ref tq), Some(ref bw)) = (&state.transfer_queue, &state.bandwidth) {
         if tq.should_queue(total_bytes as u64, bw.as_ref()) {
             tq.enqueue(
@@ -306,6 +317,10 @@ pub async fn process_chunked_upload_from_parts(
         }
     }
 
+    if !upload_meta.is_empty() {
+        crate::metadata::precheck_upload_metadata(&state.repo, &upload_meta).await?;
+    }
+    let client_request_id = parsed.client_request_id.clone();
     parsed.data.clear();
     parsed.upload_token = None;
     parsed.chunk_offset = None;
@@ -322,6 +337,33 @@ pub async fn process_chunked_upload_from_parts(
     let _ = tokio::fs::remove_file(&assembly).await;
     let _ = delete_checkpoint(state.repo.pool(), &upload_token).await;
     let _ = storage.delete(&format!("drs/uploads/{upload_token}")).await;
+
+    let linked = if upload_meta.is_empty() {
+        None
+    } else {
+        crate::metadata::apply_upload_metadata(&state.repo, &upload.id, &upload_meta).await?
+    };
+    // Record the finished upload under the client's request id, so a retry of the same
+    // item as a single multipart upload returns this object instead of a second copy.
+    if let Some(cid) = client_request_id {
+        let job_id = ulid::Ulid::new().to_string();
+        if state
+            .repo
+            .ingest_job_insert(&job_id, Some(&cid), "upload", "running")
+            .await
+            .is_ok()
+        {
+            let mut result = serde_json::json!({
+                "object_ids": [upload.id.clone()],
+                "self_uris": [format!("drs://{}/{}", state.repo.hostname(), upload.id)],
+                "size": upload.size,
+            });
+            if let Some(ref alias) = linked {
+                result["metadata_ref"] = serde_json::json!(alias);
+            }
+            let _ = state.repo.ingest_job_finish_success(&job_id, &result).await;
+        }
+    }
 
     Ok(ChunkUploadResponse {
         upload_token,

@@ -4,6 +4,17 @@ All notable changes to this project will be documented in this file. The format 
 
 ## [Unreleased]
 
+### Added
+
+- **Edge → hub sync, end to end (F5).** `ferrum sync push` sends uploads above `[sync] chunked_threshold_bytes` (default 8 MiB) in chunks and records every chunk the hub acknowledged; after a broken link the next push continues from that byte instead of starting over. The re-wrapped (hub-key) copy of an encrypted object waits in `<objects>/.sync-staging/` until the item completes, so a resumed push sends the rest of the same file. A sample's ferrum-meta submission travels with the object: the hub stores and links it, and refuses (409) a sample it already holds with other metadata, before any byte is stored, instead of merging. `deploy/scripts/ci-sync-e2e.sh` (CI job `sync-e2e`) runs two gateways and a proxy that cuts the link and proves the push, the 409, the resume, idempotence and the edge residency chain.
+- **Ingest uploads take sample metadata.** `/api/v1/ingest/upload` and `/upload/chunk` accept `ferrum_meta` (JSON or YAML), `metadata_ref` and `metadata_conflict=reject`; the response carries the linked `metadata_ref`. A finished chunked upload is recorded under its `client_request_id`, so a retry as one multipart upload returns the same object.
+
+### Fixed
+
+- **`sync push` sent metadata the hub dropped.** The hub's upload routes ignored `ferrum_meta`, so pushed samples arrived without metadata and the documented 409 for a duplicate sample never happened.
+- **A failed chunked push lost its progress.** The queue never recorded chunk progress and a failure reset it, so a resume always started at byte 0.
+- **`ferrum` CLI errors** were all labelled "ferrum mii validate runtime error"; they now read `ferrum: <message>`.
+
 ### Changed
 
 - **Pins: published v0.5.5 images.** Helm chart 0.5.5 (`v0.5.5-full-infra`), `deploy/.env.example` and the demo compose (`v0.5.5-full-infra@sha256:e2c24456…`, UI `v0.5.5@sha256:45dd1f29…`). The tag published all eleven variants, the five single-standard images among them (`-trs@sha256:c0b15233…`, `-beacon@sha256:7b7cb432…`, `-htsget@sha256:7072027b…`, `-wes@sha256:e25ce2e5…`, `-tes@sha256:348bba43…`); only the `full` job moved `latest`.

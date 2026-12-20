@@ -939,6 +939,9 @@ pub struct SyncConfig {
     pub outbreak_policy_on_export: Option<String>,
     /// Register Ferrum services in ga4gh-infra registry before push when online.
     pub register_on_push: bool,
+    /// Uploads larger than this many bytes go to the hub in chunks and resume where a
+    /// broken link stopped them (default 8 MiB).
+    pub chunked_threshold_bytes: Option<u64>,
 }
 
 /// GA4GH Service Registry discovery configuration.
