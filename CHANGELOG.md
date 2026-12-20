@@ -4,6 +4,10 @@ All notable changes to this project will be documented in this file. The format 
 
 ## [Unreleased]
 
+## [0.5.7] - 2026-12-20
+
+Tag `v0.5.7`. Residency proof (R1): per-object proof from the hash-chained residency log, with the node's declared jurisdiction, and in-node compute reads that are logged as staying on the node. No migration; a v0.5.6 database opens unchanged.
+
 ### Added
 
 - **Residency proof (R1).** `GET /api/v1/audit/residency/proof?drs_id=` lists every residency event for one object with the chain check, the count of events where its bytes left the node, and the node's declared `[audit] jurisdiction` and `node_name`; no requester, no client address; bearer required when `require_auth` is on. Reads by an in-node compute reader (execution gate, TES worker) that send `X-Ferrum-Compute-Run` and the token from `[audit] compute_token_env` are logged as `compute_input_read` with `data_left_node = false` instead of `data_downloaded`. See `docs/DATA-RESIDENCY-AUDIT.md`.

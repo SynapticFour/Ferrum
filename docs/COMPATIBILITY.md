@@ -2,9 +2,9 @@
 
 Each product versions independently. This table is the **last combination we claim works together**. Consumers that import another repo must pin these refs — not `main`.
 
-| Product | Role | Pin (Ferrum v0.5.6, 20 Dec 2026) |
+| Product | Role | Pin (Ferrum v0.5.7, 20 Dec 2026) |
 |---------|------|-------------------|
-| Ferrum | Data/compute | tag **v0.5.6** (`VERSIONS.lock` `FERRUM_VERSION`); image `:v0.5.6-compute` for BRA standalone (DRS and WES; `:v0.5.6-drs` for DRS only); one image per GA4GH standard since v0.5.5 (`:v0.5.6-trs`, `-beacon`, `-htsget`, `-wes`, `-tes`; ADR-044). BRA `main` pins `:v0.5.5-compute`; v0.5.6 keeps every route BRA uses |
+| Ferrum | Data/compute | tag **v0.5.7** (`VERSIONS.lock` `FERRUM_VERSION`); image `:v0.5.7-compute` for BRA standalone (DRS and WES; `:v0.5.7-drs` for DRS only); one image per GA4GH standard since v0.5.5 (`:v0.5.7-trs`, `-beacon`, `-htsget`, `-wes`, `-tes`; ADR-044). BRA `main` pins `:v0.5.6-compute`; v0.5.7 keeps every route BRA uses |
 | ga4gh-infra | Identity | tag **ga4gh-infra-v0.2.17** (`d7aebc9`); Compose/GHCR stack images **`:0.2.17`** (crate version 0.2.17; `ga4gh-clearinghouse` for `external-auth` from the same tag) |
 | Solum | Clinical library | tag **v0.1.5** (security release); consumes ferrum-core from Ferrum **v0.5.0** (Solum `config/ci/ferrum-revision.txt`; Solum `main` is on v0.5.1) |
 | Solum-Demo | Runnable clinical demo | Solum **v0.1.5** (`PINNED_VERSIONS.txt` `Solum-ref`) |
@@ -14,7 +14,7 @@ Each product versions independently. This table is the **last combination we cla
 | BRA | Researcher UI | tag **v0.2.19** (Ferrum's `compute` image `:v0.5.3-compute` as its DRS and WES; no WES of its own) |
 | crypt4gh-rs | Crypt4GH crate | tag **v0.4.1-s4.4** (`9bd5460`), `[patch.crates-io]` in Ferrum, Solum, Synaptic-Core (HelixTest no longer uses it from v0.2.0) |
 
-The tags `v0.5.6`, `v0.5.5`, `v0.5.4`, `v0.5.3` and `v0.5.2` pin ga4gh-infra 0.2.17, HelixTest v0.2.3 (redirects to another host or port fail), Solum v0.1.5 and HELIOS v0.1.4, the security releases of 16–18 December 2026. v0.5.1 and v0.5.0 pinned Solum v0.1.4, ga4gh-infra 0.2.16 and HelixTest v0.2.1. v0.4.0 moved Ferrum-only endpoints to `/api/v1` (ADR-042) and kept the old paths as deprecated aliases; v0.5.0 removes them (G7). Clients that still call the old paths get 404 or 405. The full join is recorded in `synapticfour-business/product/suite/suite-manifest.toml` (suite 2026.12).
+The tags `v0.5.7`, `v0.5.6`, `v0.5.5`, `v0.5.4`, `v0.5.3` and `v0.5.2` pin ga4gh-infra 0.2.17, HelixTest v0.2.3 (redirects to another host or port fail), Solum v0.1.5 and HELIOS v0.1.4, the security releases of 16–18 December 2026. v0.5.1 and v0.5.0 pinned Solum v0.1.4, ga4gh-infra 0.2.16 and HelixTest v0.2.1. v0.4.0 moved Ferrum-only endpoints to `/api/v1` (ADR-042) and kept the old paths as deprecated aliases; v0.5.0 removes them (G7). Clients that still call the old paths get 404 or 405. The full join is recorded in `synapticfour-business/product/suite/suite-manifest.toml` (suite 2026.12).
 
 Source of truth for Ferrum×infra×HelixTest×meta: this repo’s [`VERSIONS.lock`](../VERSIONS.lock). A product `main` may be ahead of this join.
 
