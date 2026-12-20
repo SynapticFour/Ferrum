@@ -1,0 +1,201 @@
+import { useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { apiGet, apiPost } from '@/api/client';
+import { Bug, Loader2, Search } from 'lucide-react';
+import { ErrorWithReport } from '@/components/ErrorWithReport';
+import { useI18n } from '@/i18n/I18nProvider';
+import {
+  buildPathogenFilters,
+  emptyPathogenForm,
+  pathogenQueryBody,
+  readPathogenAnswer,
+  taxonTerms,
+  type PathogenAnswer,
+  type PathogenSearchForm,
+} from '@/lib/pathogenQuery';
+
+/**
+ * Pathogen search on the Beacon (F1): organism from /filtering_terms plus the sample
+ * metadata filters (collection date range, country, host, sample type), answered as a
+ * count, locally or across the federation peers.
+ */
+export function PathogenSearchCard() {
+  const { t } = useI18n();
+  const [form, setForm] = useState<PathogenSearchForm>(emptyPathogenForm);
+  const [federate, setFederate] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [answer, setAnswer] = useState<PathogenAnswer | null>(null);
+  const [answeredFederated, setAnsweredFederated] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [formError, setFormError] = useState<string | null>(null);
+
+  const terms = useQuery({
+    queryKey: ['beacon', 'filtering_terms'],
+    queryFn: () => apiGet<unknown>('/ga4gh/beacon/v2/filtering_terms'),
+    staleTime: 60_000,
+  });
+  const organisms = taxonTerms(terms.data);
+
+  function set<K extends keyof PathogenSearchForm>(key: K, value: string) {
+    setForm((f) => ({ ...f, [key]: value }));
+    setFormError(null);
+  }
+
+  async function search() {
+    const built = buildPathogenFilters(form);
+    if ('error' in built) {
+      setFormError(t(`beacon.pathogen.errors.${built.error}`));
+      return;
+    }
+    setLoading(true);
+    setError(null);
+    setAnswer(null);
+    try {
+      const path = federate ? '/api/v1/beacon/federated/g_variants' : '/ga4gh/beacon/v2/g_variants';
+      const res = await apiPost<unknown>(path, pathogenQueryBody(built.filters));
+      setAnswer(readPathogenAnswer(res));
+      setAnsweredFederated(federate);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  const field = (key: keyof PathogenSearchForm, label: string, placeholder?: string, type = 'text') => (
+    <div className="space-y-2">
+      <Label htmlFor={`pathogen-${key}`}>{label}</Label>
+      <Input
+        id={`pathogen-${key}`}
+        type={type}
+        value={form[key]}
+        placeholder={placeholder}
+        onChange={(e) => set(key, e.target.value)}
+      />
+    </div>
+  );
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle className="flex items-center gap-2">
+          <Bug className="h-5 w-5" />
+          {t('beacon.pathogen.title')}
+        </CardTitle>
+        <p className="text-sm text-muted-foreground">{t('beacon.pathogen.hint')}</p>
+      </CardHeader>
+      <CardContent className="space-y-4">
+        <div className="grid gap-4 sm:grid-cols-3">
+          <div className="space-y-2">
+            <Label htmlFor="pathogen-taxon">{t('beacon.pathogen.organism')}</Label>
+            <select
+              id="pathogen-taxon"
+              className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm"
+              value={form.taxon}
+              onChange={(e) => set('taxon', e.target.value)}
+            >
+              <option value="">{t('beacon.pathogen.anyOrganism')}</option>
+              {organisms.map((o) => (
+                <option key={o.id} value={o.id}>
+                  {o.label} ({o.id})
+                </option>
+              ))}
+            </select>
+            {terms.isSuccess && organisms.length === 0 && (
+              <p className="text-xs text-muted-foreground">{t('beacon.pathogen.noOrganisms')}</p>
+            )}
+          </div>
+          {field('serotype', t('beacon.pathogen.serotype'), 'Typhi')}
+          {field('amrGene', t('beacon.pathogen.amrGene'), 'blaNDM-1')}
+          {field('collectedFrom', t('beacon.pathogen.collectedFrom'), undefined, 'date')}
+          {field('collectedTo', t('beacon.pathogen.collectedTo'), undefined, 'date')}
+          {field('country', t('beacon.pathogen.country'), 'KE')}
+          {field('host', t('beacon.pathogen.host'), 'Homo sapiens')}
+          {field('sampleType', t('beacon.pathogen.sampleType'), 'stool')}
+          <div className="flex items-end gap-2 pb-2">
+            <label className="flex items-center gap-2 text-sm">
+              <input type="checkbox" checked={federate} onChange={(e) => setFederate(e.target.checked)} />
+              {t('beacon.federate')}
+            </label>
+          </div>
+        </div>
+        <div className="flex flex-wrap items-center gap-3">
+          <Button type="button" onClick={search} disabled={loading} className="gap-2">
+            {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Search className="h-4 w-4" />}
+            {t('beacon.pathogen.search')}
+          </Button>
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            onClick={() => {
+              setForm(emptyPathogenForm);
+              setAnswer(null);
+              setFormError(null);
+              setError(null);
+            }}
+          >
+            {t('beacon.pathogen.reset')}
+          </Button>
+        </div>
+        {formError && <p className="text-sm text-destructive">{formError}</p>}
+        {error && (
+          <ErrorWithReport
+            errorMessage={error}
+            context="beacon-pathogen-query"
+            lastApi={{
+              method: 'POST',
+              path: federate ? '/api/v1/beacon/federated/g_variants' : '/ga4gh/beacon/v2/g_variants',
+            }}
+          />
+        )}
+        {answer && (
+          <div
+            className={
+              answer.exists
+                ? 'space-y-2 rounded-md border border-emerald-500/40 bg-emerald-500/10 px-4 py-3 text-sm'
+                : 'space-y-2 rounded-md border border-border bg-muted/30 px-4 py-3 text-sm'
+            }
+          >
+            <p className="font-medium">
+              {answer.exists
+                ? t('beacon.pathogen.found', { count: String(answer.count ?? '≥1') })
+                : t('beacon.pathogen.notFound')}
+            </p>
+            {answer.referenceGenome && (
+              <p className="text-muted-foreground">
+                {t('beacon.pathogen.referenceGenome', { id: answer.referenceGenome })}
+              </p>
+            )}
+            {answeredFederated && (answer.local || answer.peers.length > 0) && (
+              <ul className="text-muted-foreground">
+                {answer.local && (
+                  <li>
+                    {t('beacon.pathogen.thisNode')}: {String(answer.local.count ?? (answer.local.exists ? '≥1' : 0))}
+                  </li>
+                )}
+                {answer.peers.map((p) => (
+                  <li key={p.peer}>
+                    {p.peer}:{' '}
+                    {p.error
+                      ? t('beacon.pathogen.peerError', { error: p.error })
+                      : String(p.count ?? (p.exists ? '≥1' : 0))}
+                  </li>
+                ))}
+              </ul>
+            )}
+            {answer.warnings.map((w) => (
+              <p key={w} className="text-xs text-muted-foreground italic">
+                {w}
+              </p>
+            ))}
+          </div>
+        )}
+      </CardContent>
+    </Card>
+  );
+}

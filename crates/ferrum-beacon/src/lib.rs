@@ -141,7 +141,7 @@ pub fn routers_with_services(
         // Ferrum P2P federation (ADR-014): Beacon GET /g_variants fanned out to peers.
         .route(
             "/federated/g_variants",
-            get(handlers::get_federated_g_variants),
+            get(handlers::get_federated_g_variants).post(handlers::post_federated_g_variants),
         )
         .route("/g_variants/query", post(handlers::query_variants))
         .route("/individuals/query", post(handlers::query_individuals))
