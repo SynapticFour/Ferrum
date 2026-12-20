@@ -20,7 +20,7 @@ pub mod health;
 pub mod io;
 pub mod migrate;
 pub mod pool;
-pub mod residency_node;
+pub use hooks::residency_node;
 pub mod userinfo_visas;
 #[cfg(feature = "libdeflate")]
 pub use noodles_bgzf;
