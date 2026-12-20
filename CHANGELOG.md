@@ -4,6 +4,12 @@ All notable changes to this project will be documented in this file. The format 
 
 ## [Unreleased]
 
+## [0.5.6] - 2026-12-20
+
+Tag `v0.5.6`. Edge-to-hub sync works end to end (F5): `ferrum sync push` sends large uploads in chunks and resumes at the byte where a push stopped, the hub stores the sample metadata it is sent and answers 409 instead of merging when a sample exists there with other metadata, and every push lands in the residency audit chain; a CI job proves it with two gateways and a cut connection. The UI gains a pathogen search card, and federated Beacon queries carry the sample filters to the peers through the new `POST /api/v1/beacon/federated/g_variants` (F1).
+
+Operator note: no new migration; a v0.5.5 database opens unchanged. Hubs that receive pushes from v0.5.6 edges should run v0.5.6 too: an older hub ignores the metadata and never answers 409.
+
 ### Added
 
 - **Edge → hub sync, end to end (F5).** `ferrum sync push` sends uploads above `[sync] chunked_threshold_bytes` (default 8 MiB) in chunks and records every chunk the hub acknowledged; after a broken link the next push continues from that byte instead of starting over. The re-wrapped (hub-key) copy of an encrypted object waits in `<objects>/.sync-staging/` until the item completes, so a resumed push sends the rest of the same file. A sample's ferrum-meta submission travels with the object: the hub stores and links it, and refuses (409) a sample it already holds with other metadata, before any byte is stored, instead of merging. `deploy/scripts/ci-sync-e2e.sh` (CI job `sync-e2e`) runs two gateways and a proxy that cuts the link and proves the push, the 409, the resume, idempotence and the edge residency chain.
