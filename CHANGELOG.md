@@ -4,6 +4,10 @@ All notable changes to this project will be documented in this file. The format 
 
 ## [Unreleased]
 
+### Changed
+
+- **Pins: published v0.5.6 images.** Demo Compose `:v0.5.6-full-infra` and UI `:v0.5.6` by digest, Helm chart 0.5.6, `.env.example` `FERRUM_VERSION=v0.5.6`, BUILDING-BLOCKS examples.
+
 ## [0.5.6] - 2026-12-20
 
 Tag `v0.5.6`. Edge-to-hub sync works end to end (F5): `ferrum sync push` sends large uploads in chunks and resumes at the byte where a push stopped, the hub stores the sample metadata it is sent and answers 409 instead of merging when a sample exists there with other metadata, and every push lands in the residency audit chain; a CI job proves it with two gateways and a cut connection. The UI gains a pathogen search card, and federated Beacon queries carry the sample filters to the peers through the new `POST /api/v1/beacon/federated/g_variants` (F1).
