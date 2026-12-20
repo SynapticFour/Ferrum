@@ -27,6 +27,10 @@ All notable changes to this project will be documented in this file. The format 
 - **`LICENSING-HISTORY.md` names the commits.** Last BUSL-1.1 release `v0.3.10` (`0bc901bf…`), relicensing commit `1642a36f…`, first Apache-2.0 release `v0.3.11` (`4a558d7a…`), each with the sha256 of its `LICENSE`, and a note that `main` starts at `93787c4e…` (`v0.3.26`).
 - **CI comments match the triggers.** CI runs on `workflow_dispatch` only; comments that still spoke of PR and main-push runs are corrected, and the `on:` block says that `rust-toolchain.toml` pins 1.100.0.
 
+### Fixed
+
+- **`ghcr.io/synapticfour/ferrum:latest` is the full image again.** A release tag let docker/metadata-action add `latest` to every variant (its `latest=auto` flavour), so after v0.5.4 `latest` pointed at whichever of the six variants was published last. `ghcr.yml` turns the automatic tag off; `latest` is set only for the `full` image of a `v*` tag (or a dispatch from `main`), and `ferrum-ui:latest` follows the same rule. The next release puts `latest` back on `full`.
+
 ## [0.5.4] - 2026-12-19
 
 Tag `v0.5.4`. ADR-043 phase 3 is complete: every GA4GH standard crate depends only on `ferrum-core` (plus storage and Crypt4GH), `ferrum-core` holds only the shared base and the hook traits, every feature across standards is its own crate behind a hook, and migrations go into the crate that owns the tables after a frozen baseline. CI proves all of it (`ci-pure-crates.sh`, `ci-migrations.sh`, the three profile lanes). Feature work resumes.

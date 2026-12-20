@@ -113,10 +113,16 @@ jobs:
         uses: docker/metadata-action@v6
         with:
           images: ghcr.io/synapticfour/ferrum
+          # `latest` is set by the rule below only (the full image of a release or of
+          # the default branch). The action's own `latest=auto` also tags every
+          # `type=ref,event=tag` result, so in v0.5.4 each of the six variants in turn
+          # moved `latest`, which ended on whichever merge job finished last.
+          flavor: |
+            latest=false
           tags: |
             type=raw,value=${{ github.sha }},enable=${{ matrix.variant == 'full' }}
             type=raw,value=${{ github.sha }}-${{ matrix.variant }}
-            type=raw,value=latest,enable=${{ matrix.variant == 'full' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}
+            type=raw,value=latest,enable=${{ matrix.variant == 'full' && (startsWith(github.ref, 'refs/tags/v') || github.ref == format('refs/heads/{0}', github.event.repository.default_branch)) }}
             type=raw,value=${{ matrix.variant }},enable=${{ github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}
             type=ref,event=tag,enable=${{ matrix.variant == 'full' }}
             type=ref,event=tag,suffix=-${{ matrix.variant }}
@@ -156,9 +162,11 @@ jobs:
         uses: docker/metadata-action@v6
         with:
           images: ghcr.io/synapticfour/ferrum-ui
+          flavor: |
+            latest=false
           tags: |
             type=raw,value=${{ github.sha }}
-            type=raw,value=latest,enable={{is_default_branch}}
+            type=raw,value=latest,enable=${{ startsWith(github.ref, 'refs/tags/v') || github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}
             type=ref,event=tag
 
       - name: Build and push UI image
