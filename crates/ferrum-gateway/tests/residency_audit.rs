@@ -353,6 +353,7 @@ async fn test_authorization_denied_event_minimizes_ip_and_stores_no_token() {
         &ferrum_core::AuditConfig {
             anonymous_client_ip: "truncated".into(),
             denied_events_per_minute: 1,
+            ..Default::default()
         },
     );
     assert!(
@@ -409,4 +410,160 @@ async fn test_authorization_denied_default_omits_ip() {
         .find(|e| e.event_type == "authorization_denied")
         .unwrap();
     assert!(e.destination.is_none());
+}
+
+/// R1: a `/stream` read by the configured in-node compute reader is logged as
+/// `compute_input_read` (bytes stay on the node); a read without the token stays a
+/// `data_downloaded`. The proof counts both and names neither requester nor client address.
+#[tokio::test]
+async fn test_compute_read_stays_on_node_and_proof_counts_downloads() {
+    let _env = ENV_LOCK.lock().await;
+    let prev_auth = std::env::var("FERRUM_AUTH__REQUIRE_AUTH").ok();
+    std::env::set_var("FERRUM_AUTH__REQUIRE_AUTH", "false");
+    let _restore_auth = RestoreRequireAuth(prev_auth);
+    let token = "c".repeat(48);
+    assert!(ferrum_core::residency_node::set_compute_token(Some(&token)));
+    ferrum_core::residency_node::set_node_identity(Some("test node"), Some("de"));
+
+    let (fp, audit) = audit_pool().await;
+    let tmp = tempfile::tempdir().unwrap();
+    let storage = Arc::new(LocalStorage::new(tmp.path()).unwrap());
+    let state = Arc::new(AppState {
+        repo: Arc::new(DrsRepo::new(fp.clone(), "localhost".into())),
+        storage: Some(storage as Arc<dyn ObjectStorage>),
+        s3_presigner: None,
+        provenance_store: None,
+        crypt4gh_key_dir: Some({
+            let dir = tmp.path().join(".crypt4gh-keys");
+            ferrum_crypt4gh::generate_node_keypair(&dir, "node").expect("node key");
+            dir
+        }),
+        crypt4gh_master_key_id: "node".into(),
+        crypt4gh_decrypt_stream: true,
+        ingest: Default::default(),
+        object_storage_backend: "local".into(),
+        bandwidth: None,
+        transfer_queue: None,
+        residency_audit: Some(audit.clone()),
+        denied_audit: None,
+        background_gate: None,
+        ingest_require_auth: false,
+        require_passport_for_bytes: false,
+        metadata_store_enabled: false,
+        pipeline: ferrum_core::PipelineConfig::default(),
+        object_events: Default::default(),
+        access_policies: Default::default(),
+    });
+    let up = process_upload_from_parts(
+        state.clone(),
+        None,
+        ParsedMultipartUpload {
+            file_name: Some("isolate.fna".into()),
+            data: b">c1\nACGTACGT\n".to_vec(),
+            ..Default::default()
+        },
+    )
+    .await
+    .unwrap();
+
+    let drs = axum::Router::new()
+        .route(
+            "/objects/:object_id/stream",
+            axum::routing::get(ferrum_drs::handlers::get_object_stream),
+        )
+        .with_state(state);
+    let stream = |run: Option<&str>, tok: Option<&str>| {
+        let mut b = Request::builder()
+            .method(Method::GET)
+            .uri(format!("/objects/{}/stream", up.id))
+            .header("x-forwarded-for", "203.0.113.9");
+        if let Some(r) = run {
+            b = b.header("x-ferrum-compute-run", r);
+        }
+        if let Some(t) = tok {
+            b = b.header("x-ferrum-compute-token", t);
+        }
+        b.body(axum::body::Body::empty()).unwrap()
+    };
+    // In-node compute read, then a read with a wrong token (counts as a download).
+    let r = drs
+        .clone()
+        .oneshot(stream(Some("tes:task-1"), Some(&token)))
+        .await
+        .unwrap();
+    assert_eq!(r.status(), StatusCode::OK);
+    let r = drs
+        .clone()
+        .oneshot(stream(Some("tes:task-2"), Some(&"x".repeat(48))))
+        .await
+        .unwrap();
+    assert_eq!(r.status(), StatusCode::OK);
+
+    let entries = audit.entries_for_drs(&up.id).await.unwrap();
+    let kinds: Vec<_> = entries
+        .iter()
+        .map(|e| (e.event_type.as_str(), e.data_left_node))
+        .collect();
+    assert_eq!(
+        kinds,
+        vec![
+            ("data_uploaded", false),
+            ("compute_input_read", false),
+            ("data_downloaded", true)
+        ]
+    );
+    assert_eq!(
+        entries[1].destination.as_deref(),
+        Some("compute:tes:task-1")
+    );
+
+    let resp = audit_router(audit, None)
+        .oneshot(get_residency_request(&format!(
+            "/residency/proof?drs_id={}",
+            up.id
+        )))
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    let body = axum::body::to_bytes(resp.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    let v: serde_json::Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!(v["node"]["jurisdiction"], "DE", "{v}");
+    assert_eq!(v["summary"]["events"], 3);
+    assert_eq!(v["summary"]["left_node"], 1);
+    assert_eq!(v["summary"]["compute_reads"], 1);
+    assert_eq!(v["chain"]["chain_valid"], true);
+    assert!(!String::from_utf8_lossy(&body).contains("203.0.113.9"));
+
+    ferrum_core::residency_node::set_compute_token(None);
+    ferrum_core::residency_node::set_node_identity(None, None);
+}
+
+#[tokio::test]
+async fn test_residency_proof_requires_drs_id() {
+    let _env = ENV_LOCK.lock().await;
+    let prev_auth = std::env::var("FERRUM_AUTH__REQUIRE_AUTH").ok();
+    std::env::set_var("FERRUM_AUTH__REQUIRE_AUTH", "false");
+    let _restore_auth = RestoreRequireAuth(prev_auth);
+    let (_, audit) = audit_pool().await;
+    let resp = audit_router(audit, None)
+        .oneshot(get_residency_request("/residency/proof"))
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::BAD_REQUEST);
+}
+
+#[tokio::test]
+async fn test_residency_proof_without_auth_is_401_when_require_auth_on() {
+    let _env = ENV_LOCK.lock().await;
+    let prev_auth = std::env::var("FERRUM_AUTH__REQUIRE_AUTH").ok();
+    std::env::set_var("FERRUM_AUTH__REQUIRE_AUTH", "true");
+    let _restore_auth = RestoreRequireAuth(prev_auth);
+    let (_, audit) = audit_pool().await;
+    let resp = audit_router(audit, None)
+        .oneshot(get_residency_request("/residency/proof?drs_id=x"))
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::UNAUTHORIZED);
 }

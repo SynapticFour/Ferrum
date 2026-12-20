@@ -4,6 +4,10 @@ All notable changes to this project will be documented in this file. The format 
 
 ## [Unreleased]
 
+### Added
+
+- **Residency proof (R1).** `GET /api/v1/audit/residency/proof?drs_id=` lists every residency event for one object with the chain check, the count of events where its bytes left the node, and the node's declared `[audit] jurisdiction` and `node_name`; no requester, no client address; bearer required when `require_auth` is on. Reads by an in-node compute reader (execution gate, TES worker) that send `X-Ferrum-Compute-Run` and the token from `[audit] compute_token_env` are logged as `compute_input_read` with `data_left_node = false` instead of `data_downloaded`. See `docs/DATA-RESIDENCY-AUDIT.md`.
+
 ### Changed
 
 - **Pins: published v0.5.6 images.** Demo Compose `:v0.5.6-full-infra` and UI `:v0.5.6` by digest, Helm chart 0.5.6, `.env.example` `FERRUM_VERSION=v0.5.6`, BUILDING-BLOCKS examples.

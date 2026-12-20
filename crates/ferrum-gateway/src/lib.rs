@@ -197,6 +197,19 @@ pub fn app(
     }
     let require_auth = resolved_auth.require_auth;
 
+    // R1: node identity in residency proofs, and the in-node compute reader's token.
+    {
+        let audit_cfg = cfg.map(|c| c.audit.clone()).unwrap_or_default();
+        ferrum_core::residency_node::set_node_identity(
+            audit_cfg.node_name.as_deref(),
+            audit_cfg.jurisdiction.as_deref(),
+        );
+        if ferrum_core::residency_node::install_compute_token_from_env(&audit_cfg.compute_token_env)
+        {
+            tracing::info!("residency: in-node compute reads are logged as compute_input_read");
+        }
+    }
+
     // ADR-032: authorization_denied residency events (middleware: invalid/revoked tokens).
     // Disabled when no residency audit log is available.
     #[cfg(feature = "drs")]

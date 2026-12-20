@@ -60,6 +60,45 @@ There is no `entries` array, no `requester`, no `drs_id`, and no event payload. 
 }
 ```
 
+### Residency proof for one object (R1, since v0.5.7)
+
+```http
+GET /api/v1/audit/residency/proof?drs_id=<DRS id>
+```
+
+Lists every event the log holds for one object, oldest first, and checks the whole chain. Like the listing, it needs a bearer when `require_auth` is on (ADR-031), because it shows when an object was read. It names no requester and no client address; the destination is kept only for in-node compute reads (`compute:<run>`).
+
+| Field | Meaning |
+|-------|---------|
+| `node.name`, `node.jurisdiction` | From `[audit] node_name` and `jurisdiction` (ISO 3166-1 alpha-2). The operator declares them; Ferrum does not detect them. |
+| `summary.events` | Events for this object |
+| `summary.left_node` | Events where the object's bytes left this node (downloads). `0` means: the log records no time when the object's bytes left the node. |
+| `summary.compute_reads` | In-node compute reads (`compute_input_read`) |
+| `events[]` | `id`, `timestamp`, `event_type`, `data_left_node`, `bytes`, `destination` (compute reads only), `entry_hash` |
+| `chain` | Same body as `/verify` |
+| `scope` | What the proof covers and what it does not |
+
+The proof covers what this node logged. It does not cover copies made outside Ferrum, for example by someone with access to the server's disks. Sign it (HELIOS) to keep a copy that cannot be changed later.
+
+### In-node compute reads (R1)
+
+An execution gate or TES worker on the same node reads its inputs over `/stream` like any client. Without a marker that read is a `data_downloaded` with `data_left_node = true`, although the bytes stay on the node. Configure a shared token and send it with the run id:
+
+```toml
+[audit]
+jurisdiction = "DE"
+node_name = "Synaptic Four demo"
+compute_token_env = "FERRUM_RESIDENCY_COMPUTE_TOKEN"   # default name; at least 32 characters
+```
+
+```http
+GET /api/v1/drs/objects/<id>/stream
+X-Ferrum-Compute-Run: tes:task-1
+X-Ferrum-Compute-Token: <the token>
+```
+
+The read is then logged as `compute_input_read` with `data_left_node = false` and destination `compute:tes:task-1`. A wrong or missing token, or a malformed run id (only letters, digits and `._:-`, at most 128 characters), leaves it a `data_downloaded`. Keep the token on the node: whoever holds it can mark reads as staying on the node.
+
 `DELETE`, `PUT`, and `POST` on `/residency` return **405 Method Not Allowed**.
 
 ## Integration points
@@ -68,6 +107,7 @@ There is no `entries` array, no `requester`, no `drs_id`, and no event payload. 
 |-------|--------------|------------------|
 | DRS access URL | `data_accessed` | false |
 | DRS `/stream` | `data_downloaded` | true |
+| DRS `/stream` by the in-node compute reader (R1) | `compute_input_read` | false |
 | ONT multipart ingest | `data_uploaded` | false, when a residency log is configured and the insert succeeds. Uses `append_warn`: a failed insert is logged and the object can still be stored. That path is not fail-closed. |
 | `POST /api/v1/ingest/register` | `data_uploaded` | false. When a residency log is configured, uses `append`. A failed insert fails the request and the new object row is deleted. If that delete also fails, the request is still an error and the object may remain. There is no setting that makes register ignore the error. When no log is configured, no row is written. This path does not use `append_warn`. |
 | ONT ingest with provenance | `collection_recorded` | false (`destination` holds JSON: collector, geo, metadata_ref). Uses `append_warn`. |

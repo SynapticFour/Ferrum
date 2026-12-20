@@ -14,6 +14,11 @@ use std::sync::Arc;
 use time::OffsetDateTime;
 
 #[derive(Deserialize)]
+pub struct ProofQuery {
+    pub drs_id: Option<String>,
+}
+
+#[derive(Deserialize)]
 pub struct ResidencyQuery {
     pub from: Option<String>,
     pub to: Option<String>,
@@ -38,6 +43,9 @@ pub fn audit_router(
                 .post(method_not_allowed),
         )
         .route("/residency/verify", get(verify_residency))
+        // R1: names no requester and no client address, but shows when an object was read,
+        // so it needs a bearer when require_auth is on, like the listing (ADR-031).
+        .route("/residency/proof", get(residency_proof))
         .with_state(AuditRouterState {
             audit,
             denied_audit,
@@ -84,6 +92,40 @@ async fn verify_residency(
         "last_timestamp": result.last_timestamp,
         "last_hash": result.last_hash,
     })))
+}
+
+async fn residency_proof(
+    State(state): State<AuditRouterState>,
+    auth: Option<Extension<AuthClaims>>,
+    Query(q): Query<ProofQuery>,
+) -> Result<Json<ferrum_audit::ResidencyProof>, Response> {
+    if ferrum_core::require_auth_enabled() && auth.is_none() {
+        if let Some(sink) = state.denied_audit.as_ref() {
+            Arc::clone(sink).record_spawn(DeniedReason::MissingBearer, None, None, None);
+        }
+        return Err(unauthorized(
+            "Bearer authentication required for a residency proof",
+        ));
+    }
+    let drs_id = q
+        .drs_id
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty() && s.len() <= 256)
+        .ok_or_else(|| bad_request("drs_id is required (the object's DRS id)".into()))?;
+    let entries = state
+        .audit
+        .entries_for_drs(drs_id)
+        .await
+        .map_err(internal)?;
+    let chain = state.audit.verify().await.map_err(internal)?;
+    Ok(Json(ferrum_audit::ResidencyProof::build(
+        ferrum_core::residency_node::node_identity(),
+        drs_id,
+        &entries,
+        chain,
+        OffsetDateTime::now_utc(),
+    )))
 }
 
 async fn method_not_allowed() -> Response {
