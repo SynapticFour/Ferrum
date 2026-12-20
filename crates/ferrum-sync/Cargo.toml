@@ -1,6 +1,6 @@
 [package]
 name = "ferrum-sync"
-version = "0.5.6"
+version = "0.5.7"
 edition = "2021"
 rust-version = "1.100"
 description = "Field sync (ADR-019, ADR-041): Edge to hub queue, push with Crypt4GH re-wrap, sneakernet bundle"
