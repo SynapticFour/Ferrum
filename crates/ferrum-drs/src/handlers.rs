@@ -673,16 +673,43 @@ pub async fn get_object_stream(
             .as_ref()
             .and_then(|a| a.0.sub())
             .or(client_ip.as_deref());
-        audit
-            .append_warn(
-                "data_downloaded",
-                Some(&canonical),
-                requester,
-                client_ip.as_deref(),
-                true,
-                Some(obj.size),
-            )
-            .await;
+        // R1: the configured in-node compute reader (execution gate, TES worker) reads for a
+        // run on this node; the bytes do not leave it.
+        let compute_run = ferrum_core::residency_node::compute_read_run(
+            headers
+                .get(ferrum_core::residency_node::COMPUTE_RUN_HEADER)
+                .and_then(|v| v.to_str().ok()),
+            headers
+                .get(ferrum_core::residency_node::COMPUTE_TOKEN_HEADER)
+                .and_then(|v| v.to_str().ok()),
+        );
+        match compute_run {
+            Some(run) => {
+                let destination = format!("compute:{run}");
+                audit
+                    .append_warn(
+                        "compute_input_read",
+                        Some(&canonical),
+                        requester,
+                        Some(&destination),
+                        false,
+                        Some(obj.size),
+                    )
+                    .await;
+            }
+            None => {
+                audit
+                    .append_warn(
+                        "data_downloaded",
+                        Some(&canonical),
+                        requester,
+                        client_ip.as_deref(),
+                        true,
+                        Some(obj.size),
+                    )
+                    .await;
+            }
+        }
     }
 
     let _ = state

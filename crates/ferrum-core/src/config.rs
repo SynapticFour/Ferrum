@@ -136,6 +136,16 @@ pub struct AuditConfig {
     pub anonymous_client_ip: String,
     /// Max `authorization_denied` appends per minute (process-wide). 0 = disable denied logging.
     pub denied_events_per_minute: u32,
+    /// Jurisdiction this node declares for its data (ISO 3166-1 alpha-2, e.g. `DE`). Shown in
+    /// the residency proof; the operator declares it, Ferrum does not detect it (R1).
+    pub jurisdiction: Option<String>,
+    /// Human-readable node name in the residency proof (R1).
+    pub node_name: Option<String>,
+    /// Name of the environment variable holding the shared token of in-node compute readers
+    /// (an execution gate or TES worker on the same node). A `/stream` read that carries
+    /// `X-Ferrum-Compute-Run` and this token is logged as `compute_input_read` with
+    /// `data_left_node = false` instead of `data_downloaded` (R1). Unset or empty: off.
+    pub compute_token_env: String,
 }
 
 impl Default for AuditConfig {
@@ -143,6 +153,9 @@ impl Default for AuditConfig {
         Self {
             anonymous_client_ip: "omit".into(),
             denied_events_per_minute: 30,
+            jurisdiction: None,
+            node_name: None,
+            compute_token_env: "FERRUM_RESIDENCY_COMPUTE_TOKEN".into(),
         }
     }
 }
