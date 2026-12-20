@@ -921,6 +921,32 @@ pub async fn get_federated_g_variants(
     g_variants(&state, q, auth, true).await
 }
 
+/// Ferrum federated Beacon query with a request body
+/// (`POST /api/v1/beacon/federated/g_variants`): the Beacon v2 envelope of
+/// `POST /g_variants`, so the alphanumeric pathogen filters (collection date, country,
+/// host, sample type, ...) that a GET query cannot carry go to the peers too. Other
+/// filters are not forwarded.
+pub async fn post_federated_g_variants(
+    State(state): State<Arc<AppState>>,
+    auth: Option<Extension<ferrum_core::AuthClaims>>,
+    Json(envelope): Json<BeaconQueryEnvelope>,
+) -> Result<Response> {
+    let (body, filters_exprs, pathogen_base) = envelope_to_variant_query_with_filters(envelope);
+    let pathogen = crate::pathogen::merge_pathogen_params(pathogen_base, &filters_exprs)?;
+    let q = GetVariantsQuery {
+        federate: Some(true),
+        assembly_id: body.assembly_id,
+        reference_name: body.reference_name,
+        start: body.start,
+        end: body.end,
+        reference_bases: body.reference_bases,
+        alternate_bases: body.alternate_bases,
+        requested_granularity: body.granularity,
+        filters: None,
+    };
+    g_variants_with(&state, q, pathogen, auth, true).await
+}
+
 async fn g_variants(
     state: &AppState,
     q: GetVariantsQuery,
@@ -928,6 +954,16 @@ async fn g_variants(
     federate: bool,
 ) -> Result<Response> {
     let pathogen = q.pathogen()?;
+    g_variants_with(state, q, pathogen, auth, federate).await
+}
+
+async fn g_variants_with(
+    state: &AppState,
+    q: GetVariantsQuery,
+    pathogen: PathogenFilterParams,
+    auth: Option<Extension<ferrum_core::AuthClaims>>,
+    federate: bool,
+) -> Result<Response> {
     let requester = auth.as_ref().and_then(|a| a.0.sub());
 
     if let Some(ref audit) = state.residency_audit {

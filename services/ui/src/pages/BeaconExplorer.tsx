@@ -9,6 +9,7 @@ import { ErrorWithReport } from '@/components/ErrorWithReport';
 import { useI18n } from '@/i18n/I18nProvider';
 import { useAdminConfig } from '@/hooks/useAdminConfig';
 import { isFlyPilot } from '@/lib/pilotContext';
+import { PathogenSearchCard } from '@/components/PathogenSearchCard';
 
 interface VariantQueryResponse {
   meta: Record<string, unknown>;
@@ -254,6 +255,7 @@ export function BeaconExplorer() {
           )}
         </CardContent>
       </Card>
+      <PathogenSearchCard />
     </div>
   );
 }

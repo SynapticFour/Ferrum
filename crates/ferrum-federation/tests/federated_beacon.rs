@@ -547,3 +547,84 @@ async fn test_union_count_granularity_sets_exists() {
     assert_eq!(v["responseSummary"]["numTotalResults"], 1);
     assert_eq!(v["responseSummary"]["exists"], true);
 }
+
+/// A peer holding two Vibrio cholerae samples, one from Kenya and one from Mozambique.
+async fn spawn_pathogen_peer() -> String {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let pool = sqlx::sqlite::SqlitePoolOptions::new()
+        .connect("sqlite::memory:")
+        .await
+        .unwrap();
+    sqlx::migrate!("../ferrum-embed/migrations")
+        .run(&pool)
+        .await
+        .unwrap();
+    let fpool = FerrumPool::Sqlite(pool.clone());
+    ferrum_core::migrate::run_shared_migrations(&fpool)
+        .await
+        .expect("shared migrations");
+    let repo = ferrum_beacon::repo::BeaconRepo::new(fpool.clone());
+    for (id, country) in [("vc-ke", "KE"), ("vc-mz", "MZ")] {
+        repo.insert_pathogen_annotation(id, "Vibrio cholerae", &[], None, None, None, None)
+            .await
+            .expect("annotation");
+        sqlx::query("UPDATE pathogen_annotations SET taxon_id = 666, country = $2, collection_date = '2009-11-30' WHERE id = $1")
+            .bind(id)
+            .bind(country)
+            .execute(&pool)
+            .await
+            .unwrap();
+    }
+    let app = Router::new().nest(
+        "/ga4gh/beacon/v2",
+        router_with_services(fpool, None, None, None, None),
+    );
+    tokio::spawn(async move {
+        axum::serve(listener, app).await.unwrap();
+    });
+    format!("http://{addr}/ga4gh/beacon/v2")
+}
+
+/// POST /federated/g_variants carries the alphanumeric sample filters to the peers
+/// (a GET cannot), and info.federation names each peer's answer (F1 in the UI).
+#[tokio::test]
+async fn test_post_federated_sample_filters_reach_peer() {
+    let peer_url = spawn_pathogen_peer().await;
+    let app = local_app_with_peer(peer_url).await;
+    let body = serde_json::json!({
+        "meta": {"apiVersion": "v2.0.0"},
+        "query": {
+            "filters": [
+                {"id": "NCBITaxon:666"},
+                {"id": "country", "operator": "=", "value": "ke"},
+                {"id": "collectionDate", "operator": ">=", "value": "2009-01-01"}
+            ],
+            "requestedGranularity": "count"
+        }
+    });
+    let req = Request::builder()
+        .method(Method::POST)
+        .uri("/federated/g_variants")
+        .header("content-type", "application/json")
+        .body(axum::body::Body::from(body.to_string()))
+        .unwrap();
+    let resp = app.oneshot(req).await.unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    let v: serde_json::Value = serde_json::from_slice(
+        &axum::body::to_bytes(resp.into_body(), usize::MAX)
+            .await
+            .unwrap(),
+    )
+    .unwrap();
+    assert_eq!(v["responseSummary"]["numTotalResults"], 1, "{v}");
+    assert_eq!(v["responseSummary"]["exists"], true);
+    let peers = v["info"]["federation"]["peerResults"]
+        .as_array()
+        .expect("peerResults");
+    assert_eq!(peers.len(), 1);
+    assert_eq!(peers[0]["peer"], "remote");
+    assert_eq!(peers[0]["count"], 1);
+    assert!(peers[0]["error"].is_null(), "{v}");
+    assert_eq!(v["info"]["federation"]["local"]["count"], 0, "{v}");
+}

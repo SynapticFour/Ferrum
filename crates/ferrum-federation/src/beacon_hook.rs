@@ -62,20 +62,24 @@ impl BeaconFederation for BeaconPeerFederation {
         if !warnings.is_empty() {
             info.insert("warnings".into(), json!(warnings));
         }
-        if self.client.runtime().aggregate_strategy == ferrum_core::AggregateStrategy::LocalFirst {
-            let peers: Vec<Value> = peer_results
-                .iter()
-                .map(|p| {
-                    json!({
-                        "peer": p.peer_name,
-                        "exists": p.exists,
-                        "count": p.count,
-                        "error": p.error,
-                    })
+        // Each peer's own answer, under every strategy, so a client can show where the
+        // hits came from (a peer's answer is what that peer's Beacon returns anyway).
+        let peers: Vec<Value> = peer_results
+            .iter()
+            .map(|p| {
+                json!({
+                    "peer": p.peer_name,
+                    "exists": p.exists,
+                    "count": p.count,
+                    "error": p.error,
                 })
-                .collect();
-            info.insert("peerResults".into(), json!(peers));
-        }
+            })
+            .collect();
+        info.insert("peerResults".into(), json!(peers));
+        info.insert(
+            "local".into(),
+            json!({ "exists": local_exists, "count": local_count }),
+        );
         Some(FederatedBeaconAnswer {
             exists,
             count,
