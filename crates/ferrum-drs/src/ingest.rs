@@ -54,6 +54,13 @@ pub struct ParsedMultipartUpload {
     pub data: Vec<u8>,
     /// When set, chunk bytes live on disk (avoid a second full-buffer read after spool).
     pub chunk_path: Option<tempfile::TempPath>,
+    /// ferrum-meta submission (JSON or YAML text) to store and link to the new object.
+    pub ferrum_meta: Option<String>,
+    /// Existing submission alias to link to the new object.
+    pub metadata_ref: Option<String>,
+    /// `reject`: a `ferrum_meta` whose alias already exists with other content is a 409
+    /// instead of a new version (edge sync: the hub does not merge, FIELD-SYNC-HUB.md).
+    pub metadata_conflict: Option<String>,
 }
 
 /// Text fields of an ingest multipart form. Unknown names are ignored.

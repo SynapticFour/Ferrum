@@ -210,6 +210,23 @@ jobs:
           PROFILE_DATABASE_URL: postgresql://ferrum:ferrum@127.0.0.1:5432/ferrum_compute
         run: bash deploy/scripts/ci-profile.sh compute
 
+  # F5: edge -> hub sync between two gateways, through a proxy that cuts the link once.
+  # Proves push with sample metadata, 409 without merge, resume from the byte the link
+  # broke at, idempotence and the edge residency chain (deploy/scripts/ci-sync-e2e.sh).
+  sync-e2e:
+    if: github.actor != 'dependabot[bot]'
+    name: Sync edge -> hub (409, resume, residency)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: ./.github/actions/rust-deps
+      - name: Build ferrum-gateway and ferrum
+        run: cargo build --locked --release -p ferrum-gateway -p ferrum-cli
+      - name: Sync end to end
+        run: bash deploy/scripts/ci-sync-e2e.sh
+
   # ADR-044 single-standard profiles: each gateway carries one GA4GH standard and its
   # crates only (htsget brings DRS, its object store). Tree, routes (the standard answers,
   # every other service 404), HelixTest for that standard alone; streaming memory for

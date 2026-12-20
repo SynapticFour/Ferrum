@@ -714,6 +714,55 @@ pub async fn mark_failed(
     Ok(())
 }
 
+/// Progress of a chunked push: bytes of the upload file the hub has acknowledged and the
+/// hub's upload token. Written after every chunk, so a broken link resumes from here.
+pub async fn record_progress(
+    pool: &FerrumPool,
+    id: &str,
+    bytes_sent: i64,
+    resume_token: Option<&str>,
+) -> Result<()> {
+    let sql = "UPDATE sync_queue SET bytes_sent = $2, resume_token = $3 WHERE id = $1";
+    match pool {
+        FerrumPool::Postgres(p) => {
+            sqlx::query(sql)
+                .bind(id)
+                .bind(bytes_sent)
+                .bind(resume_token)
+                .execute(p)
+                .await?;
+        }
+        FerrumPool::Sqlite(p) => {
+            sqlx::query(sql)
+                .bind(id)
+                .bind(bytes_sent)
+                .bind(resume_token)
+                .execute(p)
+                .await?;
+        }
+    }
+    Ok(())
+}
+
+/// Mark failed and keep the progress `record_progress` wrote (the next push resumes).
+pub async fn mark_failed_keep_progress(pool: &FerrumPool, id: &str, message: &str) -> Result<()> {
+    let msg = truncate_err(message, 500);
+    let sql = if matches!(pool, FerrumPool::Postgres(_)) {
+        "UPDATE sync_queue SET state = 'failed', last_attempt_at = NOW(), error_message = $2 WHERE id = $1"
+    } else {
+        "UPDATE sync_queue SET state = 'failed', last_attempt_at = datetime('now'), error_message = $2 WHERE id = $1"
+    };
+    match pool {
+        FerrumPool::Postgres(p) => {
+            sqlx::query(sql).bind(id).bind(&msg).execute(p).await?;
+        }
+        FerrumPool::Sqlite(p) => {
+            sqlx::query(sql).bind(id).bind(&msg).execute(p).await?;
+        }
+    }
+    Ok(())
+}
+
 async fn exec_update(pool: &FerrumPool, sql: &'static str, id: &str) -> Result<()> {
     match pool {
         FerrumPool::Postgres(p) => {
@@ -738,9 +787,9 @@ fn truncate_err(s: &str, max: usize) -> String {
 pub fn hub_push_error_message(status: u16, body: &str) -> String {
     if status == 409 {
         format!(
-            "hub conflict (409): duplicate sample or object id — {body}. \
-             Hub policy: reject or version suffix; edge does not auto-merge. \
-             See docs/FIELD-SYNC-HUB.md"
+            "hub conflict (409): the hub already holds this sample with other metadata — {body}. \
+             Nothing was stored there and the edge does not merge: rename the sample here or \
+             ask the hub operator, then push again. See docs/FIELD-SYNC-HUB.md"
         )
     } else {
         format!("hub returned HTTP {status}: {body}")

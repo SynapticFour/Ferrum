@@ -146,8 +146,13 @@ On validation failure after the job row is created, `status` becomes `failed` an
 | `expected_sha256` | no | Reject if mismatch |
 | `workspace_id` | no | Requires authenticated workspace editor/owner |
 | `client_request_id` | no | Idempotency key |
+| `ferrum_meta` | no | ferrum-meta submission (JSON or YAML text); validated, stored and linked to the new object |
+| `metadata_ref` | no | Alias of a submission this node has; linked to the new object (not together with `ferrum_meta`) |
+| `metadata_conflict` | no | `reject`: a `ferrum_meta` whose alias this node holds with other content is a **409** and nothing is stored (edge sync sends it). Without it, an upload stores a new version of the submission |
 
-**Response (200):** job envelope with `result.object_ids`, `result.self_uris`, `result.size`.
+**Response (200):** job envelope with `result.object_ids`, `result.self_uris`, `result.size`, and `result.metadata_ref` when a submission was linked.
+
+`POST /api/v1/ingest/upload/chunk` takes the same metadata fields (checked on the first chunk, stored with the last) plus `total_bytes`, `chunk_offset` and `upload_token`; see [FIELD-SYNC-QUEUE.md](FIELD-SYNC-QUEUE.md).
 
 ## `GET /api/v1/ingest/jobs/{job_id}`
 

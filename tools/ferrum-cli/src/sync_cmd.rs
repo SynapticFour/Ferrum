@@ -118,6 +118,7 @@ pub async fn sync_push(
         bearer_token: bearer.map(str::to_string),
         requester: std::env::var("FERRUM_COLLECTOR").ok(),
         hub_rewrap,
+        chunked_threshold: cfg.sync.chunked_threshold_bytes,
     };
     let results = push_pending_items(&pool, &objects_root, &target_url, &opts)
         .await

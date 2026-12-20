@@ -6,14 +6,16 @@ When an Edge node pushes objects to a central hub via `ferrum sync push`, the hu
 
 | Scenario | HTTP | Hub behaviour | Edge operator action |
 |----------|------|---------------|----------------------|
-| Duplicate `sample_id` / alias | **409 Conflict** | Reject upload; return JSON `code: conflict` | Review hub message; rename sample in ferrum-meta or contact hub admin |
-| Same content, new version | **409** or **201** with suffix | Hub assigns version suffix (`sample-v2`) | Accept new DRS id from hub response |
-| Idempotent retry | **200** / job dedup | Hub honours `client_request_id` (`ferrum-sync-{queue-id}`) | Safe to re-run `sync push` after transient failure |
+| Sample alias the hub holds with **other** metadata | **409 Conflict** | Refuses the upload before storing anything; JSON `code: conflict` names the alias and its version on the hub | Rename the sample in ferrum-meta at the source, or ask the hub operator; then push again |
+| Sample alias the hub holds with the **same** metadata | **200** | Stores the object and links it to the existing submission (no new version) | None |
+| Idempotent retry | **200** / job dedup | Returns the object of an earlier request with the same `client_request_id` (`ferrum-sync-{queue-id}`), also for a chunked upload | Safe to re-run `sync push` after a transient failure |
+
+Implemented by the hub's `/api/v1/ingest/upload` and `/upload/chunk` since v0.5.6: the form fields `ferrum_meta` (JSON or YAML), `metadata_ref` (link to a submission the hub has) and `metadata_conflict=reject`, which `sync push` always sends with a submission. Without `metadata_conflict`, an upload with `ferrum_meta` stores a new version of the submission, as `POST /api/v1/ingest/register` does.
 
 ## Edge behaviour
 
-- On **409**, queue item → `failed` with message referencing this document.
-- `bytes_sent` and `resume_token` retained for chunked retry when hub supports resume.
+- On **409**, queue item → `failed` with the hub's reason and a reference to this document; nothing is retried automatically.
+- On a broken link, a chunked item keeps `bytes_sent` and `resume_token`; the next push resumes ([FIELD-SYNC-QUEUE.md](FIELD-SYNC-QUEUE.md)).
 - Successful pushes append `sync_push_completed` to [DATA-RESIDENCY-AUDIT.md](DATA-RESIDENCY-AUDIT.md).
 
 ## Consent / DUO before enqueue
