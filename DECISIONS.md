@@ -14,7 +14,7 @@ Track important architectural and operational decisions here.
 
 ### 2026-12-19 - ADR-044: Ferrum as building blocks (one released profile per GA4GH standard)
 
-- **Status:** Proposed 2026-12-19. Accepted when the acceptance below holds.
+- **Status:** Accepted 2026-12-20. Profiles in v0.5.5 (#282); the v0.5.5 tag published all five single-standard images for amd64 and arm64 (image run 50597961043); Lab Kit picks the smallest image for a selection (Lab Kit #60, #61) and `lab-kit status` passed against a TRS-only gateway on Postgres (on SQLite it fails, as it should).
 - **Context:** Ferrum started as a monorepo so that each GA4GH API could also be used on its own, by Synaptic Four products and by other developers who build their own systems. ADR-043 made that possible in the code: the six standard crates depend only on core, storage and Crypt4GH. Releases are still bundles (`drs`, `edge`, `compute`, `full`), and DRS is always compiled into the gateway, so "only TRS" means the full image with the other routes switched off at runtime. The standalone binaries of the standard crates (feature `standalone`) are developer tools: TRS has no authentication, no configuration and no database, and Beacon and WES have no authentication either. A developer who wants one GA4GH API from Ferrum has no released artefact made for that.
 - **Decision:**
   1. **Three ways in, in this order.** (a) One released gateway profile and image per standard (points 2 to 6). (b) Ferrum Lab Kit composes them: it picks the smallest released image for the APIs a user selects, adds Postgres only where an API needs it, and checks after start that exactly the selected APIs answer. (c) Libraries on crates.io once their library API has held through one phase (ADR-043 point 6, unchanged).

@@ -4,6 +4,10 @@ All notable changes to this project will be documented in this file. The format 
 
 ## [Unreleased]
 
+### Changed
+
+- **Pins: published v0.5.5 images.** Helm chart 0.5.5 (`v0.5.5-full-infra`), `deploy/.env.example` and the demo compose (`v0.5.5-full-infra@sha256:e2c24456…`, UI `v0.5.5@sha256:45dd1f29…`). The tag published all eleven variants, the five single-standard images among them (`-trs@sha256:c0b15233…`, `-beacon@sha256:7b7cb432…`, `-htsget@sha256:7072027b…`, `-wes@sha256:e25ce2e5…`, `-tes@sha256:348bba43…`); only the `full` job moved `latest`.
+
 ## [0.5.5] - 2026-12-20
 
 Tag `v0.5.5`. Ferrum becomes a set of building blocks (ADR-044): one gateway image per GA4GH standard (`:v0.5.5-trs`, `-beacon`, `-htsget`, `-wes`, `-tes`), each proved in CI to carry only its standard and answer 404 on the others; `docs/BUILDING-BLOCKS.md` shows how to run one on its own. Pathogen samples carry their collection date, country, host and sample type, and the Beacon filters on them (F1). `ghcr.io/synapticfour/ferrum:latest` is the full image again.
