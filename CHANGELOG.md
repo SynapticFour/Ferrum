@@ -4,6 +4,12 @@ All notable changes to this project will be documented in this file. The format 
 
 ## [Unreleased]
 
+## [0.5.5] - 2026-12-20
+
+Tag `v0.5.5`. Ferrum becomes a set of building blocks (ADR-044): one gateway image per GA4GH standard (`:v0.5.5-trs`, `-beacon`, `-htsget`, `-wes`, `-tes`), each proved in CI to carry only its standard and answer 404 on the others; `docs/BUILDING-BLOCKS.md` shows how to run one on its own. Pathogen samples carry their collection date, country, host and sample type, and the Beacon filters on them (F1). `ghcr.io/synapticfour/ferrum:latest` is the full image again.
+
+Operator note: v0.5.5 adds the shared migration `20261219000001_pathogen_sample_metadata` (five nullable columns and two indexes on `pathogen_annotations`). It runs at start in a few milliseconds. A database migrated by v0.5.5 cannot be opened by v0.5.4 or older, so back up before upgrading if you may need to go back. Peers older than v0.5.5 refuse federated queries that carry the new sample filters (a peer error, not an unfiltered count).
+
 ### Added
 
 - **One gateway profile per GA4GH standard (ADR-044).** `profile-trs`, `profile-beacon`, `profile-htsget`, `profile-wes` and `profile-tes` build a gateway with that standard alone and the shared layer (auth, Passports and visas, health, audit, metrics); every other product answers 404, and trs, beacon, wes and tes contain no DRS. A tag publishes them as `ghcr.io/synapticfour/ferrum:<tag>-<name>` (`wes` on the `runtime-compute` stage with Nextflow). Each is proved by `deploy/scripts/ci-profile.sh <name>` (dependency tree, routes, HelixTest for that standard, streaming memory where DRS is built in) in the new matrix job `profile-standard`. `docs/BUILDING-BLOCKS.md` describes the images, their settings and minimal Compose files.
