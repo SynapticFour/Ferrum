@@ -12,6 +12,8 @@ pub struct FerrumPeer {
     pub public_key: Option<String>,
     pub timeout_ms: u64,
     pub service_token: Option<String>,
+    /// See `FerrumPeerConfig::forward_filters`.
+    pub forward_filters: bool,
 }
 
 impl FerrumPeer {
@@ -22,6 +24,7 @@ impl FerrumPeer {
             public_key: cfg.public_key.clone(),
             timeout_ms: cfg.timeout_ms,
             service_token: cfg.service_token.clone(),
+            forward_filters: cfg.forward_filters,
         })
     }
 }
@@ -112,4 +115,28 @@ pub struct PeerQueryResult {
     pub exists: Option<bool>,
     pub count: Option<i64>,
     pub error: Option<String>,
+    /// Set when the peer was not asked (e.g. filters it does not take); not an error.
+    pub skipped: Option<String>,
+}
+
+impl PeerQueryResult {
+    pub fn failed(peer: &str, error: impl Into<String>) -> Self {
+        Self {
+            peer_name: peer.to_string(),
+            exists: None,
+            count: None,
+            error: Some(error.into()),
+            skipped: None,
+        }
+    }
+
+    pub fn skipped(peer: &str, reason: impl Into<String>) -> Self {
+        Self {
+            peer_name: peer.to_string(),
+            exists: None,
+            count: None,
+            error: None,
+            skipped: Some(reason.into()),
+        }
+    }
 }

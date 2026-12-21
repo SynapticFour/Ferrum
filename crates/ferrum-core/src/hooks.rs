@@ -349,10 +349,18 @@ pub trait ReferenceLookup: Send + Sync {
 pub struct BeaconQueryParams {
     pub assembly_id: Option<String>,
     pub reference_name: Option<String>,
+    /// First value of Beacon v2 `start` (0-based).
     pub start: Option<i64>,
+    /// First value of Beacon v2 `end`.
     pub end: Option<i64>,
+    /// Second value of a bracket `start` (`start: [from, to]`).
+    pub start_max: Option<i64>,
+    /// Second value of a bracket `end` (`end: [from, to]`).
+    pub end_max: Option<i64>,
     pub reference_bases: Option<String>,
     pub alternate_bases: Option<String>,
+    /// Beacon v2 `variantType` (e.g. `EFO:0030067` or `DEL`).
+    pub variant_type: Option<String>,
     pub granularity: Option<String>,
     pub organism: Option<String>,
     pub amr_gene: Option<String>,

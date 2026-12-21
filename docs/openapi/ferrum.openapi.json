@@ -3897,6 +3897,12 @@
             "format": "int64",
             "nullable": true
           },
+          "end_max": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Second value of a bracket `end`.",
+            "nullable": true
+          },
           "granularity": {
             "type": "string",
             "description": "Beacon v2 granularity selector.\nSupported here: `boolean` and `count`.\n`record` is rejected (Ferrum Beacon currently does not serve records).",
@@ -3914,6 +3920,17 @@
           "start": {
             "type": "integer",
             "format": "int64",
+            "nullable": true
+          },
+          "start_max": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Second value of a bracket `start` (Beacon v2 `start: [from, to]`).",
+            "nullable": true
+          },
+          "variant_type": {
+            "type": "string",
+            "description": "Beacon v2 `variantType`.",
             "nullable": true
           }
         }

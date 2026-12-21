@@ -7,5 +7,7 @@ pub mod rate_limit;
 pub mod types;
 
 pub use beacon_hook::BeaconPeerFederation;
-pub use client::{query_envelope_from_params, BeaconQueryParams, FederationClient};
+pub use client::{
+    legacy_envelope_from_params, query_envelope_from_params, BeaconQueryParams, FederationClient,
+};
 pub use types::{FederationRuntime, FerrumPeer, PeerQueryResult};

@@ -36,36 +36,66 @@ impl FederationClient {
         &self.runtime
     }
 
-    /// Fan out a Beacon g_variants query envelope to configured peers.
+    /// Fan out a Beacon g_variants query envelope to configured peers, as given.
     pub async fn query_peers(&self, envelope: &Value) -> Vec<PeerQueryResult> {
+        self.fan_out(envelope, None, false).await
+    }
+
+    /// Fan out a Beacon `g_variants` query: the Beacon v2 envelope (`start`/`end` as
+    /// arrays), with a one-release fallback to the pre-v0.5.8 Ferrum envelope for peers
+    /// that refuse it. Peers with `forward_filters = false` skip queries with filters.
+    pub async fn query_peers_for(&self, params: &BeaconQueryParams) -> Vec<PeerQueryResult> {
+        let envelope = query_envelope_from_params(params);
+        let legacy = legacy_envelope_from_params(params);
+        let has_filters = !pathogen_filters(params).is_empty();
+        self.fan_out(&envelope, legacy.as_ref(), has_filters).await
+    }
+
+    async fn fan_out(
+        &self,
+        envelope: &Value,
+        legacy: Option<&Value>,
+        has_filters: bool,
+    ) -> Vec<PeerQueryResult> {
         if !self.is_enabled() {
             return Vec::new();
         }
+        let mut results = Vec::new();
+        let mut asked = Vec::new();
+        for peer in &self.runtime.peers {
+            if has_filters && !peer.forward_filters {
+                results.push(PeerQueryResult::skipped(
+                    &peer.name,
+                    "this peer takes no filtered queries (forward_filters = false)",
+                ));
+            } else {
+                asked.push(peer.clone());
+            }
+        }
         if self.runtime.fan_out_parallel {
             let mut handles = Vec::new();
-            for peer in &self.runtime.peers {
-                let peer = peer.clone();
+            for peer in asked {
                 let envelope = envelope.clone();
+                let legacy = legacy.cloned();
                 let http = self.http.clone();
                 let limiter = Arc::clone(&self.rate_limiter);
                 handles.push(tokio::spawn(async move {
-                    query_one_peer(&http, &limiter, &peer, &envelope).await
+                    query_one_peer(&http, &limiter, &peer, &envelope, legacy.as_ref()).await
                 }));
             }
-            let mut results = Vec::new();
             for h in handles {
                 if let Ok(r) = h.await {
                     results.push(r);
                 }
             }
-            results
         } else {
-            let mut results = Vec::new();
-            for peer in &self.runtime.peers {
-                results.push(query_one_peer(&self.http, &self.rate_limiter, peer, envelope).await);
+            for peer in &asked {
+                results.push(
+                    query_one_peer(&self.http, &self.rate_limiter, peer, envelope, legacy).await,
+                );
             }
-            results
         }
+        results
     }
 
     pub fn aggregate(
@@ -143,34 +173,42 @@ async fn query_one_peer(
     limiter: &PeerRateLimiter,
     peer: &crate::types::FerrumPeer,
     envelope: &Value,
+    legacy: Option<&Value>,
 ) -> PeerQueryResult {
     if !limiter.allow(&peer.name) {
-        return PeerQueryResult {
-            peer_name: peer.name.clone(),
-            exists: None,
-            count: None,
-            error: Some("rate limit exceeded".into()),
-        };
+        return PeerQueryResult::failed(&peer.name, "rate limit exceeded");
     }
     // Beacon v2 POST goes to the entry-type path. Peers before ADR-042 only answer the
     // older `g_variants/query`; fall back to it on 404/405 during the migration release.
     let timeout = Duration::from_millis(peer.timeout_ms.max(100));
-    let send = |path: &str| {
+    let send = |path: &'static str, body: &Value| {
         let url = peer
             .beacon_endpoint
             .join(path)
             .unwrap_or_else(|_| peer.beacon_endpoint.clone());
-        let mut req = http.post(url).json(envelope).timeout(timeout);
+        let mut req = http.post(url).json(body).timeout(timeout);
         if let Some(ref token) = peer.service_token {
             req = req.bearer_auth(token);
         }
         req.send()
     };
-    let mut result = send("g_variants").await;
+    let mut path = "g_variants";
+    let mut result = send(path, envelope).await;
     if matches!(&result, Ok(r) if r.status() == reqwest::StatusCode::NOT_FOUND
         || r.status() == reqwest::StatusCode::METHOD_NOT_ALLOWED)
     {
-        result = send("g_variants/query").await;
+        path = "g_variants/query";
+        result = send(path, envelope).await;
+    }
+    // Ferrum before v0.5.8 refuses `start`/`end` arrays (400/422); ask once more in its
+    // old shape. Only offered when the query has no bracket and no variantType, which
+    // that shape cannot carry.
+    if let Some(legacy) = legacy {
+        if matches!(&result, Ok(r) if r.status() == reqwest::StatusCode::BAD_REQUEST
+            || r.status() == reqwest::StatusCode::UNPROCESSABLE_ENTITY)
+        {
+            result = send(path, legacy).await;
+        }
     }
     match result {
         Ok(resp) if resp.status().is_success() => match resp.json::<Value>().await {
@@ -189,27 +227,13 @@ async fn query_one_peer(
                     exists,
                     count,
                     error: None,
+                    skipped: None,
                 }
             }
-            Err(e) => PeerQueryResult {
-                peer_name: peer.name.clone(),
-                exists: None,
-                count: None,
-                error: Some(format!("invalid JSON: {e}")),
-            },
+            Err(e) => PeerQueryResult::failed(&peer.name, format!("invalid JSON: {e}")),
         },
-        Ok(resp) => PeerQueryResult {
-            peer_name: peer.name.clone(),
-            exists: None,
-            count: None,
-            error: Some(format!("HTTP {}", resp.status())),
-        },
-        Err(e) => PeerQueryResult {
-            peer_name: peer.name.clone(),
-            exists: None,
-            count: None,
-            error: Some(e.to_string()),
-        },
+        Ok(resp) => PeerQueryResult::failed(&peer.name, format!("HTTP {}", resp.status())),
+        Err(e) => PeerQueryResult::failed(&peer.name, e.to_string()),
     }
 }
 
@@ -261,8 +285,49 @@ pub fn pathogen_filters(params: &BeaconQueryParams) -> Vec<Value> {
 ///
 /// Pathogen constraints go out as Beacon v2 `filters` only. v0.4.x also sent them in
 /// the old `requestParameters` fields for peers older than v0.4.0; v0.5.0 dropped that (G7).
+///
+/// `start` and `end` are arrays of one or two integers, as Beacon v2
+/// `genomicVariations/requestParameters` defines them (v0.5.8; before, Ferrum sent single
+/// integers, which other Beacons such as bycon refuse). Unset parameters are left out.
 pub fn query_envelope_from_params(params: &BeaconQueryParams) -> Value {
-    json!({
+    let mut rp = serde_json::Map::new();
+    let mut put = |k: &str, v: Value| {
+        if !v.is_null() {
+            rp.insert(k.into(), v);
+        }
+    };
+    put("assemblyId", json!(params.assembly_id));
+    put("referenceName", json!(params.reference_name));
+    put("start", coordinate_array(params.start, params.start_max));
+    put("end", coordinate_array(params.end, params.end_max));
+    put("referenceBases", json!(params.reference_bases));
+    put("alternateBases", json!(params.alternate_bases));
+    put("variantType", json!(params.variant_type));
+    put("requestedGranularity", json!(params.granularity));
+    let mut query = serde_json::Map::new();
+    query.insert("filters".into(), json!(pathogen_filters(params)));
+    query.insert("requestParameters".into(), Value::Object(rp));
+    if let Some(ref g) = params.granularity {
+        query.insert("requestedGranularity".into(), json!(g));
+    }
+    json!({ "meta": { "apiVersion": "v2.0.0" }, "query": Value::Object(query) })
+}
+
+fn coordinate_array(first: Option<i64>, second: Option<i64>) -> Value {
+    match (first, second) {
+        (Some(a), Some(b)) => json!([a, b]),
+        (Some(a), None) => json!([a]),
+        _ => Value::Null,
+    }
+}
+
+/// The envelope Ferrum sent before v0.5.8 (single-integer `start`/`end`), for peers that
+/// still expect it. `None` when the query needs a bracket or `variantType`.
+pub fn legacy_envelope_from_params(params: &BeaconQueryParams) -> Option<Value> {
+    if params.start_max.is_some() || params.end_max.is_some() || params.variant_type.is_some() {
+        return None;
+    }
+    Some(json!({
         "meta": { "apiVersion": "v2.0.0" },
         "query": {
             "filters": pathogen_filters(params),
@@ -276,7 +341,7 @@ pub fn query_envelope_from_params(params: &BeaconQueryParams) -> Value {
                 "requestedGranularity": params.granularity,
             }
         }
-    })
+    }))
 }
 
 /// Moved to `ferrum-core` (a Beacon hook type, ADR-043); re-exported here.
