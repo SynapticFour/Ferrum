@@ -4,6 +4,12 @@ All notable changes to this project will be documented in this file. The format 
 
 ## [Unreleased]
 
+## [0.5.9] - 2026-12-21
+
+Tag `v0.5.9`. Content check at ingest (Q1): an upload that is not what its name or MIME type says is recorded, held for an admin or refused, as `[ingest] content_check` decides (default `warn`, which stores as before). Fixes: ONT uploads show their SHA-256 in DRS; Outbreak Mode no longer makes pathogen data private for readers who are not emergency recipients. No migration; a v0.5.8 database opens unchanged.
+
+Operator note: under the default `warn`, an object whose content did not match its name gets no htsget readiness flag. Run `GET /api/v1/drs/objects/{id}/content-check` to see why.
+
 ### Added
 
 - **Content check at ingest (Q1).** Uploads are checked against their declared format (file name or MIME type) before they are stored or encrypted: FASTQ, FASTA, SAM, BAM, CRAM, VCF, BCF, BED and their indexes are recognized by magic bytes and first records, inside gzip/BGZF too, and an MP3, PDF or foreign Crypt4GH container named as a genomic file is named as such. New `[ingest] content_check = off | warn | quarantine | reject` (default `warn`: store and record the finding). `quarantine` withholds the bytes from non-admins until `POST /api/v1/drs/objects/{id}/content-check/release`; `reject` answers 422 `content_check_failed`. The result is in the ingest response and at `GET /api/v1/drs/objects/{id}/content-check`. The htsget readiness flag is now set only when the content checked out. See `docs/INGEST-LAB-KIT.md#content-check-at-ingest` (tests `content_check`, `ingest_content_check`).
