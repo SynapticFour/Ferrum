@@ -155,3 +155,24 @@ async fn test_outbreak_download_allowed_after_approval() {
         .await
         .expect("allowed after approval");
 }
+
+#[tokio::test]
+async fn test_outbreak_does_not_make_pathogen_data_private() {
+    // Enabled, policy active: an anonymous reader and a reader who is not an emergency
+    // recipient are left to the other policies (here: none, so allowed).
+    let (state, _outbreak) = outbreak_drs_state().await;
+    check_object_byte_access(&state, "obj-mpox-1", None, None)
+        .await
+        .expect("anonymous read is not Outbreak Mode's business");
+    let other = AuthClaims::Jwt {
+        sub: "lab-user".into(),
+        iss: Some("lab.example".into()),
+        exp: 0,
+        jti: None,
+        scope: None,
+        raw_token: None,
+    };
+    check_object_byte_access(&state, "obj-mpox-1", Some(&other), None)
+        .await
+        .expect("a non-recipient is not held back");
+}

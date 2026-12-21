@@ -40,6 +40,8 @@ gisaid_auto_package = true
 | Emergency recipient | Issuer or verified affiliation in `emergency_recipients` | Beacon yes/no queries for `trigger_pathogen` while policy active |
 | Admin | `ferrum:admin` | Same as activator |
 
+Outbreak Mode only restricts emergency recipients (a `full` policy holds their DRS downloads until approved). It never restricts anyone else: an anonymous reader, or one whose identity matches no active policy, gets what the other access rules give them, whether or not `[outbreak] enabled = true`.
+
 ## HTTP API
 
 Base path: `/api/v1/outbreak` (gateway, when `[outbreak] enabled = true` and Beacon/DB configured).
