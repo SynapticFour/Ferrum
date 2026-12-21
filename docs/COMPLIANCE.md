@@ -50,7 +50,7 @@ but it does not, by itself, make any deployment GDPR‑compliant.
 | Art. 5 — Accountability | Each upload is a node in the provenance graph: who sent it (subject, team), when, over which channel (API, web UI, chunked, ONT, edge sync, USB import, path or URL registration) and, where given or required (`[ingest] require_sample_origin`), where the sample came from. The graph also records derived objects (`derived_from`) and WES runs; processing outside Ferrum is not recorded. The graph needs Postgres; an edge node on SQLite records uploads in its residency log only |
 | Art. 9 — Special category data | GA4GH Passport ControlledAccessGrants Visa for genomic data access |
 | Art. 13/14 — Transparency | Beacon v2 provides structured, queryable data descriptions |
-| Art. 17 — Right to erasure | DRS supports object deletion; operators must implement retention policies |
+| Art. 17 — Right to erasure | DRS supports object deletion. The residency log can store requesters as node-keyed pseudonyms (destroying the key unlinks them) and archive entries older than a retention period with a verifiable checkpoint (`[audit] pseudonymize_requesters`, `retention_days`, [DATA-RESIDENCY-AUDIT.md](DATA-RESIDENCY-AUDIT.md#pseudonyms-and-retention-d1)). Keeping and deleting the archive files is the operator's part |
 | Art. 20 — Data portability | DRS export via standard GA4GH APIs; RO-Crate export |
 | Art. 25 — Privacy by design | Encryption at rest by default for uploads; TLS in transit at the operator's reverse proxy |
 | Art. 30 — Records of processing | Security event log and audit trail built into all services |

@@ -479,6 +479,45 @@ pub async fn run_gateway_server() -> Result<(), Box<dyn std::error::Error + Send
         .as_ref()
         .and_then(|cfg| ferrum_access::SolumConsentClient::from_config(&cfg.solum).map(Arc::new));
 
+    // D1: pseudonymous requesters and retention of the residency chain.
+    if let Some(cfg) = config.as_ref() {
+        if cfg.audit.pseudonymize_requesters {
+            let path = cfg.audit.pseudonym_key_file.clone().ok_or(
+                "ferrum: [audit] pseudonymize_requesters = true needs [audit] pseudonym_key_file",
+            )?;
+            let key = ferrum_audit::load_or_create_pseudonym_key(std::path::Path::new(&path))
+                .map_err(|e| format!("ferrum: residency pseudonym key {path}: {e}"))?;
+            ferrum_audit::set_pseudonym_key(key);
+            tracing::info!("residency log: requesters stored as node-keyed pseudonyms");
+        }
+        if let (Some(pool), Some(days), Some(dir)) = (
+            ferrum_pool.clone(),
+            (cfg.audit.retention_days > 0).then_some(cfg.audit.retention_days),
+            cfg.audit.archive_dir.clone(),
+        ) {
+            tokio::spawn(async move {
+                let log = ferrum_audit::ResidencyAuditLog::new(pool);
+                loop {
+                    let cutoff =
+                        time::OffsetDateTime::now_utc() - time::Duration::days(i64::from(days));
+                    match log
+                        .archive_older_than(cutoff, std::path::Path::new(&dir))
+                        .await
+                    {
+                        Ok(Some(cp)) => tracing::info!(
+                            archive = %cp.archive_name,
+                            entries = cp.entry_count,
+                            "residency log: segment archived"
+                        ),
+                        Ok(None) => {}
+                        Err(e) => tracing::error!(error = %e, "residency log: archive failed"),
+                    }
+                    tokio::time::sleep(std::time::Duration::from_secs(24 * 3600)).await;
+                }
+            });
+        }
+    }
+
     #[cfg(feature = "postgres")]
     let provenance_store: Option<Arc<dyn ferrum_core::Provenance>> = pg_pool.clone().map(|pool| {
         Arc::new(ferrum_provenance::ProvenanceStore::new(pool)) as Arc<dyn ferrum_core::Provenance>

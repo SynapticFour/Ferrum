@@ -101,6 +101,20 @@ The read is then logged as `compute_input_read` with `data_left_node = false` an
 
 `DELETE`, `PUT`, and `POST` on `/residency` return **405 Method Not Allowed**.
 
+## Pseudonyms and retention (D1)
+
+```toml
+[audit]
+pseudonymize_requesters = true
+pseudonym_key_file = "/data/keys/residency-pseudonym.key"   # 32 bytes, created 0600 on first start
+retention_days = 365        # 0 = keep forever (default)
+archive_dir = "/data/residency-archive"
+```
+
+**Pseudonyms.** With `pseudonymize_requesters`, the log stores `psn:` + the first 32 hex digits of HMAC-SHA-256(node key, subject) instead of the subject. The same subject gets the same pseudonym on this node, another node's key gives another, and a requester still finds their own entries (the query maps their subject through the same key). Destroying the key file makes the stored pseudonyms unlinkable to people (Art. 17 GDPR); the chain stays verifiable, because it hashes what is stored. Entries written before the switch keep their subjects. The gateway refuses to start when the setting is on and the key file cannot be read or created.
+
+**Retention.** With `retention_days` and `archive_dir`, the gateway archives once a day every entry older than the period (the newest entry always stays as chain head): it verifies the segment, writes it to `archive_dir` as `residency-<first id>-<last id>.jsonl` (a header line with the hash it chains from, then one entry per line), records a checkpoint (`residency_audit_checkpoints`: last id, last hash, file name, file SHA-256), deletes the archived rows, and appends `residency_archived` with the file name and its SHA-256. Only rows a checkpoint covers can be deleted; checkpoints cannot be changed or deleted. `GET /api/v1/audit/residency/verify` verifies the remaining chain from the newest checkpoint. An archive file verifies on its own (`ferrum_audit::verify_archive`): its entries chain from the header's hash to its last hash, and its SHA-256 matches the checkpoint and the `residency_archived` entry. Moving the archive files off the node, keeping them for the legal period and deleting them afterwards is the operator's part.
+
 ## Integration points
 
 | Event | `event_type` | `data_left_node` |

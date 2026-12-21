@@ -9,9 +9,10 @@ pub use denied_audit::{
     DeniedRateLimiter, EVENT_AUTHORIZATION_DENIED,
 };
 pub use residency::{
-    last_transaction_id, residency_delete_blocked, verify_chain, ProofEvent, ProofSummary,
-    ResidencyAuditEntry, ResidencyAuditLog, ResidencyAuditQueryResult, ResidencyProof,
-    ResidencyVerifyResult, GENESIS_HASH, PROOF_SCOPE,
+    last_transaction_id, load_or_create_pseudonym_key, pseudonym_with, residency_delete_blocked,
+    set_pseudonym_key, stored_requester, verify_archive, verify_chain, verify_chain_from,
+    ProofEvent, ProofSummary, ResidencyAuditEntry, ResidencyAuditLog, ResidencyAuditQueryResult,
+    ResidencyCheckpoint, ResidencyProof, ResidencyVerifyResult, GENESIS_HASH, PROOF_SCOPE,
 };
 
 /// This crate's migrations after the v0.5.3 baseline (ADR-043 point 3); the gateway
