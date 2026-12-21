@@ -1,6 +1,6 @@
 [package]
 name = "ferrum-audit"
-version = "0.5.8"
+version = "0.5.9"
 edition = "2021"
 rust-version = "1.100"
 description = "Data-residency audit chain and denied-access audit (ADR-032); implements the core AuditSink and DeniedAccessSink hooks"

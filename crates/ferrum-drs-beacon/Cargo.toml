@@ -1,6 +1,6 @@
 [package]
 name = "ferrum-drs-beacon"
-version = "0.5.8"
+version = "0.5.9"
 edition = "2021"
 rust-version = "1.100"
 description = "DRS × Beacon: index new VCF objects into Beacon (ADR-043 object-event hook)"
