@@ -120,6 +120,12 @@ impl ApiError {
                 message: m,
                 details: None,
             },
+            ferrum_drs::error::DrsError::ContentRejected { message, details } => Self {
+                status: StatusCode::UNPROCESSABLE_ENTITY,
+                code: "content_check_failed",
+                message,
+                details: Some(details),
+            },
             ferrum_drs::error::DrsError::Database(se) => Self::internal(se.to_string()),
             ferrum_drs::error::DrsError::Other(o) => Self::internal(o.to_string()),
         }

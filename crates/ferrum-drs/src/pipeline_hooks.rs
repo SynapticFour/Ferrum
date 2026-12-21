@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Post-ingest work: the htsget readiness flag (DRS metadata) and the object
-//! events other crates registered (ADR-043). Beacon indexing of new VCF objects
+//! events other crates registered (ADR-043). Both wait for the ingest content
+//! check (Q1): see [`crate::content_check`]. Beacon indexing of new VCF objects
 //! is such a hook; it lives outside this crate.
 
 use crate::state::AppState;
@@ -22,7 +23,26 @@ pub fn schedule_post_ingest_hooks(
         return;
     }
     tokio::spawn(async move {
-        if state.pipeline.auto_htsget_index {
+        // Q1: a quarantined object gets no post-ingest work until an admin releases it
+        // (the release runs these hooks); one whose content did not check out gets no
+        // htsget flag, since the flag says the bytes are readable as that format.
+        let record = match crate::content_check::load_record(&state.repo, &object_id).await {
+            Ok(r) => r,
+            Err(e) => {
+                warn!(object_id = %object_id, error = %e, "content check record unreadable");
+                None
+            }
+        };
+        if record
+            .as_deref()
+            .is_some_and(crate::content_check::withholds)
+        {
+            return;
+        }
+        let content_ok = record
+            .as_deref()
+            .is_none_or(crate::content_check::allows_htsget);
+        if state.pipeline.auto_htsget_index && content_ok {
             let kind = classify_htsget_file(mime_type.as_deref(), name.as_deref());
             if is_htsget_supported(kind) {
                 if let Err(e) = state

@@ -27,6 +27,7 @@ async fn app(root: &std::path::Path, encrypt: bool) -> axum::Router {
     let ingest = ferrum_core::IngestConfig {
         default_encrypt_upload: encrypt,
         max_upload_bytes: Some(4 << 30),
+        ..Default::default()
     };
     let state = AppState {
         repo: Arc::new(ferrum_drs::repo::DrsRepo::new(

@@ -147,7 +147,28 @@ pub async fn check_object_byte_access(
         auth,
         federated_ads_base,
     )
-    .await
+    .await?;
+    check_not_quarantined(state, canonical_object_id, auth).await
+}
+
+/// Q1: the bytes of an object the content check quarantined stay withheld until an admin
+/// releases it. Admins can still read them, to decide.
+async fn check_not_quarantined(
+    state: &AppState,
+    canonical_object_id: &str,
+    auth: Option<&AuthClaims>,
+) -> Result<()> {
+    if auth.is_some_and(|c| c.is_admin()) {
+        return Ok(());
+    }
+    let record = crate::content_check::load_record(&state.repo, canonical_object_id).await?;
+    match record {
+        Some(r) if crate::content_check::withholds(&r) => Err(DrsError::Forbidden(format!(
+            "object {canonical_object_id} is quarantined by the ingest content check \
+             until an administrator releases it"
+        ))),
+        _ => Ok(()),
+    }
 }
 
 /// Metadata GET: controlled objects use the same rules as bytes, but

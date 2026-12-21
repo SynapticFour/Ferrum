@@ -2150,6 +2150,7 @@ dependencies = [
  "ferrum-core",
  "ferrum-crypt4gh",
  "ferrum-storage",
+ "flate2",
  "futures-util",
  "hex",
  "http 1.6.0",

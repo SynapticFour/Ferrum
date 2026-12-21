@@ -103,6 +103,12 @@ impl IngestApiError {
                 message: m,
                 details: None,
             },
+            DrsError::ContentRejected { message, details } => Self {
+                status: StatusCode::UNPROCESSABLE_ENTITY,
+                code: "content_check_failed",
+                message,
+                details: Some(details),
+            },
             DrsError::Database(se) => Self {
                 status: StatusCode::INTERNAL_SERVER_ERROR,
                 code: "database_error",
@@ -1056,6 +1062,18 @@ async fn store_uploaded_object(
     fields: ferrum_ont::OntCreateFields,
     metadata_ref: Option<String>,
 ) -> Result<(String, i64), IngestApiError> {
+    // Q1: the same content check as the plain upload, before anything is stored.
+    let mime_type = mime_type.or(fields.mime_type.clone());
+    let head = ferrum_drs::content_check::read_head(file_path)
+        .await
+        .map_err(|e| IngestApiError::internal(e.to_string()))?;
+    let content_record = ferrum_drs::content_check::gate(
+        state.ingest.content_check,
+        &head,
+        fields.name.as_deref(),
+        mime_type.as_deref(),
+    )
+    .map_err(IngestApiError::from_drs)?;
     let object_id = ulid::Ulid::new().to_string();
     let storage_key = format!("drs/{}", object_id);
     // DRS needs a checksum from the start (G9): SHA-256 of the uploaded plaintext.
@@ -1065,7 +1083,7 @@ async fn store_uploaded_object(
     let create = CreateObjectRequest {
         name: fields.name,
         description: fields.description,
-        mime_type: mime_type.or(fields.mime_type),
+        mime_type,
         size,
         checksums: vec![ferrum_drs::ingest::plaintext_sha256(sha256)],
         aliases: None,
@@ -1097,6 +1115,13 @@ async fn store_uploaded_object(
             .await
             .map_err(IngestApiError::from_drs)?;
     }
+    ferrum_drs::content_check::store_record(
+        state.repo.as_ref(),
+        &object_id,
+        content_record.as_ref(),
+    )
+    .await
+    .map_err(IngestApiError::from_drs)?;
     state
         .repo
         .set_checksum_status(&object_id, "pending")

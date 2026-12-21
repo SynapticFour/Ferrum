@@ -21,6 +21,13 @@ pub enum DrsError {
     Conflict(String),
     #[error("transfer queued: {0}")]
     TransferQueued(String),
+    /// The upload is not what it claims to be (content check, `reject` mode): 422 with the
+    /// inspection as details.
+    #[error("content check: {message}")]
+    ContentRejected {
+        message: String,
+        details: serde_json::Value,
+    },
     #[error("database: {0}")]
     Database(#[from] sqlx::Error),
     #[error("{0}")]
@@ -36,6 +43,7 @@ impl From<DrsError> for FerrumError {
             DrsError::Validation(s) => FerrumError::ValidationError(s),
             DrsError::Conflict(s) => FerrumError::ValidationError(s),
             DrsError::TransferQueued(s) => FerrumError::ValidationError(s),
+            DrsError::ContentRejected { message, .. } => FerrumError::ValidationError(message),
             DrsError::Database(se) => FerrumError::DatabaseError(se),
             DrsError::Other(o) => FerrumError::Internal(o),
         }
@@ -64,6 +72,17 @@ impl From<DrsError> for axum::response::Response {
                 axum::http::HeaderValue::from_static("60"),
             );
             return res;
+        }
+        if let DrsError::ContentRejected { message, details } = &e {
+            return (
+                axum::http::StatusCode::UNPROCESSABLE_ENTITY,
+                axum::Json(serde_json::json!({
+                    "error": "content_check_failed",
+                    "message": message,
+                    "details": details,
+                })),
+            )
+                .into_response();
         }
         FerrumError::from(e).into_response()
     }

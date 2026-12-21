@@ -46,15 +46,15 @@ but it does not, by itself, make any deployment GDPR‑compliant.
 | GDPR Requirement | Ferrum Feature |
 |---|---|
 | Art. 5 — Data minimisation | DRS stores only what is explicitly ingested; no implicit data collection |
-| Art. 5 — Integrity & confidentiality | Crypt4GH‑based encryption for stored genomic data when configured |
-| Art. 5 — Accountability | Full provenance graph: every processing step is recorded |
+| Art. 5 — Integrity & confidentiality | Multipart uploads are Crypt4GH‑encrypted to the node key by default (`[ingest] default_encrypt_upload = true`, ADR-041); objects registered by URL and batch path imports stay as they are. Uploads are checked at ingest against their declared format (`[ingest] content_check`, see [INGEST-LAB-KIT.md](INGEST-LAB-KIT.md#content-check-at-ingest)) |
+| Art. 5 — Accountability | Each upload records who sent it (owner subject and team; residency log event `data_uploaded` with the requester). The provenance graph records derived objects (`derived_from`) and WES runs; other processing outside Ferrum is not recorded |
 | Art. 9 — Special category data | GA4GH Passport ControlledAccessGrants Visa for genomic data access |
 | Art. 13/14 — Transparency | Beacon v2 provides structured, queryable data descriptions |
 | Art. 17 — Right to erasure | DRS supports object deletion; operators must implement retention policies |
 | Art. 20 — Data portability | DRS export via standard GA4GH APIs; RO-Crate export |
-| Art. 25 — Privacy by design | Encryption at rest and in transit when configured; no plaintext storage is intended in normal operation |
+| Art. 25 — Privacy by design | Encryption at rest by default for uploads; TLS in transit at the operator's reverse proxy |
 | Art. 30 — Records of processing | Security event log and audit trail built into all services |
-| Art. 32 — Security of processing | Crypt4GH (ChaCha20-Poly1305) when encryption is configured; TLS is the operator's reverse-proxy responsibility. Default ingest encryption is off (`default_encrypt_upload=false`). |
+| Art. 32 — Security of processing | Crypt4GH (ChaCha20-Poly1305); uploads are encrypted by default (`default_encrypt_upload = true`), and an operator who sets it to `false` gets a warning at start. TLS is the operator's reverse-proxy responsibility. |
 | Art. 33 — Breach notification | Security event log with 72h-aligned alerting infrastructure |
 | Art. 35 — DPIA | See [DPIA Template](#dpia-template) below |
 
