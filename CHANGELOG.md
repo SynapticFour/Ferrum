@@ -4,6 +4,10 @@ All notable changes to this project will be documented in this file. The format 
 
 ## [Unreleased]
 
+### Changed
+
+- **Pins: published v0.5.7 images.** Demo Compose `:v0.5.7-full-infra` and UI `:v0.5.7` by digest, Helm chart 0.5.7, `.env.example` `FERRUM_VERSION=v0.5.7`, BUILDING-BLOCKS examples.
+
 ## [0.5.7] - 2026-12-20
 
 Tag `v0.5.7`. Residency proof (R1): per-object proof from the hash-chained residency log, with the node's declared jurisdiction, and in-node compute reads that are logged as staying on the node. No migration; a v0.5.6 database opens unchanged.
