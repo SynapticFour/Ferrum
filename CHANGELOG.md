@@ -4,6 +4,10 @@ All notable changes to this project will be documented in this file. The format 
 
 ## [Unreleased]
 
+### Changed
+
+- **Pins: published v0.5.10 images.** Demo Compose `:v0.5.10-full-infra` and UI `:v0.5.10` by digest, Helm chart 0.5.10, `.env.example` `FERRUM_VERSION=v0.5.10`, BUILDING-BLOCKS examples.
+
 ## [0.5.10] - 2026-12-21
 
 Tag `v0.5.10`. Uploads in the provenance graph (P2): every upload is an `ingest` node with channel, time, origin node and, when given, the sample origin; who uploaded is shown only to admins and the uploader. USB handover over HTTP (A8): `GET /api/v1/sync/export` on a field node, `POST /api/v1/sync/import` on the hub, with a checksum check per object. Residency log (D1): optional pseudonymous requesters and retention with verifiable archive segments. One migration (`20261221000001`, table `residency_audit_checkpoints` and a narrower delete trigger); a v0.5.9 database upgrades on start. Everything new is off by default except the ingest nodes, which need the Postgres provenance store.
