@@ -10,6 +10,7 @@ All notable changes to this project will be documented in this file. The format 
 
 ### Fixed
 
+- **Outbreak Mode made pathogen data private.** With `[outbreak] enabled = true`, every DRS byte read of a pathogen object without a token was refused ("authentication required for outbreak-controlled pathogen data"), whether or not a policy was active, so public isolates stopped being public. Outbreak Mode now restricts only its emergency recipients; anonymous and non-recipient readers are left to the other access rules (test `outbreak_download`).
 - **ONT ingest kept checksums hidden.** `POST /api/v1/ingest/ont` set the checksum status to `pending` but never started the checksum job, so the status stayed pending and DRS answered every such object without checksums. It now starts the same job as a plain upload; the status ends `computed` and DRS shows the SHA-256 (test `ont_ingest_checksum`).
 
 ### Changed

@@ -188,9 +188,13 @@ impl AccessPolicy for OutbreakDownloadPolicy {
         else {
             return Ok(());
         };
-        let claims = req.auth.ok_or_else(|| {
-            AccessDenied::forbidden("authentication required for outbreak-controlled pathogen data")
-        })?;
+        // Outbreak Mode only restricts its emergency recipients: a reader without an
+        // identity cannot be one, so whether they may read is up to the other policies
+        // (dataset binding, ADS). Requiring a token here made every pathogen object
+        // private the moment `[outbreak] enabled = true`, with or without an active policy.
+        let Some(claims) = req.auth else {
+            return Ok(());
+        };
         let identities = claims.recipient_identities();
         for m in self
             .outbreak
