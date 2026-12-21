@@ -479,7 +479,6 @@ pub async fn run_gateway_server() -> Result<(), Box<dyn std::error::Error + Send
         .as_ref()
         .and_then(|cfg| ferrum_access::SolumConsentClient::from_config(&cfg.solum).map(Arc::new));
 
-    #[cfg(feature = "postgres")]
     // D1: pseudonymous requesters and retention of the residency chain.
     if let Some(cfg) = config.as_ref() {
         if cfg.audit.pseudonymize_requesters {
@@ -519,6 +518,7 @@ pub async fn run_gateway_server() -> Result<(), Box<dyn std::error::Error + Send
         }
     }
 
+    #[cfg(feature = "postgres")]
     let provenance_store: Option<Arc<dyn ferrum_core::Provenance>> = pg_pool.clone().map(|pool| {
         Arc::new(ferrum_provenance::ProvenanceStore::new(pool)) as Arc<dyn ferrum_core::Provenance>
     });
