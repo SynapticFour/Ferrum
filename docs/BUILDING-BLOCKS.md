@@ -51,7 +51,7 @@ services:
       POSTGRES_DB: ferrum
     volumes: [pg:/var/lib/postgresql/data]
   trs:
-    image: ghcr.io/synapticfour/ferrum:v0.5.7-trs
+    image: ghcr.io/synapticfour/ferrum:v0.5.8-trs
     depends_on: [postgres]
     ports: ["127.0.0.1:8080:8080"]
     environment:
@@ -70,7 +70,7 @@ volumes:
 ```yaml
 services:
   beacon:
-    image: ghcr.io/synapticfour/ferrum:v0.5.7-beacon
+    image: ghcr.io/synapticfour/ferrum:v0.5.8-beacon
     ports: ["127.0.0.1:8080:8080"]
     volumes: [beacon:/data]
     environment:

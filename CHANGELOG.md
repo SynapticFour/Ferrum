@@ -4,6 +4,10 @@ All notable changes to this project will be documented in this file. The format 
 
 ## [Unreleased]
 
+### Changed
+
+- **Pins: published v0.5.8 images.** Demo Compose `:v0.5.8-full-infra` and UI `:v0.5.8` by digest, Helm chart 0.5.8, `.env.example` `FERRUM_VERSION=v0.5.8`, BUILDING-BLOCKS examples.
+
 ## [0.5.8] - 2026-12-21
 
 Tag `v0.5.8`. Beacon v2 interop: federated queries send `start`/`end` as the arrays Beacon v2 defines, so non-Ferrum Beacons such as Progenetix (bycon) answer; `variantType` and bracket queries reach the peers; a peer can be kept out of filtered queries. No migration; a v0.5.7 database opens unchanged.
