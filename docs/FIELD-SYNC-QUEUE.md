@@ -38,7 +38,7 @@ ferrum sync export --output /media/usb/field-bundle.tar.gz [--policy outbreak-po
 
 ## USB export over HTTP
 
-A field board without the CLI writes the same bundle over its API (admin):
+A field board without the CLI writes the same bundle over its API (`ferrum:sync_operator` or admin):
 
 ```bash
 curl -H "Authorization: Bearer $ADMIN_TOKEN" -o /media/usb/field-bundle.tar.gz \
@@ -49,7 +49,7 @@ It holds the sync queue, or every local object when the queue is empty. Crypt4GH
 
 ## USB import on the hub
 
-The hub reads a bundle from `ferrum sync export` with one admin call:
+The hub reads a bundle from `ferrum sync export` with one call (`ferrum:sync_operator` or admin):
 
 ```bash
 curl -H "Authorization: Bearer $ADMIN_TOKEN" \

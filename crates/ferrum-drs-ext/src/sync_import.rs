@@ -2,7 +2,7 @@
 //! Sneakernet import (A8): the hub reads a bundle that `ferrum sync export` wrote on a
 //! field node and carried over on a USB stick.
 //!
-//! `POST /api/v1/sync/import` (admin), multipart: `bundle` = the `.tar.gz`, optional
+//! `POST /api/v1/sync/import` (`ferrum:sync_operator` or admin), multipart: `bundle` = the `.tar.gz`, optional
 //! `origin` = the field node it came from. Each object in the manifest goes through the
 //! normal upload path: Crypt4GH objects (re-wrapped for this hub's key on export) are
 //! opened and their plaintext SHA-256 checked against the manifest, plain objects are
@@ -77,6 +77,12 @@ fn err(status: StatusCode, code: &str, message: impl Into<String>) -> ApiErr {
     )
 }
 
+/// Who may write or read a sneakernet bundle: `ferrum:sync_operator` or an admin
+/// (`AuthClaims::can_sync`).
+fn may_sync(c: Option<&ferrum_core::AuthClaims>) -> bool {
+    c.is_some_and(|c| c.can_sync())
+}
+
 /// A manifest path is `objects/<id>/<name>`, relative, without `..`.
 fn safe_member(path: &str) -> bool {
     let p = Path::new(path);
@@ -100,11 +106,11 @@ pub async fn post_sync_import(
     mut multipart: Multipart,
 ) -> Result<Json<ImportResponse>, ApiErr> {
     let claims = auth.as_ref().map(|e| &e.0);
-    if !claims.is_some_and(|c| c.is_admin()) {
+    if !may_sync(claims) {
         return Err(err(
             StatusCode::FORBIDDEN,
             "forbidden",
-            "importing a sneakernet bundle requires ferrum:admin",
+            "importing a sneakernet bundle requires ferrum:sync_operator or ferrum:admin",
         ));
     }
     let max_bytes = state.ingest.effective_max_upload_bytes();
@@ -299,11 +305,11 @@ pub async fn get_sync_export(
 ) -> axum::response::Response {
     use axum::response::IntoResponse;
     let claims = auth.as_ref().map(|e| &e.0);
-    if !claims.is_some_and(|c| c.is_admin()) {
+    if !may_sync(claims) {
         return err(
             StatusCode::FORBIDDEN,
             "forbidden",
-            "writing a sneakernet bundle requires ferrum:admin",
+            "writing a sneakernet bundle requires ferrum:sync_operator or ferrum:admin",
         )
         .into_response();
     }
