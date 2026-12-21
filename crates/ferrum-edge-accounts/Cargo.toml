@@ -1,6 +1,6 @@
 [package]
 name = "ferrum-edge-accounts"
-version = "0.5.9"
+version = "0.5.10"
 edition = "2021"
 rust-version = "1.100"
 description = "Edge operator accounts (local PIN sign-in, roles as visas) for the ferrum CLI"
