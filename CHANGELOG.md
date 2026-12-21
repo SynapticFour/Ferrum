@@ -4,6 +4,10 @@ All notable changes to this project will be documented in this file. The format 
 
 ## [Unreleased]
 
+## [0.5.10] - 2026-12-21
+
+Tag `v0.5.10`. Uploads in the provenance graph (P2): every upload is an `ingest` node with channel, time, origin node and, when given, the sample origin; who uploaded is shown only to admins and the uploader. USB handover over HTTP (A8): `GET /api/v1/sync/export` on a field node, `POST /api/v1/sync/import` on the hub, with a checksum check per object. Residency log (D1): optional pseudonymous requesters and retention with verifiable archive segments. One migration (`20261221000001`, table `residency_audit_checkpoints` and a narrower delete trigger); a v0.5.9 database upgrades on start. Everything new is off by default except the ingest nodes, which need the Postgres provenance store.
+
 ### Added
 
 - **Residency log: pseudonyms and retention (D1).** `[audit] pseudonymize_requesters` stores requesters as `psn:` + HMAC-SHA-256 of the subject under a node key (`pseudonym_key_file`, created 0600 on first start); destroying the key unlinks them, and requesters still find their own entries. `[audit] retention_days` + `archive_dir` archive older entries once a day into verifiable JSON Lines segments with a checkpoint (`residency_audit_checkpoints`, migration `20261221000001`), remove them from the table and append `residency_archived` with the file's SHA-256; the remaining chain verifies from the checkpoint. Only checkpointed rows can be deleted; checkpoints are append-only. Off by default. See `docs/DATA-RESIDENCY-AUDIT.md` (tests `residency_retention`, `residency_pseudonyms`).

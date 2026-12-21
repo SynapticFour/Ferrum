@@ -1,6 +1,6 @@
 [package]
 name = "ferrum-provenance"
-version = "0.5.9"
+version = "0.5.10"
 edition = "2021"
 rust-version = "1.100"
 description = "Provenance graph store (Postgres) for DRS objects and WES runs; implements the core Provenance hook"
