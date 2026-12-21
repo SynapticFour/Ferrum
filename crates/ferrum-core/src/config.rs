@@ -146,6 +146,17 @@ pub struct AuditConfig {
     /// `X-Ferrum-Compute-Run` and this token is logged as `compute_input_read` with
     /// `data_left_node = false` instead of `data_downloaded` (R1). Unset or empty: off.
     pub compute_token_env: String,
+    /// Store requesters as node-keyed pseudonyms (`psn:` + HMAC of the subject) instead of
+    /// subjects (D1). Destroying the key file makes them unlinkable to people.
+    /// Env: `FERRUM_AUDIT__PSEUDONYMIZE_REQUESTERS`.
+    pub pseudonymize_requesters: bool,
+    /// Key file for the pseudonyms (32 bytes, created mode 0600 on first start).
+    pub pseudonym_key_file: Option<String>,
+    /// Archive residency entries older than this many days into `archive_dir` and remove
+    /// them from the database, keeping a verifiable checkpoint (D1). 0 = keep forever.
+    pub retention_days: u32,
+    /// Where archived segments go (JSON Lines, one file per segment).
+    pub archive_dir: Option<String>,
 }
 
 impl Default for AuditConfig {
@@ -156,6 +167,10 @@ impl Default for AuditConfig {
             jurisdiction: None,
             node_name: None,
             compute_token_env: "FERRUM_RESIDENCY_COMPUTE_TOKEN".into(),
+            pseudonymize_requesters: false,
+            pseudonym_key_file: None,
+            retention_days: 0,
+            archive_dir: None,
         }
     }
 }

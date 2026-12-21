@@ -17,6 +17,117 @@ use time::OffsetDateTime;
 
 pub const GENESIS_HASH: &str = "0000000000000000000000000000000000000000000000000000000000000000";
 
+// --- D1: pseudonymous requesters --------------------------------------------------------
+
+static PSEUDONYM_KEY: std::sync::OnceLock<[u8; 32]> = std::sync::OnceLock::new();
+
+/// Turn on pseudonymous requesters for this process (`[audit] pseudonymize_requesters`):
+/// from here on a requester is stored as `psn:` + HMAC-SHA-256(key, subject), first 32 hex
+/// digits. Same subject, same pseudonym on this node; another node's key gives another.
+/// Destroying the key makes the stored pseudonyms unlinkable to people. Returns false if
+/// a key was already set (it stays).
+pub fn set_pseudonym_key(key: [u8; 32]) -> bool {
+    PSEUDONYM_KEY.set(key).is_ok()
+}
+
+/// Read the node's pseudonym key, creating 32 random bytes (mode 0600) on first use.
+pub fn load_or_create_pseudonym_key(path: &std::path::Path) -> Result<[u8; 32]> {
+    if let Ok(bytes) = std::fs::read(path) {
+        let key: [u8; 32] = bytes
+            .get(..32)
+            .and_then(|b| b.try_into().ok())
+            .ok_or_else(|| {
+                FerrumError::ValidationError(format!(
+                    "{}: pseudonym key must hold at least 32 bytes",
+                    path.display()
+                ))
+            })?;
+        return Ok(key);
+    }
+    let mut key = [0u8; 32];
+    let seed = format!(
+        "{}:{}:{:?}",
+        ulid_like_entropy(),
+        std::process::id(),
+        OffsetDateTime::now_utc()
+    );
+    key.copy_from_slice(&Sha256::digest(seed.as_bytes()));
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir).map_err(|e| FerrumError::StorageError(e.into()))?;
+    }
+    let mut opts = std::fs::OpenOptions::new();
+    opts.write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        opts.mode(0o600);
+    }
+    use std::io::Write;
+    let mut f = opts
+        .open(path)
+        .map_err(|e| FerrumError::StorageError(e.into()))?;
+    f.write_all(&key)
+        .map_err(|e| FerrumError::StorageError(e.into()))?;
+    Ok(key)
+}
+
+/// Random bytes from the OS (via /dev/urandom where present), hex.
+fn ulid_like_entropy() -> String {
+    let mut buf = [0u8; 32];
+    if let Ok(mut f) = std::fs::File::open("/dev/urandom") {
+        use std::io::Read;
+        let _ = f.read_exact(&mut buf);
+    }
+    hex::encode(buf)
+}
+
+fn hmac_sha256(key: &[u8; 32], msg: &[u8]) -> [u8; 32] {
+    let mut ipad = [0x36u8; 64];
+    let mut opad = [0x5cu8; 64];
+    for (i, k) in key.iter().enumerate() {
+        ipad[i] ^= k;
+        opad[i] ^= k;
+    }
+    let inner = Sha256::new()
+        .chain_update(ipad)
+        .chain_update(msg)
+        .finalize();
+    Sha256::new()
+        .chain_update(opad)
+        .chain_update(inner)
+        .finalize()
+        .into()
+}
+
+/// The pseudonym of `subject` under `key`.
+pub fn pseudonym_with(key: &[u8; 32], subject: &str) -> String {
+    format!(
+        "psn:{}",
+        &hex::encode(hmac_sha256(key, subject.as_bytes()))[..32]
+    )
+}
+
+/// What the log stores for a requester: the subject, or its pseudonym when a key is set.
+pub fn stored_requester(requester: Option<&str>) -> Option<String> {
+    let r = requester?;
+    match PSEUDONYM_KEY.get() {
+        Some(key) if !r.starts_with("psn:") => Some(pseudonym_with(key, r)),
+        _ => Some(r.to_string()),
+    }
+}
+
+/// A sealed segment of the chain (D1): rows up to `sealed_through_id` were written to
+/// `archive_name` (SHA-256 `archive_sha256`) and removed from the table; the next row's
+/// `prev_hash` is `last_entry_hash`.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ResidencyCheckpoint {
+    pub sealed_through_id: i64,
+    pub last_entry_hash: String,
+    pub entry_count: i64,
+    pub archive_name: String,
+    pub archive_sha256: String,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ResidencyAuditEntry {
     pub id: i64,
@@ -87,6 +198,28 @@ impl ResidencyAuditLog {
         bytes_transferred: Option<i64>,
     ) -> Result<i64> {
         let _guard = self.write_lock.lock().await;
+        self.append_locked(
+            event_type,
+            drs_id,
+            requester,
+            destination,
+            data_left_node,
+            bytes_transferred,
+        )
+        .await
+    }
+
+    async fn append_locked(
+        &self,
+        event_type: &str,
+        drs_id: Option<&str>,
+        requester: Option<&str>,
+        destination: Option<&str>,
+        data_left_node: bool,
+        bytes_transferred: Option<i64>,
+    ) -> Result<i64> {
+        let stored = stored_requester(requester);
+        let requester = stored.as_deref();
         match &self.pool {
             FerrumPool::Sqlite(pool) => {
                 append_sqlite(
@@ -164,8 +297,12 @@ impl ResidencyAuditLog {
         requester: Option<&str>,
         is_admin: bool,
     ) -> Result<ResidencyAuditQueryResult> {
-        let entries = self.fetch_filtered(from, to, requester, is_admin).await?;
-        let chain_valid = verify_chain(&entries);
+        let stored = stored_requester(requester);
+        let entries = self
+            .fetch_filtered(from, to, stored.as_deref(), is_admin)
+            .await?;
+        let start = self.chain_start_for(entries.first()).await?;
+        let chain_valid = verify_chain_from(&entries, &start);
         Ok(ResidencyAuditQueryResult {
             entries,
             chain_valid,
@@ -174,7 +311,8 @@ impl ResidencyAuditLog {
 
     pub async fn verify(&self) -> Result<ResidencyVerifyResult> {
         let entries = self.fetch_all_ordered().await?;
-        let chain_valid = verify_chain(&entries);
+        let start = self.chain_start_for(entries.first()).await?;
+        let chain_valid = verify_chain_from(&entries, &start);
         Ok(ResidencyVerifyResult {
             chain_valid,
             entry_count: entries.len() as i64,
@@ -182,6 +320,171 @@ impl ResidencyAuditLog {
             last_timestamp: entries.last().map(|e| e.timestamp),
             last_hash: entries.last().map(|e| e.entry_hash.clone()),
         })
+    }
+
+    /// The newest checkpoint (D1), if any segment was archived.
+    pub async fn latest_checkpoint(&self) -> Result<Option<ResidencyCheckpoint>> {
+        const SQL: &str = "SELECT sealed_through_id, last_entry_hash, entry_count, archive_name, archive_sha256 FROM residency_audit_checkpoints ORDER BY sealed_through_id DESC LIMIT 1";
+        type Row = (i64, String, i64, String, String);
+        let res: std::result::Result<Option<Row>, sqlx::Error> = match &self.pool {
+            FerrumPool::Postgres(p) => sqlx::query_as(SQL).fetch_optional(p).await,
+            FerrumPool::Sqlite(p) => sqlx::query_as(SQL).fetch_optional(p).await,
+        };
+        // A database whose ferrum-audit migrations have not run has no checkpoints table:
+        // nothing was archived there.
+        let row = match res {
+            Ok(r) => r,
+            Err(sqlx::Error::Database(e))
+                if e.message().contains("no such table")
+                    || e.message().contains("does not exist") =>
+            {
+                None
+            }
+            Err(e) => return Err(e.into()),
+        };
+        Ok(row.map(|(id, h, n, name, sha)| ResidencyCheckpoint {
+            sealed_through_id: id,
+            last_entry_hash: h,
+            entry_count: n,
+            archive_name: name,
+            archive_sha256: sha,
+        }))
+    }
+
+    /// Where the chain starts for a list that begins with `first`: the genesis hash, or
+    /// the last archived hash when the rows before `first` were archived (D1).
+    async fn chain_start_for(&self, first: Option<&ResidencyAuditEntry>) -> Result<String> {
+        let Some(first) = first else {
+            return Ok(GENESIS_HASH.to_string());
+        };
+        if first.prev_hash == GENESIS_HASH {
+            return Ok(GENESIS_HASH.to_string());
+        }
+        Ok(match self.latest_checkpoint().await? {
+            Some(cp) if cp.sealed_through_id < first.id => cp.last_entry_hash,
+            _ => GENESIS_HASH.to_string(),
+        })
+    }
+
+    /// Archive every entry older than `cutoff` (D1, `[audit] retention_days`): verify the
+    /// segment, write it to `dir` as JSON Lines (a header line, then one entry per line),
+    /// record a checkpoint with the file's SHA-256, remove the rows, and append a
+    /// `residency_archived` entry naming the file and its hash. The remaining chain stays
+    /// verifiable from the checkpoint, and the archive from its header. A segment whose
+    /// chain does not verify is not archived (`Err`).
+    pub async fn archive_older_than(
+        &self,
+        cutoff: OffsetDateTime,
+        dir: &std::path::Path,
+    ) -> Result<Option<ResidencyCheckpoint>> {
+        let guard = self.write_lock.lock().await;
+        let all = self.fetch_all_ordered().await?;
+        let segment: Vec<ResidencyAuditEntry> = all
+            .iter()
+            .take_while(|e| e.timestamp < cutoff)
+            .cloned()
+            .collect();
+        // Keep at least the newest entry, so the chain head stays in the table.
+        let segment = if segment.len() == all.len() {
+            segment[..segment.len().saturating_sub(1)].to_vec()
+        } else {
+            segment
+        };
+        let (Some(first), Some(last)) = (segment.first(), segment.last()) else {
+            return Ok(None);
+        };
+        let start = self.chain_start_for(Some(first)).await?;
+        if !verify_chain_from(&segment, &start) {
+            return Err(FerrumError::ValidationError(
+                "residency chain does not verify; refusing to archive it".into(),
+            ));
+        }
+        let archive_name = format!("residency-{:012}-{:012}.jsonl", first.id, last.id);
+        let mut body = serde_json::to_string(&serde_json::json!({
+            "scheme": "ferrum-residency-archive-v1",
+            "prev_hash": start,
+            "first_id": first.id,
+            "last_id": last.id,
+            "entry_count": segment.len(),
+            "last_entry_hash": last.entry_hash,
+        }))
+        .map_err(|e| FerrumError::ValidationError(e.to_string()))?;
+        body.push('\n');
+        for e in &segment {
+            body.push_str(
+                &serde_json::to_string(e)
+                    .map_err(|e| FerrumError::ValidationError(e.to_string()))?,
+            );
+            body.push('\n');
+        }
+        let archive_sha256 = sha256_hex(&body);
+        std::fs::create_dir_all(dir).map_err(|e| FerrumError::StorageError(e.into()))?;
+        let tmp = dir.join(format!("{archive_name}.tmp"));
+        {
+            use std::io::Write;
+            let mut f =
+                std::fs::File::create(&tmp).map_err(|e| FerrumError::StorageError(e.into()))?;
+            f.write_all(body.as_bytes())
+                .and_then(|_| f.sync_all())
+                .map_err(|e| FerrumError::StorageError(e.into()))?;
+        }
+        std::fs::rename(&tmp, dir.join(&archive_name))
+            .map_err(|e| FerrumError::StorageError(e.into()))?;
+
+        let cp = ResidencyCheckpoint {
+            sealed_through_id: last.id,
+            last_entry_hash: last.entry_hash.clone(),
+            entry_count: segment.len() as i64,
+            archive_name: archive_name.clone(),
+            archive_sha256: archive_sha256.clone(),
+        };
+        const INS: &str = "INSERT INTO residency_audit_checkpoints (sealed_through_id, last_entry_hash, entry_count, archive_name, archive_sha256) VALUES ($1, $2, $3, $4, $5)";
+        const DEL: &str = "DELETE FROM residency_audit WHERE id <= $1";
+        match &self.pool {
+            FerrumPool::Postgres(p) => {
+                let mut tx = p.begin().await?;
+                sqlx::query(INS)
+                    .bind(cp.sealed_through_id)
+                    .bind(&cp.last_entry_hash)
+                    .bind(cp.entry_count)
+                    .bind(&cp.archive_name)
+                    .bind(&cp.archive_sha256)
+                    .execute(&mut *tx)
+                    .await?;
+                sqlx::query(DEL)
+                    .bind(cp.sealed_through_id)
+                    .execute(&mut *tx)
+                    .await?;
+                tx.commit().await?;
+            }
+            FerrumPool::Sqlite(p) => {
+                let mut tx = p.begin().await?;
+                sqlx::query(INS)
+                    .bind(cp.sealed_through_id)
+                    .bind(&cp.last_entry_hash)
+                    .bind(cp.entry_count)
+                    .bind(&cp.archive_name)
+                    .bind(&cp.archive_sha256)
+                    .execute(&mut *tx)
+                    .await?;
+                sqlx::query(DEL)
+                    .bind(cp.sealed_through_id)
+                    .execute(&mut *tx)
+                    .await?;
+                tx.commit().await?;
+            }
+        }
+        self.append_locked(
+            "residency_archived",
+            None,
+            None,
+            Some(&format!("archive:{archive_name} sha256:{archive_sha256}")),
+            false,
+            Some(cp.entry_count),
+        )
+        .await?;
+        drop(guard);
+        Ok(Some(cp))
     }
 
     /// Every entry about one DRS object, oldest first (R1 residency proof).
@@ -529,7 +832,13 @@ fn sha256_hex(input: &str) -> String {
 }
 
 pub fn verify_chain(entries: &[ResidencyAuditEntry]) -> bool {
-    let mut expected_prev = GENESIS_HASH.to_string();
+    verify_chain_from(entries, GENESIS_HASH)
+}
+
+/// Verify a chain segment that starts after `start` (the genesis hash, or the last hash
+/// of an archived segment, D1).
+pub fn verify_chain_from(entries: &[ResidencyAuditEntry], start: &str) -> bool {
+    let mut expected_prev = start.to_string();
     for entry in entries {
         if entry.prev_hash != expected_prev {
             return false;
@@ -550,6 +859,38 @@ pub fn verify_chain(entries: &[ResidencyAuditEntry]) -> bool {
         expected_prev = entry.entry_hash.clone();
     }
     true
+}
+
+/// Verify an archive file written by [`ResidencyAuditLog::archive_older_than`]: its
+/// entries chain from the header's `prev_hash` to its `last_entry_hash`. Returns the
+/// header's `last_entry_hash` when it verifies.
+pub fn verify_archive(body: &str) -> Result<String> {
+    let mut lines = body.lines();
+    let header: serde_json::Value = lines
+        .next()
+        .and_then(|l| serde_json::from_str(l).ok())
+        .ok_or_else(|| FerrumError::ValidationError("archive has no header".into()))?;
+    if header["scheme"] != "ferrum-residency-archive-v1" {
+        return Err(FerrumError::ValidationError(
+            "not a residency archive".into(),
+        ));
+    }
+    let entries: Vec<ResidencyAuditEntry> = lines
+        .filter(|l| !l.trim().is_empty())
+        .map(serde_json::from_str)
+        .collect::<std::result::Result<_, _>>()
+        .map_err(|e| FerrumError::ValidationError(format!("archive entry: {e}")))?;
+    let start = header["prev_hash"].as_str().unwrap_or("");
+    let last = header["last_entry_hash"].as_str().unwrap_or("");
+    let ok = verify_chain_from(&entries, start)
+        && entries.last().map(|e| e.entry_hash.as_str()) == Some(last)
+        && header["entry_count"].as_u64() == Some(entries.len() as u64);
+    if !ok {
+        return Err(FerrumError::ValidationError(
+            "archive chain does not verify".into(),
+        ));
+    }
+    Ok(last.to_string())
 }
 
 pub async fn last_transaction_id(pool: &FerrumPool) -> Result<Option<i64>> {

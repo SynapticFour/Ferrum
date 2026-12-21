@@ -4,6 +4,10 @@ All notable changes to this project will be documented in this file. The format 
 
 ## [Unreleased]
 
+### Added
+
+- **Residency log: pseudonyms and retention (D1).** `[audit] pseudonymize_requesters` stores requesters as `psn:` + HMAC-SHA-256 of the subject under a node key (`pseudonym_key_file`, created 0600 on first start); destroying the key unlinks them, and requesters still find their own entries. `[audit] retention_days` + `archive_dir` archive older entries once a day into verifiable JSON Lines segments with a checkpoint (`residency_audit_checkpoints`, migration `20261221000001`), remove them from the table and append `residency_archived` with the file's SHA-256; the remaining chain verifies from the checkpoint. Only checkpointed rows can be deleted; checkpoints are append-only. Off by default. See `docs/DATA-RESIDENCY-AUDIT.md` (tests `residency_retention`, `residency_pseudonyms`).
+
 ### Changed
 
 - **Pins: published v0.5.9 images.** Demo Compose `:v0.5.9-full-infra` and UI `:v0.5.9` by digest, Helm chart 0.5.9, `.env.example` `FERRUM_VERSION=v0.5.9`, BUILDING-BLOCKS examples.
