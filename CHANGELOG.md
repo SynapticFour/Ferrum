@@ -4,6 +4,12 @@ All notable changes to this project will be documented in this file. The format 
 
 ## [Unreleased]
 
+## [0.5.8] - 2026-12-21
+
+Tag `v0.5.8`. Beacon v2 interop: federated queries send `start`/`end` as the arrays Beacon v2 defines, so non-Ferrum Beacons such as Progenetix (bycon) answer; `variantType` and bracket queries reach the peers; a peer can be kept out of filtered queries. No migration; a v0.5.7 database opens unchanged.
+
+Operator note: a v0.5.8 node asks a pre-v0.5.8 Ferrum peer once more in the old shape when the peer refuses arrays (this release only). Upgrade federated peers within the next release.
+
 ### Fixed
 
 - **Beacon v2 interop of `start`/`end`.** Federated queries sent `start` and `end` as single integers; Beacon v2 `genomicVariations/requestParameters` defines them as arrays of one or two integers, and Beacons such as bycon (Progenetix) answered HTTP 500. Peers now get arrays, unset parameters are left out, and for one release a peer that refuses the array form with 400/422 is asked once more in the old form. `POST /g_variants` takes both forms; `GET /g_variants` and `/api/v1/beacon/federated/g_variants` take the bracket `start=a,b`.
