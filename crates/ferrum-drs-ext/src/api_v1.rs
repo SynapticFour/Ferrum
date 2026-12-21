@@ -32,9 +32,9 @@ pub struct ApiErrorBody {
 }
 
 pub struct IngestApiError {
-    status: StatusCode,
-    code: &'static str,
-    message: String,
+    pub(crate) status: StatusCode,
+    pub(crate) code: &'static str,
+    pub(crate) message: String,
     details: Option<serde_json::Value>,
 }
 
@@ -310,6 +310,14 @@ async fn do_register(
         ferrum_drs::access::record_owner(&state, id, auth.as_ref().map(|e| &e.0))
             .await
             .map_err(|e| IngestApiError::internal(e.to_string()))?;
+        ferrum_drs::access::record_ingest(
+            &state,
+            id,
+            auth.as_ref().map(|e| &e.0),
+            ferrum_core::provenance::IngestChannel::UrlRegister,
+            |_| {},
+        )
+        .await;
     }
     match r {
         Ok(()) => {
@@ -1140,14 +1148,14 @@ async fn store_uploaded_object(
     Ok((object_id, size))
 }
 
-struct SpooledUpload {
-    path: tempfile::TempPath,
-    size: u64,
-    mime_type: Option<String>,
+pub(crate) struct SpooledUpload {
+    pub(crate) path: tempfile::TempPath,
+    pub(crate) size: u64,
+    pub(crate) mime_type: Option<String>,
 }
 
 /// Stream a multipart file field to disk without buffering the entire payload in RAM.
-async fn spool_multipart_field(
+pub(crate) async fn spool_multipart_field(
     mut field: axum::extract::multipart::Field<'_>,
     max_bytes: u64,
     bytes_already: u64,
@@ -1713,6 +1721,31 @@ async fn do_ont_ingest(
         ferrum_drs::access::record_owner(&state, id, claims)
             .await
             .map_err(IngestApiError::from_drs)?;
+    }
+    // P2: one ingest node per stored file, with the run's collection data as origin.
+    let ont_origin = serde_json::json!({
+        "sample_id": ont_req.sample_id,
+        "collected_by": ont_req.collector,
+        "collected_at": ont_req.collected_at,
+        "location": ont_req.location_label,
+        "source": format!("ONT run {}", ont_req.run_id),
+    });
+    for (id, _, _) in &members {
+        let origin = ont_origin.clone();
+        ferrum_drs::access::record_ingest(
+            &state,
+            id,
+            claims,
+            ferrum_core::provenance::IngestChannel::Ont,
+            |r| {
+                r.source_name = ont_req
+                    .source_path
+                    .file_name()
+                    .map(|n| n.to_string_lossy().into_owned());
+                r.sample_origin = Some(origin);
+            },
+        )
+        .await;
     }
 
     let total_bytes: i64 = members.iter().map(|(_, _, s)| s).sum();

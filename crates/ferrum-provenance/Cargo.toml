@@ -14,3 +14,6 @@ sqlx = { version = "0.9", features = ["runtime-tokio", "postgres", "sqlite", "mi
 time = { workspace = true }
 tokio.workspace = true
 ulid = "1"
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }

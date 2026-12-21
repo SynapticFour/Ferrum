@@ -325,6 +325,9 @@ pub async fn process_chunked_upload_from_parts(
     parsed.upload_token = None;
     parsed.chunk_offset = None;
     parsed.total_bytes = None;
+    if parsed.channel.is_none() {
+        parsed.channel = Some(ferrum_core::provenance::IngestChannel::ApiChunked);
+    }
     let upload = process_upload_from_spooled(
         Arc::clone(&state),
         auth,

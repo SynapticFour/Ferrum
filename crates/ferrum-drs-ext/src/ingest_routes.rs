@@ -108,6 +108,14 @@ pub async fn ingest_url(
         .create_object_with_id(&req_create, Some(object_id.clone()))
         .await?;
     ferrum_drs::access::record_owner(&state, &object_id, auth.as_ref().map(|e| &e.0)).await?;
+    ferrum_drs::access::record_ingest(
+        &state,
+        &object_id,
+        auth.as_ref().map(|e| &e.0),
+        ferrum_core::provenance::IngestChannel::UrlRegister,
+        |_| {},
+    )
+    .await;
     if let Some(ref store) = state.provenance_store {
         if let Some(ref uris) = req.derived_from {
             for uri in uris {
@@ -185,6 +193,14 @@ pub async fn ingest_batch(
                 };
                 let id = state.repo.create_object(&create).await?;
                 ferrum_drs::access::record_owner(&state, &id, auth.as_ref().map(|e| &e.0)).await?;
+                ferrum_drs::access::record_ingest(
+                    &state,
+                    &id,
+                    auth.as_ref().map(|e| &e.0),
+                    ferrum_core::provenance::IngestChannel::UrlRegister,
+                    |_| {},
+                )
+                .await;
                 if let Some(ref store) = state.provenance_store {
                     if let Some(ref uris) = derived_from {
                         for uri in uris {
@@ -271,6 +287,14 @@ pub async fn ingest_batch(
                 drop(copy);
                 let id = object_id;
                 ferrum_drs::access::record_owner(&state, &id, auth.as_ref().map(|e| &e.0)).await?;
+                ferrum_drs::access::record_ingest(
+                    &state,
+                    &id,
+                    auth.as_ref().map(|e| &e.0),
+                    ferrum_core::provenance::IngestChannel::PathImport,
+                    |_| {},
+                )
+                .await;
                 ferrum_drs::content_check::store_record(
                     state.repo.as_ref(),
                     &id,

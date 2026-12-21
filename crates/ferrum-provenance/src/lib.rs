@@ -4,7 +4,7 @@
 //! The graph types stay in core. Tables are still created by the core migrations.
 
 use ferrum_core::provenance::{
-    EdgeType, NodeType, ProvenanceEdge, ProvenanceGraph, ProvenanceNode,
+    EdgeType, IngestRecord, NodeType, ProvenanceEdge, ProvenanceGraph, ProvenanceNode,
 };
 use ferrum_core::Result;
 use sqlx::PgPool;
@@ -98,6 +98,22 @@ impl ProvenanceStore {
         .await
     }
 
+    /// Record one upload (P2): an `ingest` node, kept as the edge's metadata, with an
+    /// `ingested` edge to the object.
+    pub async fn record_ingest(&self, object_id: &str, record: &IngestRecord) -> Result<()> {
+        let meta = serde_json::to_value(record)
+            .map_err(|e| ferrum_core::FerrumError::ValidationError(e.to_string()))?;
+        self.insert_edge(
+            NodeType::Ingest,
+            &record.id,
+            NodeType::DrsObject,
+            object_id,
+            EdgeType::Ingested,
+            Some(meta),
+        )
+        .await
+    }
+
     /// Fetch edges and build graph with node details from DB (drs_objects, wes_runs).
     async fn edges_to_graph(
         pool: &PgPool,
@@ -128,11 +144,28 @@ impl ProvenanceStore {
         let mut nodes = Vec::new();
         let mut drs_ids = Vec::new();
         let mut wes_ids = Vec::new();
+        let mut ingest_ids = Vec::new();
         for (ty, id) in &node_ids {
-            if *ty == "drs_object" {
-                drs_ids.push((*id).to_string());
-            } else {
-                wes_ids.push((*id).to_string());
+            match *ty {
+                "drs_object" => drs_ids.push((*id).to_string()),
+                "ingest" => ingest_ids.push((*id).to_string()),
+                _ => wes_ids.push((*id).to_string()),
+            }
+        }
+
+        // An ingest node lives in its edge's metadata (P2).
+        let mut ingest_by_id = std::collections::HashMap::new();
+        if !ingest_ids.is_empty() {
+            let rows: Vec<(String, serde_json::Value)> = sqlx::query_as(
+                "SELECT from_id, metadata FROM provenance_edges WHERE from_type = 'ingest' AND from_id = ANY($1)",
+            )
+            .bind(&ingest_ids)
+            .fetch_all(pool)
+            .await?;
+            for (id, meta) in rows {
+                if let Ok(rec) = serde_json::from_value::<IngestRecord>(meta) {
+                    ingest_by_id.insert(id, rec);
+                }
             }
         }
 
@@ -163,6 +196,12 @@ impl ProvenanceStore {
         }
 
         for (ty, id) in &node_ids {
+            if *ty == "ingest" {
+                if let Some(rec) = ingest_by_id.remove(*id) {
+                    nodes.push(ProvenanceNode::Ingest(rec));
+                }
+                continue;
+            }
             if *ty == "drs_object" {
                 if let Some((name, size, mime_type, created_at)) = drs_by_id.remove(*id) {
                     nodes.push(ProvenanceNode::DrsObject {
@@ -309,6 +348,10 @@ impl ferrum_core::Provenance for ProvenanceStore {
     }
     async fn record_derived_from(&self, from_object_id: &str, to_object_id: &str) -> Result<()> {
         ProvenanceStore::record_derived_from(self, from_object_id, to_object_id).await
+    }
+
+    async fn record_ingest(&self, object_id: &str, record: &IngestRecord) -> Result<()> {
+        ProvenanceStore::record_ingest(self, object_id, record).await
     }
     async fn upstream(&self, object_id: &str, max_depth: u32) -> Result<ProvenanceGraph> {
         ProvenanceStore::upstream(self, object_id, max_depth).await
