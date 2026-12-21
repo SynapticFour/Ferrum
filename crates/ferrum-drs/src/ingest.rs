@@ -570,6 +570,11 @@ pub async fn process_upload_from_parts(
             )));
         }
     }
+    let claim_name = crate::content_check::claim_name(
+        parsed.explicit_name.as_deref(),
+        parsed.file_name.as_deref(),
+    )
+    .map(str::to_string);
     let object_name = parsed.explicit_name.or(parsed.file_name);
     if parsed.data.is_empty() {
         return Err(DrsError::Validation("no file in multipart".into()));
@@ -595,6 +600,13 @@ pub async fn process_upload_from_parts(
         }
     }
     crate::access::check_object_create(&state, parsed.workspace_id.as_deref(), auth).await?;
+    // Q1: is this what its name says? Judged on the plaintext, before encryption.
+    let content_record = crate::content_check::gate(
+        state.ingest.content_check,
+        &data[..data.len().min(crate::content_check::HEAD_BYTES)],
+        claim_name.as_deref(),
+        parsed.mime_type.as_deref(),
+    )?;
     let crypt4gh_key_id =
         recorded_crypt4gh_key_id(&state, encrypt, parsed.crypt4gh_key_id.as_deref())?;
     // DRS `size` is the size of the bytes a client downloads from /stream, which
@@ -654,6 +666,8 @@ pub async fn process_upload_from_parts(
     )
     .await?;
     crate::access::record_owner(&state, &object_id, auth).await?;
+    crate::content_check::store_record(state.repo.as_ref(), &object_id, content_record.as_ref())
+        .await?;
 
     if let Some(ref audit) = state.residency_audit {
         let requester = auth.and_then(|c| c.sub());
@@ -695,6 +709,7 @@ pub async fn process_upload_from_parts(
         id: object_id,
         size,
         checksums: vec![response_sha256(plaintext_sha256_hex)],
+        content_check: content_record,
     })
 }
 
@@ -738,12 +753,33 @@ pub async fn process_upload_from_spooled(
             )));
         }
     }
+    let claim_name = crate::content_check::claim_name(
+        parsed.explicit_name.as_deref(),
+        parsed.file_name.as_deref(),
+    )
+    .map(str::to_string);
     let object_name = parsed.explicit_name.or(parsed.file_name);
     let encrypt = parsed
         .encrypt
         .unwrap_or(state.ingest.default_encrypt_upload);
 
     crate::access::check_object_create(&state, parsed.workspace_id.as_deref(), auth).await?;
+
+    // Q1: judged on the spooled plaintext. A sync blob that arrives already encrypted was
+    // checked where it was first uploaded; this node does not open it a second time here.
+    let content_record = if parsed.already_encrypted == Some(true) {
+        None
+    } else {
+        let head = crate::content_check::read_head(&spool_path)
+            .await
+            .map_err(|e| DrsError::Other(e.into()))?;
+        crate::content_check::gate(
+            state.ingest.content_check,
+            &head,
+            claim_name.as_deref(),
+            parsed.mime_type.as_deref(),
+        )?
+    };
 
     let object_id = ulid::Ulid::new().to_string();
     let storage_key = format!("drs/{}", object_id);
@@ -833,6 +869,8 @@ pub async fn process_upload_from_spooled(
     )
     .await?;
     crate::access::record_owner(&state, &object_id, auth).await?;
+    crate::content_check::store_record(state.repo.as_ref(), &object_id, content_record.as_ref())
+        .await?;
 
     if let Some(ref audit) = state.residency_audit {
         let requester = auth.and_then(|c| c.sub());
@@ -874,6 +912,7 @@ pub async fn process_upload_from_spooled(
         id: object_id,
         size: stored_size,
         checksums: vec![response_sha256(plaintext_sha256_hex)],
+        content_check: content_record,
     })
 }
 
@@ -1113,6 +1152,12 @@ pub struct IngestFileResponse {
     pub id: String,
     pub size: i64,
     pub checksums: Vec<ferrum_core::Checksum>,
+    /// What the ingest content check found (absent when `[ingest] content_check = "off"`
+    /// or for an already-encrypted sync upload). `outcome` is `accepted`, `warned` or
+    /// `quarantined`; a rejected upload gets 422 instead.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(value_type = Option<Object>)]
+    pub content_check: Option<serde_json::Value>,
 }
 
 #[cfg(test)]

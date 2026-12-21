@@ -50,6 +50,7 @@ async fn ingest_calls_object_created_hooks() {
         ingest: ferrum_core::IngestConfig {
             default_encrypt_upload: false,
             max_upload_bytes: None,
+            ..Default::default()
         },
         object_storage_backend: "local".into(),
         bandwidth: None,

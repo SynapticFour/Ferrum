@@ -332,6 +332,81 @@
         }
       }
     },
+    "/api/v1/drs/objects/{object_id}/content-check": {
+      "get": {
+        "tags": [
+          "handlers"
+        ],
+        "summary": "Read the ingest content check of an object (same access as its metadata).",
+        "operationId": "get_object_content_check",
+        "parameters": [
+          {
+            "name": "object_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContentCheckResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found"
+          }
+        }
+      }
+    },
+    "/api/v1/drs/objects/{object_id}/content-check/release": {
+      "post": {
+        "tags": [
+          "handlers"
+        ],
+        "summary": "Release an object the ingest content check quarantined (admin). Its bytes become",
+        "description": "readable under the usual access rules, and the post-ingest work it was held back\nfrom (htsget flag, object events) runs now.",
+        "operationId": "release_object_content_check",
+        "parameters": [
+          {
+            "name": "object_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContentCheckResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Not quarantined"
+          },
+          "403": {
+            "description": "Not an admin"
+          },
+          "404": {
+            "description": "Not found"
+          }
+        }
+      }
+    },
     "/api/v1/drs/objects/{object_id}/contents": {
       "get": {
         "tags": [
@@ -1105,6 +1180,23 @@
           }
         }
       },
+      "ContentCheckResponse": {
+        "type": "object",
+        "description": "What the ingest content check (Q1) found for an object.",
+        "required": [
+          "object_id"
+        ],
+        "properties": {
+          "content_check": {
+            "type": "object",
+            "description": "The stored record (`declared`, `detected`, `verdict`, `outcome`, `message`), or\nnull when the object was stored without a check (check off, sync upload, or stored\nbefore the check existed).",
+            "nullable": true
+          },
+          "object_id": {
+            "type": "string"
+          }
+        }
+      },
       "ContentsObject": {
         "type": "object",
         "description": "Contents of a bundle (nested or top-level).",
@@ -1649,6 +1741,11 @@
             "items": {
               "$ref": "#/components/schemas/ferrum_core.Checksum"
             }
+          },
+          "content_check": {
+            "type": "object",
+            "description": "What the ingest content check found (absent when `[ingest] content_check = \"off\"`\nor for an already-encrypted sync upload). `outcome` is `accepted`, `warned` or\n`quarantined`; a rejected upload gets 422 instead.",
+            "nullable": true
           },
           "id": {
             "type": "string"

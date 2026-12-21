@@ -5,6 +5,7 @@ pub mod access;
 pub mod access_url;
 pub mod catalog;
 pub mod checkpoint;
+pub mod content_check;
 pub mod error;
 pub mod handlers;
 pub mod ingest;

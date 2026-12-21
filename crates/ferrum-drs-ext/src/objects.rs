@@ -416,3 +416,106 @@ pub struct ProvenanceGraphResponse {
     pub edges: Vec<ferrum_core::ProvenanceEdge>,
     pub mermaid: String,
 }
+
+/// What the ingest content check (Q1) found for an object.
+#[derive(Debug, serde::Serialize, ToSchema)]
+pub struct ContentCheckResponse {
+    pub object_id: String,
+    /// The stored record (`declared`, `detected`, `verdict`, `outcome`, `message`), or
+    /// null when the object was stored without a check (check off, sync upload, or stored
+    /// before the check existed).
+    #[schema(value_type = Option<Object>)]
+    pub content_check: Option<serde_json::Value>,
+}
+
+async fn content_check_of(state: &AppState, canonical: &str) -> Result<ContentCheckResponse> {
+    let record = ferrum_drs::content_check::load_record(&state.repo, canonical).await?;
+    Ok(ContentCheckResponse {
+        object_id: canonical.to_string(),
+        content_check: record.and_then(|r| serde_json::from_str(&r).ok()),
+    })
+}
+
+/// Read the ingest content check of an object (same access as its metadata).
+#[utoipa::path(
+    get,
+    tag = "handlers",
+    path = "/objects/{object_id}/content-check",
+    responses(
+        (status = 200, body = ContentCheckResponse),
+        (status = 404, description = "Not found")
+    )
+)]
+pub async fn get_object_content_check(
+    State(state): State<Arc<AppState>>,
+    Path(object_id): Path<String>,
+    auth: Option<Extension<ferrum_core::AuthClaims>>,
+) -> Result<Json<ContentCheckResponse>> {
+    let canonical = state
+        .repo
+        .resolve_id_or_uri(&object_id)
+        .await?
+        .ok_or_else(|| DrsError::NotFound(format!("object not found: {}", object_id)))?;
+    check_object_metadata_access(&state, &canonical, auth.as_ref().map(|e| &e.0), None).await?;
+    Ok(Json(content_check_of(&state, &canonical).await?))
+}
+
+/// Release an object the ingest content check quarantined (admin). Its bytes become
+/// readable under the usual access rules, and the post-ingest work it was held back
+/// from (htsget flag, object events) runs now.
+#[utoipa::path(
+    post,
+    tag = "handlers",
+    path = "/objects/{object_id}/content-check/release",
+    responses(
+        (status = 200, body = ContentCheckResponse),
+        (status = 403, description = "Not an admin"),
+        (status = 404, description = "Not found"),
+        (status = 400, description = "Not quarantined")
+    )
+)]
+pub async fn release_object_content_check(
+    State(state): State<Arc<AppState>>,
+    Path(object_id): Path<String>,
+    auth: Option<Extension<ferrum_core::AuthClaims>>,
+) -> Result<Json<ContentCheckResponse>> {
+    let claims = auth.as_ref().map(|e| &e.0);
+    if !claims.is_some_and(|c| c.is_admin()) {
+        return Err(DrsError::Forbidden(
+            "releasing a quarantined object requires ferrum:admin".into(),
+        ));
+    }
+    let canonical = state
+        .repo
+        .resolve_id_or_uri(&object_id)
+        .await?
+        .ok_or_else(|| DrsError::NotFound(format!("object not found: {}", object_id)))?;
+    let record = ferrum_drs::content_check::load_record(&state.repo, &canonical)
+        .await?
+        .ok_or_else(|| DrsError::Conflict(format!("object {canonical} is not quarantined")))?;
+    let at = ferrum_core::timefmt::WireTime::wire_rfc3339(&time::OffsetDateTime::now_utc());
+    let released = ferrum_drs::content_check::released(&record, claims.and_then(|c| c.sub()), &at)
+        .ok_or_else(|| DrsError::Conflict(format!("object {canonical} is not quarantined")))?;
+    ferrum_drs::content_check::store_record(state.repo.as_ref(), &canonical, Some(&released))
+        .await?;
+    if let Some(sink) = state.residency_audit.as_ref() {
+        sink.append_warn(
+            "content_check_released",
+            Some(&canonical),
+            claims.and_then(|c| c.sub()),
+            None,
+            false,
+            None,
+        )
+        .await;
+    }
+    if let Some(obj) = state.repo.get_object(&canonical, false).await? {
+        ferrum_drs::pipeline_hooks::schedule_post_ingest_hooks(
+            Arc::clone(&state),
+            canonical.clone(),
+            obj.name,
+            obj.mime_type,
+        );
+    }
+    Ok(Json(content_check_of(&state, &canonical).await?))
+}

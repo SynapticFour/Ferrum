@@ -49,6 +49,8 @@ use utoipa_swagger_ui::{Config, SwaggerUi};
         objects::post_object,
         objects::put_object,
         objects::put_object_owner,
+        objects::get_object_content_check,
+        objects::release_object_content_check,
         objects::delete_object,
         objects::list_objects,
         ingest_routes::ingest_file,
@@ -71,6 +73,7 @@ use utoipa_swagger_ui::{Config, SwaggerUi};
         objects::CreatedResponse,
         objects::UpdatedResponse,
         objects::ObjectOwner,
+        objects::ContentCheckResponse,
         objects::DeletedResponse,
         ferrum_drs::ingest::IngestFileResponse,
         ingest_routes::IngestUrlResponse,
@@ -113,6 +116,8 @@ pub const EXT_OPERATIONS: ferrum_core::openapi::ExtOperations = &[
     ("put", "/objects/{object_id}"),
     ("delete", "/objects/{object_id}"),
     ("put", "/objects/{object_id}/owner"),
+    ("get", "/objects/{object_id}/content-check"),
+    ("post", "/objects/{object_id}/content-check/release"),
     ("get", "/objects/{object_id}/stream"),
     ("get", "/objects/{object_id}/contents"),
     ("get", "/objects/{object_id}/provenance"),
@@ -144,6 +149,22 @@ async fn put_object_json(
     req: Json<ferrum_drs::types::UpdateObjectRequest>,
 ) -> impl axum::response::IntoResponse {
     JsonResult(put_object(state, path, req, auth).await)
+}
+
+async fn get_content_check_json(
+    state: State<Arc<AppState>>,
+    path: axum::extract::Path<String>,
+    auth: Option<Extension<ferrum_core::AuthClaims>>,
+) -> impl axum::response::IntoResponse {
+    JsonResult(objects::get_object_content_check(state, path, auth).await)
+}
+
+async fn release_content_check_json(
+    state: State<Arc<AppState>>,
+    path: axum::extract::Path<String>,
+    auth: Option<Extension<ferrum_core::AuthClaims>>,
+) -> impl axum::response::IntoResponse {
+    JsonResult(objects::release_object_content_check(state, path, auth).await)
 }
 
 async fn put_object_owner_json(
@@ -235,6 +256,14 @@ pub fn routers(state: AppState) -> ferrum_core::ServiceRouters {
             put(put_object_json).delete(delete_object_json),
         )
         .route("/objects/:object_id/owner", put(put_object_owner_json))
+        .route(
+            "/objects/:object_id/content-check",
+            get(get_content_check_json),
+        )
+        .route(
+            "/objects/:object_id/content-check/release",
+            post(release_content_check_json),
+        )
         // Streamed to disk and capped by ingest.max_upload_bytes: no body limit here.
         .route(
             "/ingest/file",

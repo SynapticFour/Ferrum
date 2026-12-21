@@ -4,12 +4,17 @@ All notable changes to this project will be documented in this file. The format 
 
 ## [Unreleased]
 
+### Added
+
+- **Content check at ingest (Q1).** Uploads are checked against their declared format (file name or MIME type) before they are stored or encrypted: FASTQ, FASTA, SAM, BAM, CRAM, VCF, BCF, BED and their indexes are recognized by magic bytes and first records, inside gzip/BGZF too, and an MP3, PDF or foreign Crypt4GH container named as a genomic file is named as such. New `[ingest] content_check = off | warn | quarantine | reject` (default `warn`: store and record the finding). `quarantine` withholds the bytes from non-admins until `POST /api/v1/drs/objects/{id}/content-check/release`; `reject` answers 422 `content_check_failed`. The result is in the ingest response and at `GET /api/v1/drs/objects/{id}/content-check`. The htsget readiness flag is now set only when the content checked out. See `docs/INGEST-LAB-KIT.md#content-check-at-ingest` (tests `content_check`, `ingest_content_check`).
+
 ### Fixed
 
 - **ONT ingest kept checksums hidden.** `POST /api/v1/ingest/ont` set the checksum status to `pending` but never started the checksum job, so the status stayed pending and DRS answered every such object without checksums. It now starts the same job as a plain upload; the status ends `computed` and DRS shows the SHA-256 (test `ont_ingest_checksum`).
 
 ### Changed
 
+- **docs/COMPLIANCE.md** now states that uploads are encrypted by default (ADR-041) and what the provenance graph records (derived objects and WES runs, with the uploader on every upload) instead of "every processing step".
 - **Pins: published v0.5.8 images.** Demo Compose `:v0.5.8-full-infra` and UI `:v0.5.8` by digest, Helm chart 0.5.8, `.env.example` `FERRUM_VERSION=v0.5.8`, BUILDING-BLOCKS examples.
 
 ## [0.5.8] - 2026-12-21

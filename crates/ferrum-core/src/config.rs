@@ -212,6 +212,23 @@ pub struct IngestConfig {
     /// Max accepted upload body size in bytes (0 = use built-in default 1 GiB).
     #[serde(default)]
     pub max_upload_bytes: Option<u64>,
+    /// What ingest does when an upload is not what its name or MIME type says (Q1):
+    /// `off`, `warn` (default: store and record the finding), `quarantine` (store, withhold
+    /// the bytes until an admin releases the object) or `reject` (refuse with 422).
+    /// Env: `FERRUM_INGEST__CONTENT_CHECK`.
+    #[serde(default)]
+    pub content_check: ContentCheckMode,
+}
+
+/// See [`IngestConfig::content_check`].
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize, serde::Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ContentCheckMode {
+    Off,
+    #[default]
+    Warn,
+    Quarantine,
+    Reject,
 }
 
 impl Default for IngestConfig {
@@ -219,6 +236,7 @@ impl Default for IngestConfig {
         Self {
             default_encrypt_upload: true,
             max_upload_bytes: None,
+            content_check: ContentCheckMode::default(),
         }
     }
 }
@@ -328,6 +346,7 @@ mod ingest_config_tests {
         let c = IngestConfig {
             default_encrypt_upload: false,
             max_upload_bytes: Some(1024),
+            ..Default::default()
         };
         assert_eq!(c.effective_max_upload_bytes(), 1024);
     }

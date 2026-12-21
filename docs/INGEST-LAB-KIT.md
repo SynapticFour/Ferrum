@@ -42,9 +42,45 @@ Lab Kit should read tokens from env (e.g. `FERRUM_TOKEN`), a file, or OIDC-provi
 default_encrypt_upload = true
 # Optional cap (bytes). Unset or 0 → default 1 GiB.
 # max_upload_bytes = 1073741824
+# Is an upload what its name says? off | warn (default) | quarantine | reject
+# content_check = "warn"
 ```
 
-Env overlay: `FERRUM_INGEST__DEFAULT_ENCRYPT_UPLOAD`, `FERRUM_INGEST__MAX_UPLOAD_BYTES`.
+Env overlay: `FERRUM_INGEST__DEFAULT_ENCRYPT_UPLOAD`, `FERRUM_INGEST__MAX_UPLOAD_BYTES`, `FERRUM_INGEST__CONTENT_CHECK`.
+
+### Content check at ingest
+
+Every upload that passes through Ferrum (`/api/v1/drs/ingest/file`, chunked uploads,
+`/api/v1/ingest/ont`, batch `path` imports) is checked against its declared format before
+it is stored or encrypted. The declared format comes from the file name (extension, after
+`.gz`/`.bgz`) or the MIME type. Ferrum reads the first 256 KiB of the plaintext, opens
+gzip/BGZF, and recognizes FASTQ, FASTA, SAM, BAM, CRAM, VCF, BCF, BED and the BAI, CSI,
+tabix and CRAM indexes by magic bytes and by their first records (a FASTQ record needs
+`@`, bases, `+` and as many Phred+33 quality values as bases). It also names common
+other files (MP3, PDF, PNG, ZIP, executables …) so a finding says what the file looks like.
+
+| Verdict | Meaning |
+|---|---|
+| `ok` | The file is what it says (or, unnamed, a recognized genomic format) |
+| `not_checked` | No genomic claim to check, e.g. `consent.pdf` |
+| `mismatch` | A genomic claim and a different genomic format (a VCF named `.bam`) |
+| `not_genomic` | A genomic claim and no genomic format (an MP3 named `.bam`) |
+| `malformed` | The claimed format, but its first records are broken |
+| `encrypted_unreadable` | A Crypt4GH container sent without `already_encrypted`: Ferrum cannot read it |
+
+`[ingest] content_check` decides what a finding does: `warn` (default) stores the object
+and records the finding; `quarantine` stores it but withholds its bytes from everyone but
+admins until an admin calls `POST /api/v1/drs/objects/{id}/content-check/release`
+(recorded as `content_check_released` in the residency log); `reject` refuses the upload
+with **422** `content_check_failed` and the inspection as `details`; `off` checks nothing.
+The ingest response carries the result as `content_check`, and
+`GET /api/v1/drs/objects/{id}/content-check` returns it later. An object whose content did
+not check out gets no htsget readiness flag, and a quarantined object no post-ingest work
+until it is released.
+
+The check reads only the head of the file: it catches the wrong file, not every damaged
+one. Already-encrypted sync uploads (`already_encrypted=true`) were checked on the node
+where they were first uploaded and are not checked again.
 
 **Crypt4GH (upload encrypt):**
 

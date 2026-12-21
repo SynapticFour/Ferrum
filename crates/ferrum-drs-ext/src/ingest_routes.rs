@@ -230,10 +230,21 @@ pub async fn ingest_batch(
                     )));
                 }
                 let size = copy.size as i64;
+                let object_name = name.or(Some(path));
+                // Q1: the same content check as an upload.
+                let head = ferrum_drs::content_check::read_head(&copy.path)
+                    .await
+                    .map_err(|e| DrsError::Other(e.into()))?;
+                let content_record = ferrum_drs::content_check::gate(
+                    state.ingest.content_check,
+                    &head,
+                    object_name.as_deref(),
+                    None,
+                )?;
                 let object_id = ulid::Ulid::new().to_string();
                 let storage_key = format!("drs/{}", object_id);
                 let create = CreateObjectRequest {
-                    name: name.or(Some(path)),
+                    name: object_name,
                     description: None,
                     mime_type: None,
                     size,
@@ -260,6 +271,12 @@ pub async fn ingest_batch(
                 drop(copy);
                 let id = object_id;
                 ferrum_drs::access::record_owner(&state, &id, auth.as_ref().map(|e| &e.0)).await?;
+                ferrum_drs::content_check::store_record(
+                    state.repo.as_ref(),
+                    &id,
+                    content_record.as_ref(),
+                )
+                .await?;
 
                 state.repo.set_checksum_status(&id, "pending").await?;
 
