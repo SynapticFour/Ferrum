@@ -4,6 +4,10 @@ All notable changes to this project will be documented in this file. The format 
 
 ## [Unreleased]
 
+### Changed
+
+- **Pins: published v0.5.9 images.** Demo Compose `:v0.5.9-full-infra` and UI `:v0.5.9` by digest, Helm chart 0.5.9, `.env.example` `FERRUM_VERSION=v0.5.9`, BUILDING-BLOCKS examples.
+
 ## [0.5.9] - 2026-12-21
 
 Tag `v0.5.9`. Content check at ingest (Q1): an upload that is not what its name or MIME type says is recorded, held for an admin or refused, as `[ingest] content_check` decides (default `warn`, which stores as before). Fixes: ONT uploads show their SHA-256 in DRS; Outbreak Mode no longer makes pathogen data private for readers who are not emergency recipients. No migration; a v0.5.8 database opens unchanged.
