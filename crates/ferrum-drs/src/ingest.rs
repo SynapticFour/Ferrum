@@ -570,6 +570,11 @@ pub async fn process_upload_from_parts(
             )));
         }
     }
+    let claim_name = crate::content_check::claim_name(
+        parsed.explicit_name.as_deref(),
+        parsed.file_name.as_deref(),
+    )
+    .map(str::to_string);
     let object_name = parsed.explicit_name.or(parsed.file_name);
     if parsed.data.is_empty() {
         return Err(DrsError::Validation("no file in multipart".into()));
@@ -599,7 +604,7 @@ pub async fn process_upload_from_parts(
     let content_record = crate::content_check::gate(
         state.ingest.content_check,
         &data[..data.len().min(crate::content_check::HEAD_BYTES)],
-        object_name.as_deref(),
+        claim_name.as_deref(),
         parsed.mime_type.as_deref(),
     )?;
     let crypt4gh_key_id =
@@ -748,6 +753,11 @@ pub async fn process_upload_from_spooled(
             )));
         }
     }
+    let claim_name = crate::content_check::claim_name(
+        parsed.explicit_name.as_deref(),
+        parsed.file_name.as_deref(),
+    )
+    .map(str::to_string);
     let object_name = parsed.explicit_name.or(parsed.file_name);
     let encrypt = parsed
         .encrypt
@@ -766,7 +776,7 @@ pub async fn process_upload_from_spooled(
         crate::content_check::gate(
             state.ingest.content_check,
             &head,
-            object_name.as_deref(),
+            claim_name.as_deref(),
             parsed.mime_type.as_deref(),
         )?
     };

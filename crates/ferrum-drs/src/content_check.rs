@@ -220,6 +220,18 @@ pub fn declared_format(name: Option<&str>, mime: Option<&str>) -> Option<Format>
     }
 }
 
+/// The name that carries the claim: the explicit object name when it has a known
+/// extension, else the uploaded file's name when it has one, else whichever is set. An
+/// object named by alias (`ref-hg002-vcf`) is then judged by its file name.
+pub fn claim_name<'a>(explicit: Option<&'a str>, file: Option<&'a str>) -> Option<&'a str> {
+    let known = |n: &&str| declared_format(Some(n), None).is_some();
+    explicit
+        .filter(known)
+        .or_else(|| file.filter(known))
+        .or(explicit)
+        .or(file)
+}
+
 /// Look at the first bytes of an upload (plaintext) and judge it against its claim.
 pub fn inspect(head: &[u8], name: Option<&str>, mime: Option<&str>) -> Inspection {
     let declared = declared_format(name, mime);
@@ -791,6 +803,17 @@ mod tests {
         assert_eq!(i.verdict, Verdict::Ok);
         assert_eq!(i.detected, Format::Fastq);
         assert_eq!(i.compression, Some("gzip"));
+    }
+
+    #[test]
+    fn alias_names_fall_back_to_the_file_name() {
+        assert_eq!(
+            claim_name(Some("ref-hg002"), Some("hg002.vcf.gz")),
+            Some("hg002.vcf.gz")
+        );
+        assert_eq!(claim_name(Some("x.bam"), Some("y.vcf")), Some("x.bam"));
+        assert_eq!(claim_name(Some("alias"), Some("notes")), Some("alias"));
+        assert_eq!(claim_name(None, Some("y.vcf")), Some("y.vcf"));
     }
 
     #[test]
