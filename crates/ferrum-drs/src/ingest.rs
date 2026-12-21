@@ -61,6 +61,14 @@ pub struct ParsedMultipartUpload {
     /// `reject`: a `ferrum_meta` whose alias already exists with other content is a 409
     /// instead of a new version (edge sync: the hub does not merge, FIELD-SYNC-HUB.md).
     pub metadata_conflict: Option<String>,
+    /// How the upload arrived (P2). Unset: `api`, or `edge_sync` for `already_encrypted`.
+    /// A form may say `channel=ui`; other values are ignored.
+    pub channel: Option<ferrum_core::provenance::IngestChannel>,
+    /// Where the sample came from (form field `sample_origin`, a JSON object). Required
+    /// for workspaces listed in `[ingest] require_sample_origin`.
+    pub sample_origin: Option<String>,
+    /// Node a sneakernet bundle or an edge push came from, as the importer states it.
+    pub origin: Option<String>,
 }
 
 /// Text fields of an ingest multipart form. Unknown names are ignored.
@@ -89,8 +97,94 @@ fn apply_text_field(out: &mut ParsedMultipartUpload, name: &str, value: &str) {
                 out.total_bytes = Some(n);
             }
         }
+        "channel" => {
+            if v.eq_ignore_ascii_case("ui") {
+                out.channel = Some(ferrum_core::provenance::IngestChannel::Ui);
+            }
+        }
+        "sample_origin" => out.sample_origin = non_empty().or(out.sample_origin.take()),
         _ => {}
     }
+}
+
+/// Check `sample_origin` against `[ingest] require_sample_origin` (P2): when given it
+/// must be a JSON object naming at least one of `sample_id`, `collected_by`,
+/// `collected_at`, `location`, `source`; when the workspace requires it, it must be given.
+pub fn checked_sample_origin(
+    state: &AppState,
+    workspace_id: Option<&str>,
+    raw: Option<&str>,
+) -> Result<Option<serde_json::Value>> {
+    let Some(raw) = raw else {
+        if state.ingest.sample_origin_required(workspace_id) {
+            return Err(DrsError::Validation(format!(
+                "sample_origin is required for uploads into {}: a JSON object with sample_id, collected_by, collected_at, location or source",
+                workspace_id.unwrap_or("this node")
+            )));
+        }
+        return Ok(None);
+    };
+    let v: serde_json::Value = serde_json::from_str(raw)
+        .map_err(|e| DrsError::Validation(format!("sample_origin is not JSON: {e}")))?;
+    let known = [
+        "sample_id",
+        "collected_by",
+        "collected_at",
+        "location",
+        "source",
+    ];
+    let ok = v.as_object().is_some_and(|o| {
+        known
+            .iter()
+            .any(|k| o.get(*k).is_some_and(|x| !x.is_null() && x != ""))
+    });
+    if !ok {
+        return Err(DrsError::Validation(
+            "sample_origin must be a JSON object with sample_id, collected_by, collected_at, location or source".into(),
+        ));
+    }
+    Ok(Some(v))
+}
+
+/// The channel an upload came over (P2).
+fn upload_channel(
+    already_encrypted: Option<bool>,
+    channel: Option<ferrum_core::provenance::IngestChannel>,
+) -> ferrum_core::provenance::IngestChannel {
+    use ferrum_core::provenance::IngestChannel;
+    if channel == Some(IngestChannel::UsbImport) {
+        return IngestChannel::UsbImport;
+    }
+    if already_encrypted == Some(true) {
+        return IngestChannel::EdgeSync;
+    }
+    channel.unwrap_or(IngestChannel::Api)
+}
+
+/// After an upload is stored: keep `sample_origin` on the object and record the
+/// ingest node (P2).
+async fn after_store(
+    state: &AppState,
+    object_id: &str,
+    auth: Option<&ferrum_core::AuthClaims>,
+    channel: ferrum_core::provenance::IngestChannel,
+    source_name: Option<String>,
+    sample_origin: Option<serde_json::Value>,
+    origin: Option<String>,
+) -> Result<()> {
+    if let Some(origin) = sample_origin.as_ref() {
+        state
+            .repo
+            .set_metadata(object_id, "sample_origin", &origin.to_string())
+            .await?;
+    }
+    crate::access::record_ingest(state, object_id, auth, channel, |r| {
+        r.source_name = source_name;
+        r.sample_origin = sample_origin;
+        r.origin = origin;
+    })
+    .await;
+    Ok(())
 }
 
 /// Largest text field accepted in an ingest form (metadata JSON included).
@@ -575,6 +669,7 @@ pub async fn process_upload_from_parts(
         parsed.file_name.as_deref(),
     )
     .map(str::to_string);
+    let source_name = parsed.file_name.clone();
     let object_name = parsed.explicit_name.or(parsed.file_name);
     if parsed.data.is_empty() {
         return Err(DrsError::Validation("no file in multipart".into()));
@@ -600,6 +695,14 @@ pub async fn process_upload_from_parts(
         }
     }
     crate::access::check_object_create(&state, parsed.workspace_id.as_deref(), auth).await?;
+    // P2: where the sample came from, and how the upload arrived.
+    let sample_origin = checked_sample_origin(
+        &state,
+        parsed.workspace_id.as_deref(),
+        parsed.sample_origin.as_deref(),
+    )?;
+    let channel = upload_channel(parsed.already_encrypted, parsed.channel);
+    let origin = parsed.origin.clone();
     // Q1: is this what its name says? Judged on the plaintext, before encryption.
     let content_record = crate::content_check::gate(
         state.ingest.content_check,
@@ -668,6 +771,16 @@ pub async fn process_upload_from_parts(
     crate::access::record_owner(&state, &object_id, auth).await?;
     crate::content_check::store_record(state.repo.as_ref(), &object_id, content_record.as_ref())
         .await?;
+    after_store(
+        &state,
+        &object_id,
+        auth,
+        channel,
+        source_name,
+        sample_origin,
+        origin,
+    )
+    .await?;
 
     if let Some(ref audit) = state.residency_audit {
         let requester = auth.and_then(|c| c.sub());
@@ -758,12 +871,21 @@ pub async fn process_upload_from_spooled(
         parsed.file_name.as_deref(),
     )
     .map(str::to_string);
+    let source_name = parsed.file_name.clone();
     let object_name = parsed.explicit_name.or(parsed.file_name);
     let encrypt = parsed
         .encrypt
         .unwrap_or(state.ingest.default_encrypt_upload);
 
     crate::access::check_object_create(&state, parsed.workspace_id.as_deref(), auth).await?;
+    // P2: where the sample came from, and how the upload arrived.
+    let sample_origin = checked_sample_origin(
+        &state,
+        parsed.workspace_id.as_deref(),
+        parsed.sample_origin.as_deref(),
+    )?;
+    let channel = upload_channel(parsed.already_encrypted, parsed.channel);
+    let origin = parsed.origin.clone();
 
     // Q1: judged on the spooled plaintext. A sync blob that arrives already encrypted was
     // checked where it was first uploaded; this node does not open it a second time here.
@@ -871,6 +993,16 @@ pub async fn process_upload_from_spooled(
     crate::access::record_owner(&state, &object_id, auth).await?;
     crate::content_check::store_record(state.repo.as_ref(), &object_id, content_record.as_ref())
         .await?;
+    after_store(
+        &state,
+        &object_id,
+        auth,
+        channel,
+        source_name,
+        sample_origin,
+        origin,
+    )
+    .await?;
 
     if let Some(ref audit) = state.residency_audit {
         let requester = auth.and_then(|c| c.sub());

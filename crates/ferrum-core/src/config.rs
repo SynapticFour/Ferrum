@@ -233,6 +233,38 @@ pub struct IngestConfig {
     /// Env: `FERRUM_INGEST__CONTENT_CHECK`.
     #[serde(default)]
     pub content_check: ContentCheckMode,
+    /// Workspaces whose uploads must say where the sample came from (form field
+    /// `sample_origin`, a JSON object): their ids, or `"*"` for every upload (P2). Empty =
+    /// optional everywhere. Env: `FERRUM_INGEST__REQUIRE_SAMPLE_ORIGIN` (comma-separated).
+    #[serde(default, deserialize_with = "de_string_list")]
+    pub require_sample_origin: Vec<String>,
+}
+
+impl IngestConfig {
+    /// Whether an upload into `workspace_id` must carry `sample_origin`.
+    pub fn sample_origin_required(&self, workspace_id: Option<&str>) -> bool {
+        self.require_sample_origin
+            .iter()
+            .any(|w| w == "*" || workspace_id.is_some_and(|ws| ws == w.as_str()))
+    }
+}
+
+/// A list given as a TOML array or as one comma-separated string (env overlay).
+fn de_string_list<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Vec<String>, D::Error> {
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum ListOrString {
+        List(Vec<String>),
+        One(String),
+    }
+    Ok(match ListOrString::deserialize(d)? {
+        ListOrString::List(v) => v,
+        ListOrString::One(s) => s
+            .split(',')
+            .map(|x| x.trim().to_string())
+            .filter(|x| !x.is_empty())
+            .collect(),
+    })
 }
 
 /// See [`IngestConfig::content_check`].
@@ -252,6 +284,7 @@ impl Default for IngestConfig {
             default_encrypt_upload: true,
             max_upload_bytes: None,
             content_check: ContentCheckMode::default(),
+            require_sample_origin: Vec::new(),
         }
     }
 }

@@ -12,10 +12,13 @@ pub mod metadata;
 pub mod metadata_api;
 pub mod objects;
 pub mod sync_api;
+pub mod sync_import;
 
 pub use api_v1::{ingest_api_v1_router, ingest_api_v1_router_unconfigured};
 pub use metadata_api::{metadata_api_router, metadata_api_router_disabled};
-pub use sync_api::{sync_api_router, sync_api_router_unconfigured};
+pub use sync_api::{
+    sync_api_router, sync_api_router_configured, sync_api_router_unconfigured, ExportSettings,
+};
 
 use axum::{
     extract::{Extension, Multipart, Query, State},
@@ -245,7 +248,7 @@ pub fn routers(state: AppState) -> ferrum_core::ServiceRouters {
         )
         .route(
             "/objects/:object_id/provenance",
-            get(|s, p, q| async move { JsonResult(get_object_provenance(s, p, q).await) }),
+            get(|s, p, q, a| async move { JsonResult(get_object_provenance(s, p, q, a).await) }),
         )
         .route(
             "/objects/:object_id/view",

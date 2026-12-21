@@ -222,6 +222,29 @@ pub async fn check_object_create(
         .map_err(create_denied)
 }
 
+/// Record one upload in the provenance graph (P2): an ingest node with who, when and
+/// over which channel, and an `ingested` edge to the object. Best effort: without a
+/// provenance store (edge nodes on SQLite) nothing is recorded, and a failure is
+/// logged, never returned, so it never fails an upload that already succeeded.
+pub async fn record_ingest(
+    state: &AppState,
+    object_id: &str,
+    auth: Option<&AuthClaims>,
+    channel: ferrum_core::provenance::IngestChannel,
+    fill: impl FnOnce(&mut ferrum_core::provenance::IngestRecord),
+) {
+    let Some(store) = state.provenance_store.as_ref() else {
+        return;
+    };
+    let by = auth.and_then(|c| c.sub()).map(str::to_string);
+    let team = auth.and_then(|c| state.access_policies.owner_team(c));
+    let mut record = ferrum_core::provenance::IngestRecord::new(channel, by, team);
+    fill(&mut record);
+    if let Err(e) = store.record_ingest(object_id, &record).await {
+        tracing::warn!(object_id = %object_id, error = %e, "provenance: ingest node not recorded");
+    }
+}
+
 /// Record the creator of a new object: the caller's subject and the team a
 /// registered policy derives for them. Anonymous creates record nothing.
 pub async fn record_owner(

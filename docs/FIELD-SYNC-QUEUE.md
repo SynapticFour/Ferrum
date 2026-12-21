@@ -36,6 +36,29 @@ ferrum sync push --dry-run
 ferrum sync export --output /media/usb/field-bundle.tar.gz [--policy outbreak-policy]
 ```
 
+## USB export over HTTP
+
+A field board without the CLI writes the same bundle over its API (`ferrum:sync_operator` or admin):
+
+```bash
+curl -H "Authorization: Bearer $ADMIN_TOKEN" -o /media/usb/field-bundle.tar.gz \
+  http://field-node:8080/api/v1/sync/export
+```
+
+It holds the sync queue, or every local object when the queue is empty. Crypt4GH objects are re-wrapped for the hub's key pinned in `[sync] hub_public_key`; without it an export with encrypted objects fails (409). The node logs `sneakernet_exported`.
+
+## USB import on the hub
+
+The hub reads a bundle from `ferrum sync export` with one call (`ferrum:sync_operator` or admin):
+
+```bash
+curl -H "Authorization: Bearer $ADMIN_TOKEN" \
+  -F origin=field-node-ilorin -F bundle=@/media/usb/field-bundle.tar.gz \
+  https://hub.example.org/api/v1/sync/import
+```
+
+Each object goes through the normal upload path. A Crypt4GH object, re-wrapped for the hub's key on export, is opened and its plaintext SHA-256 compared with the manifest; a plain object is hashed and compared the same way. An object whose checksum does not match is reported as failed and not stored; the others are imported. Every imported object gets an ingest node with channel `usb_import` and the given `origin` in the provenance graph, and a residency entry `sneakernet_imported`. A manifest entry without a SHA-256 is refused.
+
 ## HTTP API (optional)
 
 When DRS is configured on the gateway:

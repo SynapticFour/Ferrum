@@ -134,6 +134,14 @@ pub async fn post_object(
     }
     let id = state.repo.create_object(&req).await?;
     ferrum_drs::access::record_owner(&state, &id, auth.as_ref().map(|e| &e.0)).await?;
+    ferrum_drs::access::record_ingest(
+        &state,
+        &id,
+        auth.as_ref().map(|e| &e.0),
+        ferrum_core::provenance::IngestChannel::ApiRegister,
+        |_| {},
+    )
+    .await;
     // JSON create must trigger the same Beacon/htsget hooks as multipart ingest (N4 / UPSTREAM).
     ferrum_drs::pipeline_hooks::schedule_post_ingest_hooks(
         state.clone(),
@@ -376,6 +384,7 @@ pub async fn get_object_provenance(
     State(state): State<Arc<AppState>>,
     Path(object_id): Path<String>,
     Query(q): Query<ProvenanceQuery>,
+    auth: Option<Extension<ferrum_core::AuthClaims>>,
 ) -> Result<Json<ProvenanceResponse>> {
     let store = state
         .provenance_store
@@ -387,11 +396,16 @@ pub async fn get_object_provenance(
         .await?
         .ok_or_else(|| DrsError::NotFound(format!("object not found: {}", object_id)))?;
     let depth = q.depth.unwrap_or(10).clamp(1, 20);
-    let graph = match q.direction.as_str() {
+    let mut graph = match q.direction.as_str() {
         "downstream" => store.downstream(&canonical, depth).await?,
         "both" => store.both(&canonical, depth).await?,
         _ => store.upstream(&canonical, depth).await?,
     };
+    let claims = auth.as_ref().map(|e| &e.0);
+    graph.redact_people(
+        claims.and_then(|c| c.sub()),
+        claims.is_some_and(|c| c.is_admin()),
+    );
     Ok(Json(ProvenanceResponse {
         object_id: canonical,
         direction: q.direction.clone(),

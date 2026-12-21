@@ -89,9 +89,59 @@ pub async fn post_sync_enqueue(
 }
 
 pub fn sync_api_router(state: Arc<AppState>) -> Router {
+    sync_api_router_configured(state, None)
+}
+
+/// Settings for `GET /api/v1/sync/export` (A8), taken from the node's config.
+#[derive(Clone)]
+pub struct ExportSettings {
+    pub objects_root: std::path::PathBuf,
+    /// Re-wraps Crypt4GH objects for the hub (`[sync] hub_public_key`, pinned for offline use).
+    pub hub_rewrap: Option<Arc<dyn ferrum_core::HubRewrap>>,
+}
+
+impl ExportSettings {
+    /// From the node config: objects root, and a hub re-wrapper when `[sync] hub_public_key`
+    /// is set. A key that does not parse is logged and leaves encrypted objects unexportable.
+    pub fn from_config(cfg: &ferrum_core::FerrumConfig) -> Self {
+        let hub_rewrap = cfg.sync.hub_public_key.as_ref().and_then(|v| {
+            let dir = ferrum_core::crypt4gh_key_dir(cfg)?;
+            let raw = ferrum_crypt4gh::parse_hub_public_key(v)
+                .map_err(|e| tracing::warn!(error = %e, "[sync] hub_public_key does not parse"))
+                .ok()?;
+            let key_id = cfg.sync.hub_key_id.clone().unwrap_or_else(|| "node".into());
+            ferrum_crypt4gh::HubRewrapper::new(
+                dir,
+                cfg.encryption.crypt4gh_master_key_id.clone(),
+                &raw,
+                key_id,
+            )
+            .map_err(|e| tracing::warn!(error = %e, "hub re-wrapper"))
+            .ok()
+            .map(|r| Arc::new(r) as Arc<dyn ferrum_core::HubRewrap>)
+        });
+        Self {
+            objects_root: ferrum_core::resolve_objects_root(cfg),
+            hub_rewrap,
+        }
+    }
+}
+
+/// The sync API; with `export` the node also writes sneakernet bundles over HTTP.
+pub fn sync_api_router_configured(state: Arc<AppState>, export: Option<ExportSettings>) -> Router {
     Router::new()
         .route("/status", get(get_sync_status))
         .route("/enqueue", post(post_sync_enqueue))
+        .route("/import", post(crate::sync_import::post_sync_import))
+        .route(
+            "/export",
+            get(
+                move |st: State<Arc<AppState>>,
+                      auth: Option<axum::Extension<ferrum_core::AuthClaims>>| {
+                    crate::sync_import::get_sync_export(st, auth, export.clone())
+                },
+            ),
+        )
         .with_state(state)
 }
 
@@ -108,4 +158,6 @@ pub fn sync_api_router_unconfigured() -> Router {
     Router::new()
         .route("/status", get(no))
         .route("/enqueue", post(no))
+        .route("/import", post(no))
+        .route("/export", get(no))
 }

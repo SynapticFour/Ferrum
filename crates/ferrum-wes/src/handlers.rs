@@ -1198,7 +1198,12 @@ pub async fn get_run_provenance(
         .provenance_store
         .as_ref()
         .ok_or_else(|| WesError::Other(anyhow::anyhow!("provenance not configured")))?;
-    let graph = store.run_lineage(&run_id).await?;
+    let mut graph = store.run_lineage(&run_id).await?;
+    let claims = auth.as_ref().map(|e| &e.0);
+    graph.redact_people(
+        claims.and_then(|c| c.sub()),
+        claims.is_some_and(|c| c.is_admin()),
+    );
     Ok(Json(RunProvenanceResponse {
         run_id: run_id.clone(),
         graph: RunProvenanceGraphResponse {
@@ -1256,15 +1261,21 @@ fn default_depth() -> Option<u32> {
 pub async fn get_provenance_graph(
     State(app): State<Arc<AppState>>,
     Query(q): Query<ProvenanceGraphQuery>,
+    auth: Option<Extension<ferrum_core::AuthClaims>>,
 ) -> Result<Json<RunProvenanceGraphResponse>> {
     let store = app
         .provenance_store
         .as_ref()
         .ok_or_else(|| WesError::Other(anyhow::anyhow!("provenance not configured")))?;
     let depth = q.depth.unwrap_or(10).clamp(1, 20);
-    let graph = store
+    let mut graph = store
         .subgraph(&q.root_id, &q.root_type, &q.direction, depth)
         .await?;
+    let claims = auth.as_ref().map(|e| &e.0);
+    graph.redact_people(
+        claims.and_then(|c| c.sub()),
+        claims.is_some_and(|c| c.is_admin()),
+    );
     Ok(Json(RunProvenanceGraphResponse {
         nodes: graph.nodes.clone(),
         edges: graph.edges.clone(),

@@ -570,6 +570,15 @@ pub trait Provenance: Send + Sync {
         from_object_id: &str,
         to_object_id: &str,
     ) -> crate::Result<()>;
+    /// Record one upload as an ingest node with an `ingested` edge to the object (P2).
+    /// A store that does not keep ingest nodes records nothing.
+    async fn record_ingest(
+        &self,
+        _object_id: &str,
+        _record: &crate::provenance::IngestRecord,
+    ) -> crate::Result<()> {
+        Ok(())
+    }
     async fn upstream(
         &self,
         object_id: &str,

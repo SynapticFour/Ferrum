@@ -42,6 +42,7 @@ async fn app(root: &std::path::Path, mode: ContentCheckMode) -> axum::Router {
             default_encrypt_upload: false,
             max_upload_bytes: None,
             content_check: mode,
+            require_sample_origin: Vec::new(),
         },
         object_storage_backend: "local".into(),
         bandwidth: None,
