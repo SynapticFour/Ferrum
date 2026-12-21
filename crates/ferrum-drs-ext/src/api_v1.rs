@@ -1048,7 +1048,7 @@ async fn apply_ont_side_effects(
 }
 
 async fn store_uploaded_object(
-    state: &AppState,
+    state: &Arc<AppState>,
     storage: &Arc<dyn ferrum_storage::ObjectStorage>,
     file_path: &std::path::Path,
     size: i64,
@@ -1102,6 +1102,16 @@ async fn store_uploaded_object(
         .set_checksum_status(&object_id, "pending")
         .await
         .map_err(IngestApiError::from_drs)?;
+    // As in the plain upload: the background job re-reads the stored object, sets the full
+    // checksum set and marks it computed. Without it the status stayed pending and DRS
+    // hid the object's checksums for good (ONT ingest, found in the demo's A3 run).
+    ferrum_drs::ingest::spawn_checksum_job(
+        Arc::clone(state),
+        Arc::clone(&state.repo),
+        Arc::clone(storage),
+        object_id.clone(),
+        storage_key,
+    );
     Ok((object_id, size))
 }
 

@@ -4,6 +4,10 @@ All notable changes to this project will be documented in this file. The format 
 
 ## [Unreleased]
 
+### Fixed
+
+- **ONT ingest kept checksums hidden.** `POST /api/v1/ingest/ont` set the checksum status to `pending` but never started the checksum job, so the status stayed pending and DRS answered every such object without checksums. It now starts the same job as a plain upload; the status ends `computed` and DRS shows the SHA-256 (test `ont_ingest_checksum`).
+
 ### Changed
 
 - **Pins: published v0.5.8 images.** Demo Compose `:v0.5.8-full-infra` and UI `:v0.5.8` by digest, Helm chart 0.5.8, `.env.example` `FERRUM_VERSION=v0.5.8`, BUILDING-BLOCKS examples.
