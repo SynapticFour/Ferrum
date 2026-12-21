@@ -4,6 +4,15 @@ All notable changes to this project will be documented in this file. The format 
 
 ## [Unreleased]
 
+### Fixed
+
+- **Beacon v2 interop of `start`/`end`.** Federated queries sent `start` and `end` as single integers; Beacon v2 `genomicVariations/requestParameters` defines them as arrays of one or two integers, and Beacons such as bycon (Progenetix) answered HTTP 500. Peers now get arrays, unset parameters are left out, and for one release a peer that refuses the array form with 400/422 is asked once more in the old form. `POST /g_variants` takes both forms; `GET /g_variants` and `/api/v1/beacon/federated/g_variants` take the bracket `start=a,b`.
+
+### Added
+
+- **`variantType` in Beacon queries.** `POST`/`GET /g_variants` and the federated query accept `variantType` and forward it to peers. Locally it is matched against the stored variant type (the VCF index stores `SNV`), so a node with only sequence variants answers 0 for a copy-number query rather than ignoring the type.
+- **Peer option `forward_filters`.** With `forward_filters = false`, filtered (pathogen and sample) queries skip the peer, and `info.federation.peerResults` lists it with `skipped` instead of an error. See `docs/FEDERATION.md`.
+
 ### Changed
 
 - **Pins: published v0.5.7 images.** Demo Compose `:v0.5.7-full-infra` and UI `:v0.5.7` by digest, Helm chart 0.5.7, `.env.example` `FERRUM_VERSION=v0.5.7`, BUILDING-BLOCKS examples.

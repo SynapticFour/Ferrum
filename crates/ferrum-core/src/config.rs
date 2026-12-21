@@ -647,6 +647,11 @@ pub struct FerrumPeerConfig {
     pub timeout_ms: u64,
     #[serde(default)]
     pub service_token: Option<String>,
+    /// Send queries that carry filters (pathogen and sample filters) to this peer.
+    /// `false` for a Beacon that does not hold such records (e.g. a cancer CNV Beacon):
+    /// those queries skip the peer, and the answer lists it as skipped, not failed.
+    #[serde(default = "default_true")]
+    pub forward_filters: bool,
 }
 
 fn default_peer_timeout_ms() -> u64 {

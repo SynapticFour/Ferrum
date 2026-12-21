@@ -118,6 +118,15 @@ pub struct VariantQueryRequest {
     pub reference_name: Option<String>,
     pub start: Option<i64>,
     pub end: Option<i64>,
+    /// Second value of a bracket `start` (Beacon v2 `start: [from, to]`).
+    #[serde(default)]
+    pub start_max: Option<i64>,
+    /// Second value of a bracket `end`.
+    #[serde(default)]
+    pub end_max: Option<i64>,
+    /// Beacon v2 `variantType`.
+    #[serde(default)]
+    pub variant_type: Option<String>,
     /// Beacon v2 query: referenceBases for exact match (HelixTest uses it).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub reference_bases: Option<String>,
@@ -216,12 +225,17 @@ pub struct BeaconRequestParameters {
     pub assembly_id: Option<String>,
     #[serde(rename = "referenceName")]
     pub reference_name: Option<String>,
-    #[serde(rename = "start")]
-    pub start: Option<i64>,
+    /// Beacon v2: one or two integers (two form a bracket). A single integer, which
+    /// Ferrum sent before v0.5.8, is still accepted.
+    #[serde(rename = "start", default, deserialize_with = "de_coords")]
+    pub start: Option<Vec<i64>>,
     // HelixTest v2 currently only sends `start` for SNV-style existence checks.
     // For our minimal support, we treat missing `end` as `end = start`.
-    #[serde(rename = "end")]
-    pub end: Option<i64>,
+    #[serde(rename = "end", default, deserialize_with = "de_coords")]
+    pub end: Option<Vec<i64>>,
+    /// Beacon v2 `variantType` (e.g. `EFO:0030067`, `DEL`, `SNV`).
+    #[serde(rename = "variantType", default)]
+    pub variant_type: Option<String>,
     #[serde(rename = "referenceBases")]
     pub reference_bases: Option<String>,
     #[serde(rename = "alternateBases")]
@@ -229,6 +243,75 @@ pub struct BeaconRequestParameters {
     /// Beacon v2 requested granularity (e.g. "count"). For completeness.
     #[serde(rename = "requestedGranularity")]
     pub requested_granularity: Option<String>,
+}
+
+/// Beacon v2 `start`/`end` in a request body: an array of one or two integers, or a
+/// single integer (the form Ferrum sent before v0.5.8).
+fn de_coords<'de, D>(d: D) -> std::result::Result<Option<Vec<i64>>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum Coords {
+        One(i64),
+        Many(Vec<i64>),
+    }
+    let v = match Option::<Coords>::deserialize(d)? {
+        None => return Ok(None),
+        Some(Coords::One(x)) => vec![x],
+        Some(Coords::Many(v)) => v,
+    };
+    check_coords(v).map(Some).map_err(serde::de::Error::custom)
+}
+
+/// Beacon v2 `start`/`end` in a GET query: `start=100` or the bracket `start=100,200`.
+fn de_csv_coords<'de, D>(d: D) -> std::result::Result<Option<Vec<i64>>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let Some(raw) = Option::<String>::deserialize(d)? else {
+        return Ok(None);
+    };
+    let raw = raw.trim();
+    if raw.is_empty() {
+        return Ok(None);
+    }
+    let v = raw
+        .split(',')
+        .map(|x| x.trim().parse::<i64>())
+        .collect::<std::result::Result<Vec<_>, _>>()
+        .map_err(|_| serde::de::Error::custom("start/end must be integers"))?;
+    check_coords(v).map(Some).map_err(serde::de::Error::custom)
+}
+
+fn check_coords(v: Vec<i64>) -> std::result::Result<Vec<i64>, &'static str> {
+    if v.is_empty() || v.len() > 2 {
+        return Err("start/end take one or two integers");
+    }
+    Ok(v)
+}
+
+/// The range a local lookup scans: from the first `start` to the last `end` (or, with no
+/// `end`, to the last `start`), so a bracket query covers every position it allows.
+fn local_range(
+    start: Option<i64>,
+    start_max: Option<i64>,
+    end: Option<i64>,
+    end_max: Option<i64>,
+) -> (Option<i64>, Option<i64>) {
+    (start, end_max.or(end).or(start_max).or(start))
+}
+
+/// Beacon v2 `variantType` as the `variant_type` Ferrum stores. The VCF index stores
+/// `SNV`; its synonyms map to it. Other types are matched as given, so a node that holds
+/// only sequence variants answers 0 for, say, a deletion query, rather than ignoring it.
+pub(crate) fn stored_variant_type(variant_type: &str) -> String {
+    let vt = variant_type.trim();
+    match vt.to_ascii_uppercase().as_str() {
+        "SNV" | "SNP" | "SO:0001483" => "SNV".to_string(),
+        _ => vt.to_string(),
+    }
 }
 
 fn envelope_to_variant_query_with_filters(
@@ -251,8 +334,11 @@ fn envelope_to_variant_query_with_filters(
         VariantQueryRequest {
             assembly_id: p.assembly_id,
             reference_name: p.reference_name,
-            start: p.start,
-            end: p.end,
+            start: p.start.as_ref().and_then(|v| v.first().copied()),
+            end: p.end.as_ref().and_then(|v| v.first().copied()),
+            start_max: p.start.as_ref().and_then(|v| v.get(1).copied()),
+            end_max: p.end.as_ref().and_then(|v| v.get(1).copied()),
+            variant_type: p.variant_type,
             reference_bases: p.reference_bases,
             alternate_bases: p.alternate_bases,
             granularity: p.requested_granularity,
@@ -448,8 +534,18 @@ pub async fn query_variants(
             .append_warn("beacon_query", None, requester, None, false, None)
             .await;
     }
-    let (body, filters_exprs, pathogen_base) = envelope_to_variant_query_with_filters(envelope);
+    let (body, mut filters_exprs, pathogen_base) = envelope_to_variant_query_with_filters(envelope);
     let pathogen = crate::pathogen::merge_pathogen_params(pathogen_base, &filters_exprs)?;
+    // `variantType` narrows like a variant-type filter (the stored `variant_type`).
+    if let Some(vt) = body
+        .variant_type
+        .as_deref()
+        .filter(|v| !v.trim().is_empty())
+    {
+        filters_exprs.push(BeaconFilterExpr::Single(BeaconFilter::with_id(
+            &stored_variant_type(vt),
+        )));
+    }
 
     if crate::pathogen::has_pathogen_params(&pathogen) {
         let claims = auth.as_ref().map(|e| &e.0);
@@ -461,12 +557,12 @@ pub async fn query_variants(
         );
     }
 
-    let end = body.end.or(body.start);
+    let (from, to) = local_range(body.start, body.start_max, body.end, body.end_max);
     let sanitized = crate::query::sanitize::sanitize_query_params(
         body.assembly_id.as_deref(),
         body.reference_name.as_deref(),
-        body.start,
-        end,
+        from,
+        to,
     )?;
 
     let dataset_id = match sanitized.assembly_id.as_deref() {
@@ -879,12 +975,17 @@ pub struct GetVariantsQuery {
     pub assembly_id: Option<String>,
     #[serde(rename = "referenceName")]
     pub reference_name: Option<String>,
-    pub start: Option<i64>,
-    pub end: Option<i64>,
+    /// `start=100` or the bracket `start=100,200`.
+    #[serde(default, deserialize_with = "de_csv_coords")]
+    pub start: Option<Vec<i64>>,
+    #[serde(default, deserialize_with = "de_csv_coords")]
+    pub end: Option<Vec<i64>>,
     #[serde(rename = "referenceBases")]
     pub reference_bases: Option<String>,
     #[serde(rename = "alternateBases")]
     pub alternate_bases: Option<String>,
+    #[serde(rename = "variantType", default)]
+    pub variant_type: Option<String>,
     #[serde(rename = "requestedGranularity")]
     pub requested_granularity: Option<String>,
     /// Beacon v2 GET filters: comma-separated ids, e.g. `NCBITaxon:666`.
@@ -892,6 +993,27 @@ pub struct GetVariantsQuery {
 }
 
 impl GetVariantsQuery {
+    fn start_first(&self) -> Option<i64> {
+        self.start.as_ref().and_then(|v| v.first().copied())
+    }
+    fn start_max(&self) -> Option<i64> {
+        self.start.as_ref().and_then(|v| v.get(1).copied())
+    }
+    fn end_first(&self) -> Option<i64> {
+        self.end.as_ref().and_then(|v| v.first().copied())
+    }
+    fn end_max(&self) -> Option<i64> {
+        self.end.as_ref().and_then(|v| v.get(1).copied())
+    }
+    fn local_range(&self) -> (Option<i64>, Option<i64>) {
+        local_range(
+            self.start_first(),
+            self.start_max(),
+            self.end_first(),
+            self.end_max(),
+        )
+    }
+
     fn pathogen(&self) -> Result<PathogenFilterParams> {
         crate::pathogen::merge_pathogen_params(
             PathogenFilterParams::default(),
@@ -937,10 +1059,15 @@ pub async fn post_federated_g_variants(
         federate: Some(true),
         assembly_id: body.assembly_id,
         reference_name: body.reference_name,
-        start: body.start,
-        end: body.end,
+        start: body
+            .start
+            .map(|a| [Some(a), body.start_max].into_iter().flatten().collect()),
+        end: body
+            .end
+            .map(|a| [Some(a), body.end_max].into_iter().flatten().collect()),
         reference_bases: body.reference_bases,
         alternate_bases: body.alternate_bases,
+        variant_type: body.variant_type,
         requested_granularity: body.granularity,
         filters: None,
     };
@@ -984,10 +1111,16 @@ async fn g_variants_with(
     let params = ferrum_core::BeaconQueryParams {
         assembly_id: q.assembly_id.clone(),
         reference_name: q.reference_name.clone(),
-        start: q.start,
-        end: q.end.or(q.start),
+        start: q.start_first(),
+        // A single position keeps `end = start` (what peers expect for an SNV lookup).
+        end: q
+            .end_first()
+            .or_else(|| q.start_max().is_none().then(|| q.start_first()).flatten()),
+        start_max: q.start_max(),
+        end_max: q.end_max(),
         reference_bases: q.reference_bases.clone(),
         alternate_bases: q.alternate_bases.clone(),
+        variant_type: q.variant_type.clone(),
         granularity: q.requested_granularity.clone(),
         organism: pathogen.organism.clone(),
         amr_gene: pathogen.amr_gene.clone(),
@@ -1030,12 +1163,12 @@ async fn local_variant_result(
         return Ok((resp.response.exists, resp.response.count, resp.info));
     }
 
-    let end = q.end.or(q.start);
+    let (from, to) = q.local_range();
     let sanitized = crate::query::sanitize::sanitize_query_params(
         q.assembly_id.as_deref(),
         q.reference_name.as_deref(),
-        q.start,
-        end,
+        from,
+        to,
     )?;
     let dataset_id = match sanitized.assembly_id.as_deref() {
         Some(aid) => state
@@ -1049,6 +1182,27 @@ async fn local_variant_result(
     };
     let reference = crate::query::sanitize::sanitize_bases(q.reference_bases.as_deref())?;
     let alternate = crate::query::sanitize::sanitize_bases(q.alternate_bases.as_deref())?;
+
+    if let Some(vt) = q.variant_type.as_deref().filter(|v| !v.trim().is_empty()) {
+        let vt = crate::query::sanitize::sanitize_filter_id(&stored_variant_type(vt))?;
+        let granularity = parse_granularity(granularity)?;
+        let ids = state
+            .repo
+            .variant_match_ids(
+                &dataset_id,
+                &sanitized.reference_name,
+                sanitized.start,
+                sanitized.end,
+                reference.as_deref(),
+                alternate.as_deref(),
+                Some(vt.as_str()),
+            )
+            .await?;
+        return Ok(match granularity {
+            VariantGranularity::Boolean => (Some(!ids.is_empty()), None, None),
+            VariantGranularity::Count => (None, Some(ids.len() as i64), None),
+        });
+    }
 
     match parse_granularity(granularity)? {
         VariantGranularity::Boolean => {

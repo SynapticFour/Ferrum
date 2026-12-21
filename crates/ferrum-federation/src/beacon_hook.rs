@@ -2,7 +2,7 @@
 //! [`ferrum_core::BeaconFederation`] for Beacon: fans a `g_variants` query out to the
 //! configured peers (ADR-014) and merges their answers with the local one.
 
-use crate::client::{query_envelope_from_params, FederationClient};
+use crate::client::FederationClient;
 use async_trait::async_trait;
 use ferrum_core::{AuditSink, BeaconFederation, BeaconQueryParams, FederatedBeaconAnswer};
 use serde_json::{json, Value};
@@ -35,11 +35,13 @@ impl BeaconFederation for BeaconPeerFederation {
         if !self.client.is_enabled() {
             return None;
         }
-        let envelope = query_envelope_from_params(query);
-        let peer_results = self.client.query_peers(&envelope).await;
+        let peer_results = self.client.query_peers_for(query).await;
 
         if let Some(ref audit) = self.residency_audit {
-            for pr in peer_results.iter().filter(|p| p.error.is_none()) {
+            for pr in peer_results
+                .iter()
+                .filter(|p| p.error.is_none() && p.skipped.is_none())
+            {
                 audit
                     .append_warn(
                         "peer_query_sent",
@@ -72,6 +74,7 @@ impl BeaconFederation for BeaconPeerFederation {
                     "exists": p.exists,
                     "count": p.count,
                     "error": p.error,
+                    "skipped": p.skipped,
                 })
             })
             .collect();

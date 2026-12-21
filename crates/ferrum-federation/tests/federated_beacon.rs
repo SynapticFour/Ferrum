@@ -90,6 +90,7 @@ async fn test_peer_timeout_non_fatal() {
                 public_key: None,
                 timeout_ms: 200,
                 service_token: None,
+                forward_filters: true,
             }],
             fan_out_parallel: true,
             aggregate_strategy: AggregateStrategy::Union,
@@ -185,6 +186,7 @@ async fn test_federated_beacon_union() {
                 public_key: None,
                 timeout_ms: 3000,
                 service_token: None,
+                forward_filters: true,
             }],
             fan_out_parallel: true,
             aggregate_strategy: AggregateStrategy::Union,
@@ -245,12 +247,14 @@ fn test_federation_intersection_strategy() {
             exists: Some(true),
             count: Some(10),
             error: None,
+            skipped: None,
         },
         PeerQueryResult {
             peer_name: "p2".into(),
             exists: Some(false),
             count: Some(5),
             error: None,
+            skipped: None,
         },
     ];
     let (exists, count, _) = client.aggregate(Some(true), Some(8), &peers);
@@ -278,6 +282,7 @@ fn test_federation_local_first_strategy() {
         exists: Some(true),
         count: Some(100),
         error: None,
+        skipped: None,
     }];
     let (exists, count, _) = client.aggregate(Some(true), Some(3), &peers);
     assert_eq!(exists, Some(true));
@@ -319,6 +324,7 @@ async fn test_federation_peer_rate_limiting() {
                 public_key: None,
                 timeout_ms: 3000,
                 service_token: None,
+                forward_filters: true,
             }],
             fan_out_parallel: false,
             aggregate_strategy: AggregateStrategy::Union,
@@ -397,6 +403,7 @@ async fn test_federated_beacon_intersection_e2e() {
                 public_key: None,
                 timeout_ms: 3000,
                 service_token: None,
+                forward_filters: true,
             }],
             fan_out_parallel: true,
             aggregate_strategy: AggregateStrategy::Intersection,
@@ -483,6 +490,7 @@ async fn local_app_with_peer(peer_url: String) -> Router {
                 public_key: None,
                 timeout_ms: 3000,
                 service_token: None,
+                forward_filters: true,
             }],
             fan_out_parallel: true,
             aggregate_strategy: AggregateStrategy::Union,
