@@ -69,4 +69,22 @@ async fn upload_is_an_ingest_node_upstream_of_its_object() {
     let cy = g.to_cytoscape_json().to_string();
     assert!(cy.contains("\"type\":\"ingest\""), "{cy}");
     assert!(g.to_mermaid().contains("usb_import by field-collector"));
+
+    // A reader who is neither admin nor the uploader sees how, not who.
+    let mut shown = g.clone();
+    shown.redact_people(Some("someone-else"), false);
+    let r = shown
+        .nodes
+        .iter()
+        .find_map(|n| match n {
+            ProvenanceNode::Ingest(r) => Some(r),
+            _ => None,
+        })
+        .unwrap();
+    assert!(r.by.is_none() && r.team.is_none() && r.sample_origin.is_none());
+    assert_eq!(r.channel, IngestChannel::UsbImport);
+    assert_eq!(r.origin.as_deref(), Some("field-node-1"));
+    let mut own = g.clone();
+    own.redact_people(Some("field-collector"), false);
+    assert!(own.to_mermaid().contains("by field-collector"));
 }

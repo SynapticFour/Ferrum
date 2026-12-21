@@ -195,11 +195,10 @@ impl IngestRecord {
     }
 
     fn label(&self) -> String {
-        format!(
-            "{} by {}",
-            self.channel.as_str(),
-            self.by.as_deref().unwrap_or("anonymous")
-        )
+        match self.by.as_deref() {
+            Some(by) => format!("{} by {}", self.channel.as_str(), by),
+            None => format!("{} upload", self.channel.as_str()),
+        }
     }
 }
 
@@ -210,6 +209,25 @@ pub struct ProvenanceGraph {
 }
 
 impl ProvenanceGraph {
+    /// Remove who uploaded (subject, team) and the sample origin from ingest nodes, unless
+    /// `is_admin` or the viewer is the uploader (P2). Channel, time, file name and origin
+    /// node stay: they say how data arrived without naming a person.
+    pub fn redact_people(&mut self, viewer: Option<&str>, is_admin: bool) {
+        if is_admin {
+            return;
+        }
+        for n in &mut self.nodes {
+            if let ProvenanceNode::Ingest(r) = n {
+                if viewer.is_some() && r.by.as_deref() == viewer {
+                    continue;
+                }
+                r.by = None;
+                r.team = None;
+                r.sample_origin = None;
+            }
+        }
+    }
+
     /// Serialize to Mermaid flowchart syntax.
     pub fn to_mermaid(&self) -> String {
         let mut lines = vec!["flowchart LR".to_string()];

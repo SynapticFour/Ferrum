@@ -248,7 +248,7 @@ pub fn routers(state: AppState) -> ferrum_core::ServiceRouters {
         )
         .route(
             "/objects/:object_id/provenance",
-            get(|s, p, q| async move { JsonResult(get_object_provenance(s, p, q).await) }),
+            get(|s, p, q, a| async move { JsonResult(get_object_provenance(s, p, q, a).await) }),
         )
         .route(
             "/objects/:object_id/view",
