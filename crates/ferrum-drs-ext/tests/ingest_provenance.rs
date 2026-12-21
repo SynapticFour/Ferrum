@@ -57,7 +57,16 @@ async fn app(root: &std::path::Path, require: Vec<String>, prov: Arc<Recorder>) 
         object_events: Default::default(),
         access_policies: Default::default(),
     };
-    SYNC.with(|c| *c.borrow_mut() = Some(ferrum_drs_ext::sync_api_router(Arc::new(state.clone()))));
+    let export = ferrum_drs_ext::ExportSettings {
+        objects_root: root.to_path_buf(),
+        hub_rewrap: None,
+    };
+    SYNC.with(|c| {
+        *c.borrow_mut() = Some(ferrum_drs_ext::sync_api_router_configured(
+            Arc::new(state.clone()),
+            Some(export),
+        ))
+    });
     ferrum_drs_ext::routers(state).ext
 }
 
@@ -324,4 +333,47 @@ async fn not_a_bundle_is_refused() {
     let _app = app(dir.path(), vec![], prov).await;
     let (status, body) = import(b"just bytes".to_vec(), admin()).await;
     assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+}
+
+#[tokio::test]
+async fn export_from_one_node_imports_on_another() {
+    // Field node: one upload, then an export over HTTP.
+    let field_dir = tempfile::tempdir().unwrap();
+    let field_prov = Arc::new(Recorder::default());
+    let field = app(field_dir.path(), vec![], field_prov).await;
+    let (status, body) = upload(&field, &[]).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let mut req = Request::builder()
+        .uri("/export")
+        .body(axum::body::Body::empty())
+        .unwrap();
+    req.extensions_mut().insert(uploader());
+    assert_eq!(
+        sync_router().oneshot(req).await.unwrap().status(),
+        StatusCode::FORBIDDEN
+    );
+    let mut req = Request::builder()
+        .uri("/export")
+        .body(axum::body::Body::empty())
+        .unwrap();
+    req.extensions_mut().insert(admin());
+    let res = sync_router().oneshot(req).await.unwrap();
+    assert_eq!(res.status(), StatusCode::OK);
+    assert_eq!(res.headers()["x-ferrum-bundle-objects"], "1");
+    let bundle = axum::body::to_bytes(res.into_body(), usize::MAX)
+        .await
+        .unwrap()
+        .to_vec();
+
+    // Hub: a fresh node imports the stick.
+    let hub_dir = tempfile::tempdir().unwrap();
+    let hub_prov = Arc::new(Recorder::default());
+    let _hub = app(hub_dir.path(), vec![], hub_prov.clone()).await;
+    let (status, body) = import(bundle, admin()).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["imported"], 1, "{body}");
+    assert_eq!(
+        hub_prov.0.lock().unwrap()[0].1.channel,
+        IngestChannel::UsbImport
+    );
 }

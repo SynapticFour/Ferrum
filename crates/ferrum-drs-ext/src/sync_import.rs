@@ -288,6 +288,91 @@ pub async fn post_sync_import(
     }))
 }
 
+/// Write a sneakernet bundle of this node's sync queue (or all local objects when the
+/// queue is empty), as `ferrum sync export` does, and return it (A8; admin). Crypt4GH
+/// objects are re-wrapped for the hub's pinned key (`[sync] hub_public_key`); without it an
+/// export with encrypted objects fails. Writes a residency entry `sneakernet_exported`.
+pub async fn get_sync_export(
+    State(state): State<Arc<AppState>>,
+    auth: Option<Extension<ferrum_core::AuthClaims>>,
+    export: Option<crate::sync_api::ExportSettings>,
+) -> axum::response::Response {
+    use axum::response::IntoResponse;
+    let claims = auth.as_ref().map(|e| &e.0);
+    if !claims.is_some_and(|c| c.is_admin()) {
+        return err(
+            StatusCode::FORBIDDEN,
+            "forbidden",
+            "writing a sneakernet bundle requires ferrum:admin",
+        )
+        .into_response();
+    }
+    let Some(export) = export else {
+        return err(
+            StatusCode::NOT_IMPLEMENTED,
+            "not_configured",
+            "export needs the node config (objects root)",
+        )
+        .into_response();
+    };
+    let out = match tempfile::Builder::new().suffix(".tar.gz").tempfile() {
+        Ok(f) => f.into_temp_path(),
+        Err(e) => {
+            return err(StatusCode::INTERNAL_SERVER_ERROR, "internal", e.to_string())
+                .into_response()
+        }
+    };
+    let manifest = match ferrum_sync::build_sneakernet_bundle(
+        state.repo.pool(),
+        &export.objects_root,
+        &out,
+        None,
+        export.hub_rewrap.clone(),
+    )
+    .await
+    {
+        Ok(m) => m,
+        Err(e) => return err(StatusCode::CONFLICT, "export_failed", e.to_string()).into_response(),
+    };
+    let bytes = match tokio::fs::read(&out).await {
+        Ok(b) => b,
+        Err(e) => {
+            return err(StatusCode::INTERNAL_SERVER_ERROR, "internal", e.to_string())
+                .into_response()
+        }
+    };
+    if let Some(sink) = state.residency_audit.as_ref() {
+        sink.append_warn(
+            "sneakernet_exported",
+            None,
+            claims.and_then(|c| c.sub()),
+            Some("usb bundle"),
+            false,
+            Some(bytes.len() as i64),
+        )
+        .await;
+    }
+    (
+        StatusCode::OK,
+        [
+            (
+                axum::http::header::CONTENT_TYPE,
+                "application/gzip".to_string(),
+            ),
+            (
+                axum::http::header::CONTENT_DISPOSITION,
+                "attachment; filename=\"ferrum-sneakernet.tar.gz\"".to_string(),
+            ),
+            (
+                axum::http::HeaderName::from_static("x-ferrum-bundle-objects"),
+                manifest.objects.len().to_string(),
+            ),
+        ],
+        bytes,
+    )
+        .into_response()
+}
+
 #[cfg(test)]
 mod tests {
     use super::safe_member;

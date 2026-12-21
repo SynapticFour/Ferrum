@@ -288,7 +288,10 @@ pub fn app(
                 );
                 app = app.nest(
                     "/api/v1/sync",
-                    ferrum_drs_ext::sync_api_router(std::sync::Arc::new(state.clone())),
+                    ferrum_drs_ext::sync_api_router_configured(
+                        std::sync::Arc::new(state.clone()),
+                        cfg.map(ferrum_drs_ext::ExportSettings::from_config),
+                    ),
                 );
                 if cfg.map(|c| c.metadata_store.enabled).unwrap_or(false) {
                     app = app.nest(

@@ -16,7 +16,9 @@ pub mod sync_import;
 
 pub use api_v1::{ingest_api_v1_router, ingest_api_v1_router_unconfigured};
 pub use metadata_api::{metadata_api_router, metadata_api_router_disabled};
-pub use sync_api::{sync_api_router, sync_api_router_unconfigured};
+pub use sync_api::{
+    sync_api_router, sync_api_router_configured, sync_api_router_unconfigured, ExportSettings,
+};
 
 use axum::{
     extract::{Extension, Multipart, Query, State},
