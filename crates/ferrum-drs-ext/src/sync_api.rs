@@ -92,6 +92,7 @@ pub fn sync_api_router(state: Arc<AppState>) -> Router {
     Router::new()
         .route("/status", get(get_sync_status))
         .route("/enqueue", post(post_sync_enqueue))
+        .route("/import", post(crate::sync_import::post_sync_import))
         .with_state(state)
 }
 
@@ -108,4 +109,5 @@ pub fn sync_api_router_unconfigured() -> Router {
     Router::new()
         .route("/status", get(no))
         .route("/enqueue", post(no))
+        .route("/import", post(no))
 }

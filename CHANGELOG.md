@@ -4,6 +4,11 @@ All notable changes to this project will be documented in this file. The format 
 
 ## [Unreleased]
 
+### Added
+
+- **Uploads in the provenance graph (P2).** Every upload is an `ingest` node with an `ingested` edge to its object: who sent it (subject, team), when, over which channel (`api`, `ui` when a form says `channel=ui`, `api_chunked`, `ont`, `edge_sync`, `usb_import`, `path_import`, `url_register`, `api_register`), the file name, the field node it came from (`origin`) and, when given, where the sample came from (form field `sample_origin`, a JSON object; ONT runs fill it from their collection data). New `[ingest] require_sample_origin` (workspace ids or `"*"`) makes `sample_origin` mandatory for those uploads. Upstream lineage of any object now reaches its uploads. Needs the Postgres provenance store; SQLite edge nodes record nothing here (tests `ingest_node` with `FERRUM_TEST_DATABASE_URL`, `ingest_provenance`).
+- **USB import on the hub (A8).** `POST /api/v1/sync/import` (admin) reads a bundle from `ferrum sync export`: every object passes the normal upload path with its manifest SHA-256 checked on the plaintext (Crypt4GH objects opened with the hub key), gets an ingest node `usb_import` with its `origin` and a residency entry `sneakernet_imported`. A mismatching object is reported and skipped; the rest import. See `docs/FIELD-SYNC-QUEUE.md`.
+
 ### Changed
 
 - **Pins: published v0.5.9 images.** Demo Compose `:v0.5.9-full-infra` and UI `:v0.5.9` by digest, Helm chart 0.5.9, `.env.example` `FERRUM_VERSION=v0.5.9`, BUILDING-BLOCKS examples.

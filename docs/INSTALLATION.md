@@ -324,6 +324,7 @@ The edge profile listens on `127.0.0.1:8080` when neither a config file nor `FER
 | `[ingest]` | `default_encrypt_upload` | bool | **true** | Crypt4GH on multipart upload when the client omits `encrypt` (ADR-041, [CRYPT4GH.md](CRYPT4GH.md#encryption-at-rest-is-the-default)). `false` stores such uploads as plaintext and logs a warning at start |
 | | `max_upload_bytes` | u64 (optional) | — | Max upload size; unset or `0` → 1 GiB |
 | | `content_check` | `off` \| `warn` \| `quarantine` \| `reject` | `warn` | Is an upload what its name or MIME type says? `warn` stores it and records the finding, `quarantine` withholds its bytes until an admin releases it, `reject` refuses it with 422 ([INGEST-LAB-KIT.md](INGEST-LAB-KIT.md#content-check-at-ingest)) |
+| | `require_sample_origin` | list of workspace ids, or `"*"` | `[]` | Uploads into these workspaces must carry `sample_origin` (a JSON object: `sample_id`, `collected_by`, `collected_at`, `location` or `source`); kept on the object and in its ingest node in the provenance graph |
 | `[logging]` | `level` | string | `info` | Log level |
 | `[outbreak]` | `enabled` | bool | false | Enable Outbreak Mode API and emergency Beacon/DRS policy ([OUTBREAK-MODE.md](OUTBREAK-MODE.md)) |
 | | `policies` | array | — | Named policies: `trigger_pathogen`, `emergency_recipients`, `access_level`, … |
@@ -365,6 +366,7 @@ Outbreak Mode is **off by default** (`[outbreak] enabled = false`). When enabled
 | `FERRUM_ENCRYPTION__GENERATE_NODE_KEY` | `true` | Create the node key on first start when none exists and no object is encrypted to it; never replaces a key |
 | `FERRUM_INGEST__MAX_UPLOAD_BYTES` | — | Same as `[ingest].max_upload_bytes` |
 | `FERRUM_INGEST__CONTENT_CHECK` | `warn` | Same as `[ingest].content_check` |
+| `FERRUM_INGEST__REQUIRE_SAMPLE_ORIGIN` | — | Same as `[ingest].require_sample_origin`, comma-separated |
 | `FERRUM_POSIX_IO_THREADS` | `32` | Size of the dedicated Rayon pool for blocking POSIX filesystem work (`ferrum-storage` local backend: put/delete/exists/size) and Crypt4GH on-disk key reads. Increase on HPC nodes with many concurrent local-object or decrypt workloads. |
 | `FERRUM_DRAIN_TIMEOUT_SECS` | `300` | Gateway graceful shutdown: max seconds to wait for in-flight DRS stream responses after SIGTERM/Ctrl+C before the process exits. |
 

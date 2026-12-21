@@ -11,6 +11,8 @@ use time::OffsetDateTime;
 pub enum NodeType {
     DrsObject,
     WesRun,
+    /// One upload (P2): who sent which object, when, over which channel.
+    Ingest,
 }
 
 impl NodeType {
@@ -18,6 +20,7 @@ impl NodeType {
         match self {
             NodeType::DrsObject => "drs_object",
             NodeType::WesRun => "wes_run",
+            NodeType::Ingest => "ingest",
         }
     }
 }
@@ -27,6 +30,7 @@ impl std::str::FromStr for NodeType {
     fn from_str(s: &str) -> std::result::Result<Self, Self::Err> {
         Ok(match s {
             "wes_run" => NodeType::WesRun,
+            "ingest" => NodeType::Ingest,
             _ => NodeType::DrsObject,
         })
     }
@@ -40,6 +44,8 @@ pub enum EdgeType {
     Input,
     Output,
     DerivedFrom,
+    /// An upload brought an object into this node (ingest → drs_object).
+    Ingested,
 }
 
 impl EdgeType {
@@ -48,6 +54,7 @@ impl EdgeType {
             EdgeType::Input => "input",
             EdgeType::Output => "output",
             EdgeType::DerivedFrom => "derived_from",
+            EdgeType::Ingested => "ingested",
         }
     }
 }
@@ -58,6 +65,7 @@ impl std::str::FromStr for EdgeType {
         Ok(match s {
             "output" => EdgeType::Output,
             "derived_from" => EdgeType::DerivedFrom,
+            "ingested" => EdgeType::Ingested,
             _ => EdgeType::Input,
         })
     }
@@ -102,6 +110,97 @@ pub enum ProvenanceNode {
         #[serde(default, with = "crate::timefmt::serde_utc_opt")]
         created_at: Option<OffsetDateTime>,
     },
+    /// One upload (P2); the fields of [`IngestRecord`].
+    Ingest(IngestRecord),
+}
+
+/// How an object came into this node (P2).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+#[serde(rename_all = "snake_case")]
+pub enum IngestChannel {
+    /// Multipart upload over the API (`/api/v1/drs/ingest/file`).
+    Api,
+    /// The same upload, sent by a web interface that says so (`channel=ui`).
+    Ui,
+    /// Resumable upload in chunks.
+    ApiChunked,
+    /// Nanopore run (`/api/v1/ingest/ont`).
+    Ont,
+    /// An object pushed from an edge node (`already_encrypted`, ADR-041).
+    EdgeSync,
+    /// An object from a sneakernet bundle (`/api/v1/sync/import`).
+    UsbImport,
+    /// A file already on this node's storage, registered by path.
+    PathImport,
+    /// External storage or a URL registered without its bytes passing through Ferrum.
+    UrlRegister,
+    /// Object metadata created over the API without bytes.
+    ApiRegister,
+}
+
+impl IngestChannel {
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            IngestChannel::Api => "api",
+            IngestChannel::Ui => "ui",
+            IngestChannel::ApiChunked => "api_chunked",
+            IngestChannel::Ont => "ont",
+            IngestChannel::EdgeSync => "edge_sync",
+            IngestChannel::UsbImport => "usb_import",
+            IngestChannel::PathImport => "path_import",
+            IngestChannel::UrlRegister => "url_register",
+            IngestChannel::ApiRegister => "api_register",
+        }
+    }
+}
+
+/// One upload, as recorded in the provenance graph (P2) and kept as the edge's metadata.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct IngestRecord {
+    /// Id of the ingest node.
+    pub id: String,
+    pub channel: IngestChannel,
+    /// Subject of the token that sent it (`None` = anonymous upload, where allowed).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub by: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub team: Option<String>,
+    /// RFC 3339 UTC.
+    pub at: String,
+    /// Node an edge sync or a sneakernet bundle came from, when it says.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub origin: Option<String>,
+    /// File name as sent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source_name: Option<String>,
+    /// Where the sample came from, as the uploader stated it (`sample_origin`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sample_origin: Option<serde_json::Value>,
+}
+
+impl IngestRecord {
+    pub fn new(channel: IngestChannel, by: Option<String>, team: Option<String>) -> Self {
+        Self {
+            id: ulid::Ulid::new().to_string(),
+            channel,
+            by,
+            team,
+            at: crate::timefmt::WireTime::wire_rfc3339(&time::OffsetDateTime::now_utc()),
+            origin: None,
+            source_name: None,
+            sample_origin: None,
+        }
+    }
+
+    fn label(&self) -> String {
+        format!(
+            "{} by {}",
+            self.channel.as_str(),
+            self.by.as_deref().unwrap_or("anonymous")
+        )
+    }
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -133,6 +232,10 @@ impl ProvenanceGraph {
                         .unwrap_or(id);
                     (node_id(&NodeType::WesRun, id), lbl.replace('"', "'"))
                 }
+                ProvenanceNode::Ingest(r) => (
+                    node_id(&NodeType::Ingest, &r.id),
+                    r.label().replace('"', "'"),
+                ),
             };
             lines.push(format!("  {}[\"{}\"]", id, label));
         }
@@ -174,6 +277,11 @@ impl ProvenanceGraph {
                         "ellipse",
                     )
                 }
+                ProvenanceNode::Ingest(r) => (
+                    node_id(&NodeType::Ingest, &r.id),
+                    r.label().replace('"', "\\\""),
+                    "note",
+                ),
             };
             lines.push(format!("  {} [label=\"{}\", shape={}];", id, label, shape));
         }
@@ -218,6 +326,9 @@ impl ProvenanceGraph {
                             .to_string(),
                         "wes_run",
                     ),
+                    ProvenanceNode::Ingest(r) => {
+                        (node_id(&NodeType::Ingest, &r.id), r.label(), "ingest")
+                    }
                 };
                 serde_json::json!({
                     "data": { "id": id, "label": label, "type": node_type }
