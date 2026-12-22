@@ -79,6 +79,44 @@ Each peer gets a Beacon v2 request body: `POST <beacon_endpoint>/g_variants` (fa
 
 Configure `service_token` per peer for Bearer authentication. Open-access public Beacons can omit the token.
 
+### Trusting more than one broker (N2)
+
+A node in another country has its own identity provider. Without this it would have to
+send its researchers to the first node's broker, which is exactly the dependency a
+federation is meant to avoid. A node therefore trusts further Passport issuers beside
+`FERRUM_AUTH__ISSUER`, each with **its own** JWKS:
+
+```toml
+[auth]
+issuer = "https://broker.de.example"
+jwks_url = "https://broker.de.example/jwks.json"
+
+[[auth.trusted_issuers]]
+issuer = "https://broker.za.example"
+jwks_url = "https://broker.za.example/jwks.json"
+```
+
+or, where configuration comes from the environment:
+
+```bash
+FERRUM_AUTH__TRUSTED_ISSUERS="https://broker.za.example=https://broker.za.example/jwks.json"
+```
+
+Pairs are separated by commas or whitespace, and split on the first `=` so a JWKS URL may
+carry a query string.
+
+What this does not change:
+
+- **Keys are never shared.** Each issuer is verified against the JWKS it names. An entry
+  without both halves, or with a JWKS that is not an `http(s)` URL, is dropped with a
+  warning — a local file path will not do.
+- **The audience check still applies**, to every issuer alike.
+- **The primary issuer is not trusted twice**, and a repeated entry falls away.
+- An issuer that is not on the list is refused as before.
+
+Trusting an issuer means trusting whom it calls a researcher. Add one when the other node
+is a partner whose account handling you know, not because a token from it arrived.
+
 ## Residency audit
 
 Each successful peer fan-out appends a `peer_query_sent` entry to the [data residency audit log](DATA-RESIDENCY-AUDIT.md).

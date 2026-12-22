@@ -389,6 +389,8 @@ pub struct AuthMiddlewareConfig {
     pub visa_issuer: Option<String>,
     /// JWKS URL for [`Self::visa_issuer`] (Visa Registry `/jwks.json`).
     pub visa_jwks_url: Option<String>,
+    /// N2: further Passport issuers this node trusts, each with its own JWKS.
+    pub trusted_issuers: Vec<crate::config::TrustedIssuer>,
     /// Optional ADR-032 sink for `authorization_denied` residency events (set by the gateway).
     pub denied_audit: Option<Arc<dyn crate::DeniedAccessSink>>,
 }
@@ -424,6 +426,29 @@ impl AuthMiddlewareConfig {
             .clone()
             .or_else(|| std::env::var("FERRUM_AUTH__VISA_JWKS_URL").ok())
             .filter(|s| !s.is_empty());
+        // N2: the file's list, plus any from the environment. An unusable entry is dropped
+        // by parse_trusted_issuers with a warning; the primary issuer is never duplicated.
+        let mut trusted_issuers: Vec<crate::config::TrustedIssuer> = cfg
+            .trusted_issuers
+            .iter()
+            .filter(|t| t.is_usable())
+            .cloned()
+            .collect();
+        if let Ok(raw) = std::env::var("FERRUM_AUTH__TRUSTED_ISSUERS") {
+            trusted_issuers.extend(crate::config::parse_trusted_issuers(&raw));
+        }
+        let primary = issuer
+            .as_deref()
+            .map(|i| i.trim_end_matches('/').to_string())
+            .unwrap_or_default();
+        let mut seen: std::collections::HashSet<String> = std::collections::HashSet::new();
+        trusted_issuers.retain(|t| {
+            let iss = t.normalized_issuer();
+            if iss == primary {
+                return false;
+            }
+            seen.insert(iss)
+        });
         Self {
             // An empty secret is no secret: `FERRUM_AUTH__JWT_SECRET=` (e.g. `${VAR:-}` in
             // Compose) must not turn on HS256 with an empty key.
@@ -449,6 +474,7 @@ impl AuthMiddlewareConfig {
             external_mode: cfg.is_external(),
             visa_issuer,
             visa_jwks_url,
+            trusted_issuers,
             denied_audit: None,
         }
     }
@@ -468,6 +494,7 @@ impl AuthMiddlewareConfig {
             use_clearinghouse: false,
             audience: None,
             external_mode: false,
+            trusted_issuers: Vec::new(),
             visa_issuer: None,
             visa_jwks_url: None,
             denied_audit: None,
@@ -489,6 +516,7 @@ impl AuthMiddlewareConfig {
             use_clearinghouse: false,
             audience: None,
             external_mode: false,
+            trusted_issuers: Vec::new(),
             visa_issuer: None,
             visa_jwks_url: None,
             denied_audit: None,
@@ -516,6 +544,7 @@ impl AuthMiddlewareConfig {
                 .ok()
                 .filter(|s| !s.is_empty()),
             external_mode: false,
+            trusted_issuers: Vec::new(),
             visa_issuer: std::env::var("FERRUM_AUTH__VISA_ISSUER")
                 .ok()
                 .filter(|s| !s.is_empty()),
@@ -727,8 +756,11 @@ async fn decode_jwt_or_passport(
         let mut validation = Validation::new(Algorithm::HS256);
         validation.algorithms = vec![Algorithm::HS256];
         validation.validate_exp = true;
-        if let Some(ref iss) = cfg.issuer {
-            validation.iss = Some(HashSet::from([iss.clone()]));
+        // HS256 is a shared secret, so a second issuer only means a second name on the
+        // same key; it is accepted here for symmetry with the JWKS path.
+        let issuers = accepted_issuers(cfg);
+        if !issuers.is_empty() {
+            validation.iss = Some(issuers.iter().cloned().collect::<HashSet<_>>());
         }
         apply_audience(&mut validation, cfg);
         let data = decode::<PassportClaims>(token, &key, &validation)?;
@@ -1013,6 +1045,23 @@ fn peek_jwt_claim_string_array(token: &str, claim: &str) -> Option<Vec<String>> 
     }
 }
 
+/// Every `iss` this node accepts: the configured issuer and the trusted issuers of N2,
+/// each without a trailing slash. Empty = accept any issuer, which is the behaviour of a
+/// node with no issuer configured and is left as it was.
+fn accepted_issuers(cfg: &AuthMiddlewareConfig) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    if let Some(iss) = cfg.issuer.as_deref().filter(|s| !s.is_empty()) {
+        out.push(iss.trim_end_matches('/').to_string());
+    }
+    for extra in &cfg.trusted_issuers {
+        let iss = extra.normalized_issuer();
+        if !iss.is_empty() && !out.contains(&iss) {
+            out.push(iss);
+        }
+    }
+    out
+}
+
 fn apply_audience(validation: &mut Validation, cfg: &AuthMiddlewareConfig) {
     if let Some(ref aud) = cfg.audience {
         validation.set_audience(&[aud.as_str()]);
@@ -1028,8 +1077,9 @@ fn passport_decode_validation(alg: Algorithm, cfg: &AuthMiddlewareConfig) -> Val
     // Exactly the header's algorithm (already limited to RS256/ES256 above): jsonwebtoken 12
     // refuses a list that holds an algorithm of another key family than the JWK.
     validation.algorithms = vec![alg];
-    if let Some(iss) = cfg.issuer.as_deref() {
-        validation.set_issuer(&[iss.trim_end_matches('/')]);
+    let issuers = accepted_issuers(cfg);
+    if !issuers.is_empty() {
+        validation.set_issuer(&issuers);
     }
     apply_audience(&mut validation, cfg);
     validation
@@ -1116,6 +1166,13 @@ async fn clearinghouse_for_cfg(
             && viss != issuer.trim_end_matches('/')
         {
             brokers.push(TrustedBroker::new(viss, vjwks));
+        }
+    }
+    // N2: a Passport from another node's broker is verified against that broker's own keys.
+    for extra in &cfg.trusted_issuers {
+        let iss = extra.normalized_issuer();
+        if iss != issuer.trim_end_matches('/') && !brokers.iter().any(|b| b.issuer == iss) {
+            brokers.push(TrustedBroker::new(iss, extra.jwks_url.trim().to_string()));
         }
     }
 
@@ -1359,6 +1416,16 @@ async fn decode_passport_visas_clearinghouse(
                 && (vjwks.starts_with("http://") || vjwks.starts_with("https://"))
             {
                 trusted.push(TrustedBroker::new(viss, vjwks));
+            }
+        }
+        // N2: the same list the middleware trusts, so a visa from another node's broker is
+        // verified here too instead of being dropped as unverifiable.
+        if let Ok(raw) = std::env::var("FERRUM_AUTH__TRUSTED_ISSUERS") {
+            for extra in crate::config::parse_trusted_issuers(&raw) {
+                let iss = extra.normalized_issuer();
+                if !trusted.iter().any(|b| b.issuer == iss) {
+                    trusted.push(TrustedBroker::new(iss, extra.jwks_url.trim().to_string()));
+                }
             }
         }
 
@@ -1799,6 +1866,7 @@ mod jwks_discovery_tests {
             use_clearinghouse: false,
             audience: None,
             external_mode: true,
+            trusted_issuers: Vec::new(),
             visa_issuer: None,
             visa_jwks_url: None,
             denied_audit: None,
@@ -1903,5 +1971,97 @@ mod jwks_discovery_tests {
         let mut builtin = external_cfg(&server.uri(), None);
         builtin.external_mode = false;
         assert!(fetch_jwks_cached(&builtin, true).await.is_err());
+    }
+}
+
+#[cfg(test)]
+mod trusted_issuer_tests {
+    use super::*;
+    use crate::config::{parse_trusted_issuers, AuthConfig, TrustedIssuer};
+
+    fn issuer(iss: &str, jwks: &str) -> TrustedIssuer {
+        TrustedIssuer {
+            issuer: iss.into(),
+            jwks_url: jwks.into(),
+        }
+    }
+
+    #[test]
+    fn a_pair_needs_both_halves_and_a_fetchable_jwks() {
+        assert!(issuer(
+            "https://broker.za.example",
+            "https://broker.za.example/jwks.json"
+        )
+        .is_usable());
+        assert!(!issuer("https://broker.za.example", "").is_usable());
+        assert!(!issuer("", "https://broker.za.example/jwks.json").is_usable());
+        // A file path is not fetched here: an issuer never borrows another's keys by
+        // pointing at something this node happens to have lying about.
+        assert!(!issuer("https://broker.za.example", "/etc/ferrum/jwks.json").is_usable());
+    }
+
+    #[test]
+    fn the_environment_list_takes_pairs_and_drops_the_rest() {
+        let parsed = parse_trusted_issuers(
+            "https://a.example=https://a.example/jwks.json, nonsense ,\n\
+             https://b.example=https://b.example/keys?v=2",
+        );
+        assert_eq!(parsed.len(), 2, "{parsed:?}");
+        assert_eq!(parsed[0].issuer, "https://a.example");
+        // Split on the first '=' only: a query string may hold one.
+        assert_eq!(parsed[1].jwks_url, "https://b.example/keys?v=2");
+    }
+
+    #[test]
+    fn the_primary_issuer_is_not_trusted_twice_and_duplicates_fall_away() {
+        let cfg = AuthConfig {
+            issuer: Some("https://broker.de.example/".into()),
+            trusted_issuers: vec![
+                issuer(
+                    "https://broker.de.example",
+                    "https://broker.de.example/jwks.json",
+                ),
+                issuer(
+                    "https://broker.za.example",
+                    "https://broker.za.example/jwks.json",
+                ),
+                issuer(
+                    "https://broker.za.example/",
+                    "https://broker.za.example/jwks.json",
+                ),
+            ],
+            ..Default::default()
+        };
+        let mw = AuthMiddlewareConfig::from_crate_config(&cfg);
+        assert_eq!(mw.trusted_issuers.len(), 1, "{:?}", mw.trusted_issuers);
+        assert_eq!(mw.trusted_issuers[0].issuer, "https://broker.za.example");
+    }
+
+    #[test]
+    fn both_brokers_are_accepted_and_nothing_else_is() {
+        let cfg = AuthConfig {
+            issuer: Some("https://broker.de.example".into()),
+            trusted_issuers: vec![issuer(
+                "https://broker.za.example/",
+                "https://broker.za.example/jwks.json",
+            )],
+            ..Default::default()
+        };
+        let mw = AuthMiddlewareConfig::from_crate_config(&cfg);
+        let accepted = accepted_issuers(&mw);
+        assert_eq!(
+            accepted,
+            vec![
+                "https://broker.de.example".to_string(),
+                "https://broker.za.example".to_string()
+            ]
+        );
+        assert!(!accepted.iter().any(|i| i == "https://broker.evil.example"));
+    }
+
+    #[test]
+    fn a_node_without_a_configured_issuer_keeps_its_old_behaviour() {
+        let mw = AuthMiddlewareConfig::from_crate_config(&AuthConfig::default());
+        assert!(accepted_issuers(&mw).is_empty());
     }
 }
