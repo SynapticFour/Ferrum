@@ -5,6 +5,14 @@ All notable changes to this project will be documented in this file. The format 
 ## [Unreleased]
 
 ### Added
+- A node can trust more than one Passport issuer (N2): `[[auth.trusted_issuers]]` in the
+  config, or `FERRUM_AUTH__TRUSTED_ISSUERS="iss=jwks_url,…"`. Each issuer is verified
+  against its own JWKS — keys are never shared, an entry without both halves or with a
+  JWKS that is not http(s) is dropped with a warning, the audience check applies to every
+  issuer, and the primary issuer is not trusted twice. A second node in another country
+  can now run its own broker instead of hanging on the first node's. See docs/FEDERATION.md.
+
+### Added
 - `ferrum submission list|check|package`: submission packages driven by profiles under
   `profiles/submission/`, data rather than code, each naming the specification it was
   written from and the day it was read. `check` says what an archive would refuse before

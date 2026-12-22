@@ -964,6 +964,17 @@ pub struct AuthConfig {
     /// JWKS for [`Self::visa_issuer`]. Env: `FERRUM_AUTH__VISA_JWKS_URL`.
     #[serde(default)]
     pub visa_jwks_url: Option<String>,
+    /// N2: further Passport issuers this node trusts, besides [`Self::issuer`]. A node in
+    /// one country has to take tokens from the broker of another: without this, a second
+    /// node hangs on the first node's broker, and an institute cannot run its own.
+    ///
+    /// Each entry brings its own JWKS URL. Keys are never shared between issuers, an entry
+    /// without both is ignored, and the audience check applies to every issuer alike.
+    ///
+    /// Env: `FERRUM_AUTH__TRUSTED_ISSUERS`, as `issuer=jwks_url` pairs separated by commas
+    /// or whitespace, e.g. `https://broker.za.example=https://broker.za.example/jwks.json`.
+    #[serde(default)]
+    pub trusted_issuers: Vec<TrustedIssuer>,
     /// Optional ADS introspection URL for controlled-access decisions (ga4gh-infra).
     #[serde(default)]
     pub ads_url: Option<String>,
@@ -975,6 +986,58 @@ pub struct AuthConfig {
     pub max_token_age_hours: u32,
 }
 
+/// One more Passport issuer a node trusts (N2), with the keys to check it by.
+#[derive(Debug, Clone, Default, Deserialize, PartialEq, Eq)]
+pub struct TrustedIssuer {
+    /// The `iss` of tokens from this broker, e.g. `https://broker.za.example`.
+    pub issuer: String,
+    /// Where that broker publishes its keys. An issuer never borrows another's JWKS.
+    pub jwks_url: String,
+}
+
+impl TrustedIssuer {
+    /// Usable only with both halves, and a JWKS that is fetched over http(s).
+    pub fn is_usable(&self) -> bool {
+        let issuer = self.issuer.trim();
+        let jwks = self.jwks_url.trim();
+        !issuer.is_empty()
+            && !jwks.is_empty()
+            && (jwks.starts_with("https://") || jwks.starts_with("http://"))
+    }
+
+    /// `iss` as it is compared: without a trailing slash.
+    pub fn normalized_issuer(&self) -> String {
+        self.issuer.trim().trim_end_matches('/').to_string()
+    }
+}
+
+/// `FERRUM_AUTH__TRUSTED_ISSUERS`: `issuer=jwks_url` pairs, separated by commas or
+/// whitespace. An entry that is not a usable pair is dropped, loudly.
+pub fn parse_trusted_issuers(raw: &str) -> Vec<TrustedIssuer> {
+    raw.split([',', '\n', '\t', ' '])
+        .map(str::trim)
+        .filter(|part| !part.is_empty())
+        .filter_map(|part| {
+            // Split on the first '=' only: a JWKS URL may hold one in its query.
+            let (issuer, jwks_url) = part.split_once('=')?;
+            let candidate = TrustedIssuer {
+                issuer: issuer.trim().to_string(),
+                jwks_url: jwks_url.trim().to_string(),
+            };
+            if candidate.is_usable() {
+                Some(candidate)
+            } else {
+                tracing::warn!(
+                    entry = %part,
+                    "FERRUM_AUTH__TRUSTED_ISSUERS: not an issuer=https://…/jwks.json pair; ignored"
+                );
+                None
+            }
+        })
+        .collect()
+}
+
+/// Authentication backend selection.
 /// Authentication backend selection.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Deserialize)]
 #[serde(rename_all = "lowercase")]
