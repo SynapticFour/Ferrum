@@ -271,6 +271,8 @@ Basecalling runs **externally** (Dorado/Guppy). Ferrum stores the uploaded bytes
 
 [`tools/workflows/ont-qc.wdl`](../tools/workflows/ont-qc.wdl) echoes fixed strings (`mean_qscore=12.5`, `read_count=10000`, `n50=15000`) and a curl line. It does not run NanoStat or NanoPlot.
 
+[`tools/workflows/amr-profile.wdl`](../tools/workflows/amr-profile.wdl) is different: it runs NCBI AMRFinderPlus for real, from a digest-pinned image that carries its own database (4.2.7 with database 2026-10-29.1), so the run needs no network. It reports resistance, stress and virulence genes, and with an organism group the point mutations known for that organism. It does not fetch the DRS object, does not register the result, and does not write `pathogen_annotations`: a finding becomes an `amrGene` filter only when an operator records it. State the software version and the database version in anything published from it. Measured with half a core on a shared x86 server, on INSDC assemblies of 1.2 to 1.7 MB (22 Dec 2026): 164 s for Salmonella Typhi, 218 s for Klebsiella pneumoniae, 619 s for Vibrio cholerae (translated search). Nothing was measured on a Raspberry Pi.
+
 See [INGEST-LAB-KIT.md](INGEST-LAB-KIT.md#ont-nanopore-ingestion).
 
 ## Multi-Pathogen Surveillance
