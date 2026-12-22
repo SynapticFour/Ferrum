@@ -1,0 +1,272 @@
+# SPDX-License-Identifier: Apache-2.0
+#
+# EXPERIMENTAL. Read this before using it.
+#
+# Africa CDC's continental platform for pathogen genomes is AGARI (African Genomic Archive
+# for Response and Insight), run with ASLM. AGARI validates each submission against its own
+# pathogen-specific template, downloadable as a spreadsheet from its site, and those
+# templates come out of the Africa CDC / ASLM / PHA4GE collaboration. The spreadsheet is
+# the authority, and it is not a machine-readable specification we can follow from here.
+#
+# So this profile is written from the published Klebsiella genome metadata standard that
+# the same collaboration builds on, field names, statuses and restricted vocabularies as
+# that standard writes them. It is a close relative of AGARI's Klebsiella template, not a
+# copy of it. Before a real submission: download AGARI's template, compare the columns,
+# and change this file where they differ. A profile is one TOML file for exactly that
+# reason.
+
+id = "africa-cdc-klebsiella"
+archive = "Africa CDC / ASLM AGARI (Klebsiella)"
+title = "Klebsiella isolate metadata for the African Genomic Archive — experimental"
+status = "experimental"
+
+notes = [
+  "EXPERIMENTAL: field names follow the published Klebsiella genome metadata standard, not a downloaded AGARI template. Compare it against the template from the AGARI site before submitting.",
+  "AGARI's own templates are spreadsheets, one per pathogen (SARS-CoV-2, Klebsiella, Cholera, Mpox, Malaria); this profile covers Klebsiella only.",
+  "Either a run accession or an assembly accession must be there; the standard asks for one of them.",
+  "Country and Travel country take the INSDC country list, Host the NCBI taxonomy and Host disease MeSH. This profile checks that a value is present, not that it is in those vocabularies.",
+  "Ferrum builds the file. Submitting it, and agreeing to the platform's data use terms, stays with the laboratory.",
+]
+
+[source]
+url = "https://github.com/klebgenomics/Klebsiella-genome-metadata"
+retrieved = "2026-11-10"
+section = "Isolate metadata fields; Sampling fields"
+
+[[files]]
+name = "klebsiella-isolates.tsv"
+kind = "table"
+separator = "\t"
+one_of = [["Run accession", "Assembly accession"]]
+
+# --- Accessions ------------------------------------------------------------------------
+
+[[files.fields]]
+name = "Project accession"
+from = "submission.project_accession"
+required = true
+
+[[files.fields]]
+name = "Sample accession"
+from = "sample.accession"
+required = true
+
+[[files.fields]]
+name = "Run accession"
+from = "run.accession"
+note = "recommended; one of run or assembly accession is needed"
+
+[[files.fields]]
+name = "Experiment accession"
+from = "experiment.accession"
+
+[[files.fields]]
+name = "Secondary sample accession"
+from = "sample.secondary_accession"
+
+[[files.fields]]
+name = "Assembly accession"
+from = "assembly.accession"
+
+[[files.fields]]
+name = "Secondary assembly accession"
+from = "assembly.secondary_accession"
+
+# --- The isolate -----------------------------------------------------------------------
+
+[[files.fields]]
+name = "Genome source"
+from = "isolate.genome_source"
+required = true
+allowed = ["Isolate WGS", "MAG", "Unknown"]
+
+[[files.fields]]
+name = "Isolate name"
+from = "isolate.name"
+required = true
+
+[[files.fields]]
+name = "Isolate alias"
+from = "isolate.alias"
+
+[[files.fields]]
+name = "Collection year"
+from = "isolate.collection_year"
+required = true
+
+[[files.fields]]
+name = "Collection month"
+from = "isolate.collection_month"
+
+[[files.fields]]
+name = "Collection day"
+from = "isolate.collection_day"
+
+[[files.fields]]
+name = "Country"
+from = "isolate.country"
+required = true
+note = "from the INSDC country list"
+
+[[files.fields]]
+name = "City or region"
+from = "isolate.city_or_region"
+required = true
+
+[[files.fields]]
+name = "Isolate source"
+from = "isolate.source"
+required = true
+
+[[files.fields]]
+name = "Source type"
+from = "isolate.source_type"
+required = true
+note = "a restricted list in the standard; this profile checks only that it is filled in"
+
+# --- Host ------------------------------------------------------------------------------
+
+[[files.fields]]
+name = "Host"
+from = "host.taxon"
+required = true
+note = "NCBI Taxonomy, e.g. Homo sapiens"
+
+[[files.fields]]
+name = "Host tissue sampled"
+from = "host.tissue"
+required_if = { from = "host.associated", equals = "yes" }
+
+[[files.fields]]
+name = "Infection"
+from = "host.infection"
+required_if = { from = "host.associated", equals = "yes" }
+allowed = ["Infection", "Colonisation", "Unknown"]
+
+[[files.fields]]
+name = "Host disease"
+from = "host.disease"
+required_if = { from = "host.infection", equals = "Infection" }
+note = "MeSH term"
+
+[[files.fields]]
+name = "Infection outcome"
+from = "host.infection_outcome"
+
+[[files.fields]]
+name = "Infection severity"
+from = "host.infection_severity"
+
+[[files.fields]]
+name = "Host age group"
+from = "host.age_group"
+
+[[files.fields]]
+name = "Host sex"
+from = "host.sex"
+
+[[files.fields]]
+name = "Travel associated"
+from = "host.travel_associated"
+
+[[files.fields]]
+name = "Travel country"
+from = "host.travel_country"
+
+# --- Repeats ---------------------------------------------------------------------------
+
+[[files.fields]]
+name = "Repeat isolate status"
+from = "isolate.repeat_status"
+required = true
+allowed = ["Primary isolate", "Repeat isolate"]
+
+[[files.fields]]
+name = "Primary isolate name"
+from = "isolate.primary_name"
+required_if = { from = "isolate.repeat_status", equals = "Repeat isolate" }
+
+[[files.fields]]
+name = "Repeat sequence status"
+from = "sequence.repeat_status"
+required = true
+allowed = ["Primary sequence", "Repeat sequence"]
+
+[[files.fields]]
+name = "Primary sequence name"
+from = "sequence.primary_name"
+required_if = { from = "sequence.repeat_status", equals = "Repeat sequence" }
+
+# --- Who did what ----------------------------------------------------------------------
+
+[[files.fields]]
+name = "Sample collected by"
+from = "submission.collected_by"
+required = true
+
+[[files.fields]]
+name = "Sequenced by"
+from = "submission.sequenced_by"
+required = true
+
+[[files.fields]]
+name = "Sequence submitted by"
+from = "submission.submitted_by"
+required = true
+
+[[files.fields]]
+name = "Data custodian organisation name"
+from = "submission.custodian"
+required = true
+
+[[files.fields]]
+name = "Lab contact"
+from = "submission.lab_contact"
+required = true
+
+# --- How the isolates were chosen ------------------------------------------------------
+
+[[files.fields]]
+name = "Purpose of sampling"
+from = "sampling.purpose"
+required = true
+
+[[files.fields]]
+name = "Study population"
+from = "sampling.study_population"
+required = true
+
+[[files.fields]]
+name = "Target epi"
+from = "sampling.target_epi"
+required = true
+
+[[files.fields]]
+name = "Selected by clinical phenotype"
+from = "sampling.selected_by_clinical_phenotype"
+required_if = { from = "sampling.target_epi", equals = "Host infection" }
+
+[[files.fields]]
+name = "Selected clinical phenotype"
+from = "sampling.selected_clinical_phenotype"
+required_if = { from = "sampling.selected_by_clinical_phenotype", equals = "Selected by clinical phenotype" }
+
+[[files.fields]]
+name = "Selected by organism trait"
+from = "sampling.selected_by_organism_trait"
+required = true
+
+[[files.fields]]
+name = "Selected organism trait"
+from = "sampling.selected_organism_trait"
+required_if = { from = "sampling.selected_by_organism_trait", equals = "Selected by organism trait" }
+
+[[files.fields]]
+name = "Sampling period start"
+from = "sampling.period_start"
+note = "ISO date"
+
+[[files.fields]]
+name = "Sampling period end"
+from = "sampling.period_end"
+note = "ISO date"

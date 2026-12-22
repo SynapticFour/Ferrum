@@ -17,7 +17,9 @@ pub mod profile;
 
 pub use build::{build, Package};
 pub use check::{check, Issue, Report, Severity};
-pub use profile::{built_in, read, Field, FileKind, FileSpec, Profile, Sequence, Source};
+pub use profile::{
+    built_in, read, Condition, Field, FileKind, FileSpec, Profile, Sequence, Source,
+};
 
 use thiserror::Error;
 

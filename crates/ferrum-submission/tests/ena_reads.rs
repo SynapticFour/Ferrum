@@ -189,3 +189,21 @@ fn every_built_in_profile_names_the_specification_it_came_from() {
         }
     }
 }
+
+/// `notes` once stood after `[source]` in both shipped profiles, which made it a key of
+/// that table; serde dropped it without a word and no submitter ever saw the notes.
+#[test]
+fn every_built_in_profile_still_carries_its_notes() {
+    for (id, profile) in built_in() {
+        assert!(
+            !profile.notes.is_empty(),
+            "{id}: notes are gone — is `notes` below a [table] header in the TOML?"
+        );
+    }
+    let report = check(&profile(), &[complete()]);
+    assert!(
+        report.notes.iter().any(|n| n.contains("Webin-CLI")),
+        "the report shows the profile's notes: {:?}",
+        report.notes
+    );
+}
