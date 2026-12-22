@@ -4,6 +4,10 @@ All notable changes to this project will be documented in this file. The format 
 
 ## [Unreleased]
 
+## [0.5.11] - 2026-12-22
+
+Tag `v0.5.11`. FASTA slices for pathogen assemblies (F4): `GET /api/v1/drs/objects/{id}/sequence` returns a region of a FASTA object by sequence name, `start` and `end` (0-based, half-open, as in htsget and refget), or the object's sequence index when no name is given; objects stored as Crypt4GH, which is the default, are read through the node's plaintext view, and the stored SHA-256, the plaintext's, is verified on serve. The object is read in memory, so it is capped (64 MiB stored and unpacked, 10 M bases a slice) and a human-genome-sized FASTA is out of scope; a roadmap note in `docs/AFRICA-DEPLOYMENT.md` records what ranged slices would need. htsget region tickets are now proved for a pathogen contig, not only for `chr*`. A WES template that runs a real tool, `tools/workflows/amr-profile.wdl`: AMRFinderPlus from a digest-pinned image whose own database travels with it, so the run needs no network. No migration.
+
 ### Added
 
 - **FASTA slices: `GET /api/v1/drs/objects/{id}/sequence` (F4).** A region of a FASTA object by sequence name, `start` and `end`, 0-based and half-open as in htsget and refget, wrapped at `line_width` (0 for one line); without `name` the answer is the object's sequence index (every sequence with its length). htsget covers reads and variants only, so this is a Ferrum endpoint under `/api/v1/drs` (ADR-042). Gzip and bgzip objects are unpacked, because the catalog holds assemblies as INSDC publishes them; the object is read in memory, capped at 64 MiB stored and unpacked, and a slice at 10 M bases, with 413 and the cap in the message beyond that. The access check and the access log are the ones that guard the bytes themselves, and the stored SHA-256 is verified on serve. Objects that are Crypt4GH at rest, which is the default (ADR-041), are read through the node's plaintext view, the same one `/stream` and htsget use, so encryption at rest costs the caller nothing; a node with `encryption.crypt4gh_decrypt_stream = false` says so instead. See `docs/AFRICA-DEPLOYMENT.md`.
