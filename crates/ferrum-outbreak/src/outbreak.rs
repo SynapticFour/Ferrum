@@ -730,12 +730,14 @@ pub struct PathogenPackageRow {
     pub gisaid_metadata: Option<Value>,
 }
 
-fn gisaid_field(meta: Option<&Value>, key: &str, fallback: &str) -> String {
+/// What the laboratory recorded under `key`, or nothing. There is no fallback: a value
+/// Ferrum made up would travel to an archive as if a laboratory had written it down.
+fn gisaid_field(meta: Option<&Value>, key: &str) -> Option<String> {
     meta.and_then(|m| m.get(key))
         .and_then(|v| v.as_str())
+        .map(str::trim)
         .filter(|s| !s.is_empty())
-        .unwrap_or(fallback)
-        .to_string()
+        .map(str::to_string)
 }
 
 /// Same organism after normalization; no substring matching (see [`ferrum_core::organism`]).
@@ -838,18 +840,47 @@ fn recipient_matches(configured: &str, issuer: &str) -> bool {
 }
 
 /// Build GISAID EpiCoV-style submission archive (CSV + FASTA) from local FASTA bytes.
+///
+/// A column nobody recorded is written empty. Until 22 Dec 2026 this wrote `ONT` as the
+/// sequencing technology, `original` as the passage and `unknown` for age, gender and
+/// clade, for every entry and whatever the laboratory had actually recorded. A submission
+/// package that states a platform nobody wrote down is worse than one that leaves the
+/// column blank: only the blank can be noticed and filled in.
 pub fn build_gisaid_package(policy_name: &str, entries: &[GisaidEntry]) -> Result<Vec<u8>> {
+    /// A value as it goes into a comma-separated file: a comma or a line break in a
+    /// laboratory's own text must not shift every column after it.
+    fn cell(value: &str) -> String {
+        value
+            .replace([',', '\n', '\r'], " ")
+            .split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ")
+    }
     let mut csv = String::from(
         "submitter,virus name,type,passage details/history,collection date,location,host,patient age,gender,clade,sequencing technology\n",
     );
     let mut fasta = String::new();
-    for (i, e) in entries.iter().enumerate() {
-        csv.push_str(&format!(
-            "{},{},{},original,{},{},{},unknown,unknown,unknown,ONT\n",
-            e.submitting_lab, e.virus_name, e.organism, e.collection_date, e.location, e.host,
-        ));
-        fasta.push_str(&format!(">{}\n{}\n", e.virus_name, e.sequence));
-        let _ = i;
+    for e in entries {
+        let row = [
+            e.submitting_lab.as_str(),
+            e.virus_name.as_str(),
+            e.organism.as_str(),
+            e.passage.as_deref().unwrap_or_default(),
+            e.collection_date.as_str(),
+            e.location.as_str(),
+            e.host.as_str(),
+            e.patient_age.as_deref().unwrap_or_default(),
+            e.gender.as_deref().unwrap_or_default(),
+            e.clade.as_deref().unwrap_or_default(),
+            e.sequencing_technology.as_deref().unwrap_or_default(),
+        ]
+        .iter()
+        .map(|v| cell(v))
+        .collect::<Vec<_>>()
+        .join(",");
+        csv.push_str(&row);
+        csv.push('\n');
+        fasta.push_str(&format!(">{}\n{}\n", cell(&e.virus_name), e.sequence));
     }
     let enc = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
     let mut tar = tar::Builder::new(enc);
@@ -885,7 +916,7 @@ pub fn build_gisaid_package(policy_name: &str, entries: &[GisaidEntry]) -> Resul
     Ok(bytes)
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Default)]
 pub struct GisaidEntry {
     pub virus_name: String,
     pub organism: String,
@@ -896,26 +927,63 @@ pub struct GisaidEntry {
     pub submitting_lab_address: String,
     pub originating_lab: String,
     pub sequence: String,
+    /// The columns a laboratory may or may not have recorded. `None` is written as an
+    /// empty column; it is never filled in with a guess.
+    pub passage: Option<String>,
+    pub patient_age: Option<String>,
+    pub gender: Option<String>,
+    pub clade: Option<String>,
+    pub sequencing_technology: Option<String>,
 }
 
 impl GisaidEntry {
+    /// One entry from what the catalog holds. Every column the laboratory did not record
+    /// stays empty, the collection date included: a date Ferrum invented would be read at
+    /// the archive as the day the sample was taken.
     pub fn from_package_row(row: &PathogenPackageRow, index: usize, sequence: &str) -> Self {
         let meta = row.gisaid_metadata.as_ref();
+        let location = gisaid_field(meta, "location");
         Self {
-            virus_name: format!(
-                "hCoV-19/{}/{}",
-                gisaid_field(meta, "location", "Unknown"),
-                index + 1
-            ),
+            // The archive's own naming scheme is the submitter's to apply; where no name
+            // was recorded, this is organism, place and position, and claims nothing else.
+            virus_name: gisaid_field(meta, "virus_name").unwrap_or_else(|| {
+                let place = location
+                    .clone()
+                    .unwrap_or_else(|| "unknown-location".into());
+                format!("{}/{}/{}", row.organism, place, index + 1)
+            }),
             organism: row.organism.clone(),
-            collection_date: gisaid_field(meta, "collection_date", "2025-01-01"),
-            location: gisaid_field(meta, "location", "Unknown/Unknown"),
-            host: gisaid_field(meta, "host", "Human"),
-            submitting_lab: gisaid_field(meta, "submitting_lab", "Unknown"),
-            submitting_lab_address: gisaid_field(meta, "submitting_lab_address", "Unknown"),
-            originating_lab: gisaid_field(meta, "originating_lab", "Unknown"),
+            collection_date: gisaid_field(meta, "collection_date").unwrap_or_default(),
+            location: location.unwrap_or_default(),
+            host: gisaid_field(meta, "host").unwrap_or_default(),
+            submitting_lab: gisaid_field(meta, "submitting_lab").unwrap_or_default(),
+            submitting_lab_address: gisaid_field(meta, "submitting_lab_address")
+                .unwrap_or_default(),
+            originating_lab: gisaid_field(meta, "originating_lab").unwrap_or_default(),
             sequence: sequence.to_string(),
+            passage: gisaid_field(meta, "passage"),
+            patient_age: gisaid_field(meta, "patient_age"),
+            gender: gisaid_field(meta, "gender"),
+            clade: gisaid_field(meta, "clade"),
+            sequencing_technology: gisaid_field(meta, "sequencing_technology"),
         }
+    }
+
+    /// The columns the archive needs that this entry has not got, by their GISAID names.
+    /// Build the package all the same: the submitter sees what to fill in, and an empty
+    /// column is honest. Order is fixed, so two runs read the same.
+    pub fn missing_required(&self) -> Vec<&'static str> {
+        [
+            ("virus name", self.virus_name.is_empty()),
+            ("collection date", self.collection_date.is_empty()),
+            ("location", self.location.is_empty()),
+            ("host", self.host.is_empty()),
+            ("submitter", self.submitting_lab.is_empty()),
+            ("sequence", self.sequence.is_empty()),
+        ]
+        .into_iter()
+        .filter_map(|(name, missing)| missing.then_some(name))
+        .collect()
     }
 }
 

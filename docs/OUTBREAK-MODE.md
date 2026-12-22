@@ -105,25 +105,28 @@ All need an `outbreak_activator` (or admin) token; without one the answer is 401
 
 All activations, deactivations, Beacon queries under emergency access, and download approvals append rows to `outbreak_audit`. There is **no delete API** for audit rows.
 
-## GISAID submission package (CLI)
+## GISAID submission package
 
-Build a GISAID EpiCoV-style archive (CSV + FASTA inside `.tar.gz`):
+`build_gisaid_package` in `ferrum-outbreak` writes a GISAID EpiCoV-style archive (CSV +
+FASTA inside `.tar.gz`) from objects tagged with the policy's `trigger_pathogen` through
+`pathogen_annotations`. It is a library function: there is no `ferrum outbreak package`
+command, and this page claimed one until 22 December 2026.
+
+For a package from the command line, use the profile-driven path instead, which works for
+any archive with a profile under `profiles/submission/`:
 
 ```bash
-ferrum outbreak package \
-  --policy mpox_who_emergency \
-  --output ./gisaid_pkg.tar.gz
+ferrum submission list
+ferrum submission check --profile ena-reads --records runs.json
 ```
 
-Optional: `--config /etc/ferrum/config.toml`
+See [SUBMISSION-PROFILES.md](SUBMISSION-PROFILES.md). A GISAID profile is not shipped: the
+column list in the code was never checked against the published specification, and a
+profile that names a source it has not read would be worse than none.
 
-The command collects DRS objects tagged with the policy’s `trigger_pathogen` via `pathogen_annotations` and writes:
-
-- `gisaid_submission.csv` — EpiCoV column headers
-- `sequences.fasta` — consensus sequences
-- `metadata.txt` — policy name and entry count
-
-Format follows the public GISAID submission spec ([gisaid.org/submission](https://www.gisaid.org/submission/)).
+A column nobody recorded is written empty — the collection date included. Until 22
+December 2026 the package filled those columns in (`ONT`, `original`, `unknown`,
+`2025-01-01`), which stated at an archive what no laboratory had written down.
 
 ## Interaction with Beacon pathogen filters
 
