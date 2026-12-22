@@ -33,7 +33,14 @@ use std::sync::Arc;
 use tower::ServiceExt;
 
 const BASE: &str = "http://ferrum.test";
-const REFS: [(&str, usize); 2] = [("chr1", 5_000_000), ("chr2", 3_000_000)];
+// Two human-style contigs and one pathogen contig: NC_002505.1 is chromosome I of
+// Vibrio cholerae N16961, the reference the Africa path's isolates are compared against
+// (F4: regions must work for a pathogen contig name, not only for chr*).
+const REFS: [(&str, usize); 3] = [
+    ("chr1", 5_000_000),
+    ("chr2", 3_000_000),
+    ("NC_002505.1", 2_961_149),
+];
 
 struct Fixture {
     app: axum::Router,
@@ -540,7 +547,7 @@ async fn bam_whole_reference_and_header_only() {
     let (bytes, _) = fetch(&f.app, &ticket).await;
     let mut r = bam::io::Reader::new(std::io::Cursor::new(&bytes[..]));
     let header = r.read_header().expect("header parses");
-    assert_eq!(header.reference_sequences().len(), 2);
+    assert_eq!(header.reference_sequences().len(), REFS.len());
     assert_eq!(r.records().count(), 0, "header ticket carries no records");
     assert!(bytes.len() < 1_000);
 }
@@ -1124,7 +1131,7 @@ async fn plain_tickets_cut_blocks_at_record_boundaries() {
     let mut r = bam::io::Reader::new(std::io::Cursor::new(&bytes[..]));
     assert_eq!(
         r.read_header().expect("header").reference_sequences().len(),
-        2
+        REFS.len()
     );
     assert_eq!(r.records().count(), 0, "header ticket carries no records");
     let (status, ticket) =
@@ -1232,4 +1239,96 @@ async fn encrypted_bam_and_encrypted_index_serve_plaintext_regions() {
     let (status, ticket) =
         get_ticket(&f.app, "/ga4gh/htsget/v1/reads/both1?class=header", &[]).await;
     assert_eq!(status, StatusCode::OK, "{ticket}");
+}
+
+/// F4: a pathogen contig is not special, and this proves it rather than assuming it.
+/// The same BAM and VCF carry `NC_002505.1`; a region on it returns its records and
+/// none of the human contigs'.
+#[tokio::test]
+async fn regions_work_for_a_pathogen_contig() {
+    let f = fixture().await;
+    let (bam_bytes, bai, expect) = make_bam(2_000, 500, Layout::Htslib);
+    register(
+        &f,
+        "bam-pathogen",
+        "isolate.bam",
+        "application/vnd.ga4gh.bam",
+        &bam_bytes,
+        false,
+    )
+    .await;
+    register(
+        &f,
+        "bam-pathogen.bai",
+        "isolate.bam.bai",
+        "application/octet-stream",
+        &bai,
+        false,
+    )
+    .await;
+    let (start, end) = (100_000usize, 120_000usize);
+    let (status, ticket) = get_ticket(
+        &f.app,
+        &format!(
+            "/ga4gh/htsget/v1/reads/bam-pathogen?referenceName=NC_002505.1&start={start}&end={end}"
+        ),
+        &[],
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{ticket}");
+    let (bytes, _) = fetch(&f.app, &ticket).await;
+    let got: BTreeSet<String> = bam_names(&bytes).into_iter().collect();
+    let want = expected(&expect, 2, start, end);
+    assert!(
+        !want.is_empty(),
+        "the fixture has records on the pathogen contig"
+    );
+    assert_eq!(
+        want,
+        indexed_bam_names(&bam_bytes, &bai, "NC_002505.1", start, end),
+        "oracle agrees with noodles' indexed query"
+    );
+    let missing: Vec<_> = want.difference(&got).collect();
+    assert!(missing.is_empty(), "missing {missing:?}");
+    // Record names are r<ref_id>_<n>, so the answer must hold only records of ref 2.
+    assert!(
+        got.iter().all(|n| n.starts_with("r2_")),
+        "records from other contigs in the answer: {got:?}"
+    );
+
+    // The same for variants.
+    let (vcf_bytes, tbi, vexpect) = make_vcf(2_000, 500, Layout::Htslib);
+    register(
+        &f,
+        "vcf-pathogen",
+        "isolate.vcf.gz",
+        "application/octet-stream",
+        &vcf_bytes,
+        false,
+    )
+    .await;
+    register(
+        &f,
+        "vcf-pathogen.tbi",
+        "isolate.vcf.gz.tbi",
+        "application/octet-stream",
+        &tbi,
+        false,
+    )
+    .await;
+    let (status, ticket) = get_ticket(
+        &f.app,
+        &format!(
+            "/ga4gh/htsget/v1/variants/vcf-pathogen?referenceName=NC_002505.1&start={start}&end={end}"
+        ),
+        &[],
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{ticket}");
+    let (bytes, _) = fetch(&f.app, &ticket).await;
+    let got: BTreeSet<String> = vcf_ids(&bytes).into_iter().collect();
+    let want = expected(&vexpect, 2, start, end);
+    assert!(!want.is_empty());
+    let missing: Vec<_> = want.difference(&got).collect();
+    assert!(missing.is_empty(), "variants missing {missing:?}");
 }

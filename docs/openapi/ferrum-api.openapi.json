@@ -561,6 +561,89 @@
         }
       }
     },
+    "/api/v1/drs/objects/{object_id}/sequence": {
+      "get": {
+        "tags": [
+          "handlers"
+        ],
+        "summary": "F4: a region of a FASTA object, or the object's sequence index.",
+        "description": "htsget covers reads and variants; FASTA is not an htsget format, so this is a Ferrum\nendpoint (ADR-042). Coordinates are 0-based and half-open, as in htsget and refget:\n`?name=contig1&start=0&end=100` is the first hundred bases. The access check is the\none that guards the bytes themselves, and the read is logged like a download.",
+        "operationId": "get_object_sequence",
+        "parameters": [
+          {
+            "name": "object_id",
+            "in": "path",
+            "description": "DRS object id, alias or drs:// URI",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "name",
+            "in": "query",
+            "description": "Sequence name; omitted, the answer is the index",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "nullable": true
+            }
+          },
+          {
+            "name": "start",
+            "in": "query",
+            "description": "First base, 0-based (default 0)",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "nullable": true,
+              "minimum": 0
+            }
+          },
+          {
+            "name": "end",
+            "in": "query",
+            "description": "One past the last base (default: end of sequence)",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "nullable": true,
+              "minimum": 0
+            }
+          },
+          {
+            "name": "line_width",
+            "in": "query",
+            "description": "Bases per line, 0 for one line (default 60)",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "nullable": true,
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "FASTA slice, or the sequence index as JSON"
+          },
+          "400": {
+            "description": "Not a FASTA object, unknown sequence, or a range past its end"
+          },
+          "403": {
+            "description": "The caller may not read these bytes"
+          },
+          "404": {
+            "description": "No such object"
+          },
+          "413": {
+            "description": "The object is larger than this endpoint reads"
+          }
+        }
+      }
+    },
     "/api/v1/drs/objects/{object_id}/stream": {
       "get": {
         "tags": [

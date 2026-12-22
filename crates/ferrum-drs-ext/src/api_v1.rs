@@ -103,6 +103,12 @@ impl IngestApiError {
                 message: m,
                 details: None,
             },
+            DrsError::TooLarge(m) => Self {
+                status: StatusCode::PAYLOAD_TOO_LARGE,
+                code: "too_large",
+                message: m,
+                details: None,
+            },
             DrsError::ContentRejected { message, details } => Self {
                 status: StatusCode::UNPROCESSABLE_ENTITY,
                 code: "content_check_failed",

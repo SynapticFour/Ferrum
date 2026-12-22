@@ -303,6 +303,198 @@ pub async fn get_access(
 }
 
 /// GET /objects/{object_id}/view — serve object body as HTML for browser viewing. Only for mime_type text/html; same auth as normal access.
+/// Query of `GET /api/v1/drs/objects/{object_id}/sequence` (F4).
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct SequenceQuery {
+    /// Sequence name as it stands on the FASTA header line. Left out, the answer is the
+    /// index of this object: every sequence with its length.
+    pub name: Option<String>,
+    /// First base, 0-based, as in htsget and refget. Default 0.
+    pub start: Option<u64>,
+    /// One past the last base. Default: the end of the sequence.
+    pub end: Option<u64>,
+    /// Bases per line in the answer; 0 keeps the sequence on one line. Default 60.
+    pub line_width: Option<usize>,
+}
+
+/// A FASTA object read whole for a slice is capped: this endpoint has no random access
+/// into the stored bytes, so the object is decompressed in memory.
+pub const SEQUENCE_MAX_BYTES: u64 = 64 * 1024 * 1024;
+/// A single answer stays small enough to hold in memory on both sides.
+pub const SEQUENCE_MAX_BASES: u64 = 10 * 1024 * 1024;
+
+/// F4: a region of a FASTA object, or the object's sequence index.
+///
+/// htsget covers reads and variants; FASTA is not an htsget format, so this is a Ferrum
+/// endpoint (ADR-042). Coordinates are 0-based and half-open, as in htsget and refget:
+/// `?name=contig1&start=0&end=100` is the first hundred bases. The access check is the
+/// one that guards the bytes themselves, and the read is logged like a download.
+#[utoipa::path(
+    get,
+    tag = "handlers",
+    path = "/objects/{object_id}/sequence",
+    params(
+        ("object_id" = String, Path, description = "DRS object id, alias or drs:// URI"),
+        ("name" = Option<String>, Query, description = "Sequence name; omitted, the answer is the index"),
+        ("start" = Option<u64>, Query, description = "First base, 0-based (default 0)"),
+        ("end" = Option<u64>, Query, description = "One past the last base (default: end of sequence)"),
+        ("line_width" = Option<usize>, Query, description = "Bases per line, 0 for one line (default 60)")
+    ),
+    responses(
+        (status = 200, description = "FASTA slice, or the sequence index as JSON"),
+        (status = 400, description = "Not a FASTA object, unknown sequence, or a range past its end"),
+        (status = 403, description = "The caller may not read these bytes"),
+        (status = 404, description = "No such object"),
+        (status = 413, description = "The object is larger than this endpoint reads")
+    )
+)]
+pub async fn get_object_sequence(
+    State(state): State<Arc<AppState>>,
+    Path(object_id): Path<String>,
+    Query(q): Query<SequenceQuery>,
+    headers: HeaderMap,
+    auth: Option<Extension<ferrum_core::AuthClaims>>,
+) -> Result<axum::response::Response> {
+    let canonical = state
+        .repo
+        .resolve_id_or_uri(&object_id)
+        .await?
+        .ok_or_else(|| DrsError::NotFound(format!("object not found: {}", object_id)))?;
+    check_object_byte_access(
+        &state,
+        &canonical,
+        auth.as_ref().map(|e| &e.0),
+        federated_ads_base(&headers),
+    )
+    .await?;
+    let obj = state
+        .repo
+        .get_object(&canonical, false)
+        .await?
+        .ok_or_else(|| DrsError::NotFound(format!("object not found: {}", object_id)))?;
+    if !crate::fasta::looks_like_fasta(obj.name.as_deref(), obj.mime_type.as_deref()) {
+        return Err(DrsError::Validation(
+            "this object is not FASTA; reads and variants have htsget tickets instead".into(),
+        ));
+    }
+    if obj.size > 0 && obj.size as u64 > SEQUENCE_MAX_BYTES {
+        return Err(DrsError::TooLarge(format!(
+            "sequence slices read the object in memory, which is capped at {} MiB; this object is {} bytes",
+            SEQUENCE_MAX_BYTES / (1024 * 1024),
+            obj.size
+        )));
+    }
+    let (_backend, key, is_encrypted) = state
+        .repo
+        .get_storage_ref(&canonical)
+        .await?
+        .ok_or_else(|| DrsError::NotFound("no storage reference".into()))?;
+    if is_encrypted {
+        return Err(DrsError::Validation(
+            "sequence slices are not available for Crypt4GH objects; stream the object instead"
+                .into(),
+        ));
+    }
+    let storage = state
+        .storage
+        .as_ref()
+        .ok_or_else(|| DrsError::Other(anyhow::anyhow!("storage not configured")))?;
+    let mut reader = storage
+        .get(&key)
+        .await
+        .map_err(|e| DrsError::Other(e.into()))?
+        .take(SEQUENCE_MAX_BYTES + 1);
+    let mut stored = Vec::new();
+    reader
+        .read_to_end(&mut stored)
+        .await
+        .map_err(|e| DrsError::Other(e.into()))?;
+    if stored.len() as u64 > SEQUENCE_MAX_BYTES {
+        return Err(DrsError::TooLarge(format!(
+            "sequence slices read the object in memory, which is capped at {} MiB",
+            SEQUENCE_MAX_BYTES / (1024 * 1024)
+        )));
+    }
+    // A08, as on every other serve of stored bytes: the checksum is checked, not assumed.
+    if let Some(expected) = obj
+        .checksums
+        .iter()
+        .find(|c| c.r#type.eq_ignore_ascii_case("sha-256"))
+        .map(|c| c.checksum.as_str())
+    {
+        let actual = hex::encode(Sha256::digest(&stored));
+        if !expected.eq_ignore_ascii_case(&actual) {
+            tracing::error!(object_id = %canonical, "checksum_mismatch on serve");
+            return Err(DrsError::Other(anyhow::anyhow!(
+                "checksum verification failed"
+            )));
+        }
+    }
+    // The catalog holds assemblies as INSDC publishes them: gzip. Plain gzip has no
+    // random access, which is why the whole object is read above.
+    let plain = if stored.starts_with(&[0x1f, 0x8b]) {
+        use std::io::Read;
+        let mut out = Vec::new();
+        flate2::read::MultiGzDecoder::new(&stored[..])
+            .take(SEQUENCE_MAX_BYTES + 1)
+            .read_to_end(&mut out)
+            .map_err(|e| DrsError::Validation(format!("not readable as gzip FASTA: {e}")))?;
+        if out.len() as u64 > SEQUENCE_MAX_BYTES {
+            return Err(DrsError::TooLarge(format!(
+                "the unpacked FASTA is larger than {} MiB",
+                SEQUENCE_MAX_BYTES / (1024 * 1024)
+            )));
+        }
+        out
+    } else {
+        stored
+    };
+    let index =
+        crate::fasta::index_fasta(&plain).map_err(|e| DrsError::Validation(e.to_string()))?;
+    let _ = state
+        .repo
+        .log_access(&canonical, None, "GET/sequence", 200, None)
+        .await;
+    let Some(name) = q.name.as_deref() else {
+        let listed: Vec<serde_json::Value> = index
+            .iter()
+            .map(|c| {
+                serde_json::json!({
+                    "name": c.name,
+                    "length": c.length,
+                    "description": c.description,
+                })
+            })
+            .collect();
+        return Ok(Json(serde_json::json!({
+            "object_id": canonical,
+            "coordinates": "0-based, half-open",
+            "sequences": listed,
+        }))
+        .into_response());
+    };
+    let contig =
+        crate::fasta::find(&index, name).map_err(|e| DrsError::Validation(e.to_string()))?;
+    let start = q.start.unwrap_or(0);
+    let end = q.end.unwrap_or(contig.length);
+    if end.saturating_sub(start) > SEQUENCE_MAX_BASES {
+        return Err(DrsError::TooLarge(format!(
+            "one slice is at most {} bases",
+            SEQUENCE_MAX_BASES
+        )));
+    }
+    let line_width = q.line_width.unwrap_or(60).min(10_000);
+    let bases = crate::fasta::bases(&plain, contig, start, end)
+        .map_err(|e| DrsError::Validation(e.to_string()))?;
+    let body = crate::fasta::slice_document(contig, start, end, &bases, line_width);
+    let mut res = body.into_response();
+    res.headers_mut().insert(
+        axum::http::header::CONTENT_TYPE,
+        axum::http::HeaderValue::from_static("text/x-fasta; charset=utf-8"),
+    );
+    Ok(res)
+}
+
 #[utoipa::path(
     get,
     tag = "handlers",
