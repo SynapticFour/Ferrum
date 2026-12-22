@@ -53,7 +53,11 @@ pub fn load_profile(which: &str) -> Result<Profile, String> {
 
 pub fn list() {
     for (id, profile) in built_in() {
-        println!("{id}  {}  {}", profile.archive, profile.title);
+        let status = match profile.status.as_deref() {
+            Some(s) => format!("  [{s}]"),
+            None => String::new(),
+        };
+        println!("{id}  {}  {}{status}", profile.archive, profile.title);
         println!(
             "    from {} (read {})",
             profile.source.url, profile.source.retrieved
@@ -63,8 +67,15 @@ pub fn list() {
 
 pub fn print_report(report: &Report) {
     println!(
-        "{} record(s) against {} ({})",
-        report.records, report.archive, report.profile
+        "{} record(s) against {} ({}{})",
+        report.records,
+        report.archive,
+        report.profile,
+        report
+            .status
+            .as_deref()
+            .map(|s| format!(", {s}"))
+            .unwrap_or_default()
     );
     for note in &report.notes {
         println!("  note: {note}");

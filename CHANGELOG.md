@@ -11,6 +11,12 @@ All notable changes to this project will be documented in this file. The format 
   anything is sent; `--split` writes one package per record for archives whose manifest
   describes a single run. First profile: ENA raw reads (Webin-CLI). New crate
   `ferrum-submission`; see docs/SUBMISSION-PROFILES.md (F7).
+- An experimental profile for Africa CDC's AGARI, Klebsiella: field names, statuses and
+  restricted vocabularies from the published Klebsiella genome metadata standard that the
+  Africa CDC / ASLM / PHA4GE collaboration builds on. AGARI validates against its own
+  spreadsheet, so the profile says `status = "experimental"`, and `list`, the check report
+  and the package manifest all show it. `required_if` expresses a standard's conditional
+  fields ("required if Infection = 'Infection'").
 
 ### Fixed
 - The GISAID package no longer states what no laboratory recorded. It wrote `ONT` as the
@@ -19,6 +25,9 @@ All notable changes to this project will be documented in this file. The format 
   columns are now empty when the metadata has no value, and `GisaidEntry::missing_required`
   names what a submitter still has to fill in. A comma in a laboratory's own text no longer
   shifts the columns after it.
+- Both shipped profiles lost their notes: `notes` stood after `[source]` in the TOML, which
+  made it a key of that table, and serde dropped it silently. The profile structs now
+  refuse unknown keys, and a test reads the notes back.
 - docs/OUTBREAK-MODE.md and docs/AFRICA-DEPLOYMENT.md told operators to run
   `ferrum outbreak package`. No such command existed; the packaging function was reachable
   from the library only. Both pages now say what is there.

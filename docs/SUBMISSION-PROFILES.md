@@ -40,6 +40,22 @@ platform nobody wrote down is worse than one that leaves the column blank: only 
 can be noticed and filled in. A collection date Ferrum invented would be read at the
 archive as the day the sample was taken.
 
+## Experimental profiles
+
+A profile may carry `status = "experimental"`. That says it was written from a standard the
+archive builds on, not from the archive's own template, and the difference is real: the
+template is what the archive validates against. `ferrum submission list` marks it, the
+check report names it, and `manifest.json` carries it into the package.
+
+`africa-cdc-klebsiella` is one. Africa CDC's continental platform is AGARI (African Genomic
+Archive for Response and Insight), run with ASLM, which validates each submission against
+its own pathogen-specific spreadsheet; those templates come out of the Africa CDC / ASLM /
+PHA4GE collaboration. The spreadsheet is the authority and is not a machine-readable
+specification, so this profile follows the published Klebsiella genome metadata standard
+the same collaboration builds on — a close relative of AGARI's Klebsiella template, not a
+copy. Download the template from the AGARI site, compare the columns, and change the TOML
+where they differ. That is why a profile is one file.
+
 ## Writing a profile
 
 ```toml
@@ -74,8 +90,9 @@ required_unless = "experiment.instrument"
 
 A `table` file writes one row per record, with a header line by default. A `fasta` file
 needs `[files.sequence]` with `header_from` and `bases_from`. `constant` sets a value every
-record shares; `allowed` lists the only values the archive takes; `warn_if_empty` asks for
-a line in the report when an optional field is empty — off by default, because a report
+record shares; `allowed` lists the only values the archive takes; `required_if = { from =
+"host.infection", equals = "Infection" }` reads a standard's "required if" straight across;
+`warn_if_empty` asks for a line in the report when an optional field is empty — off by default, because a report
 that remarks on everything teaches a submitter to ignore it.
 
 Ferrum ships the profiles under `profiles/submission/`. A profile file of your own works

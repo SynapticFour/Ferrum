@@ -10,6 +10,7 @@ use std::collections::BTreeMap;
 
 /// One archive's submission package, as its specification describes it.
 #[derive(Debug, Clone, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
 pub struct Profile {
     /// Stable id used on the command line, e.g. `ena-reads`.
     pub id: String,
@@ -17,6 +18,11 @@ pub struct Profile {
     pub archive: String,
     /// One line a submitter understands.
     pub title: String,
+    /// `experimental` when the profile was written from a standard the archive builds on
+    /// rather than from the archive's own template. Shown by `ferrum submission list` and
+    /// written into the package manifest, so nobody mistakes it for the archive's word.
+    #[serde(default)]
+    pub status: Option<String>,
     /// Where this profile's fields come from.
     pub source: Source,
     /// Notes shown with the report; nothing here is checked.
@@ -28,6 +34,7 @@ pub struct Profile {
 
 /// The published specification a profile was written from.
 #[derive(Debug, Clone, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
 pub struct Source {
     /// Page that documents the fields.
     pub url: String,
@@ -40,6 +47,7 @@ pub struct Source {
 
 /// How one file of the package is written.
 #[derive(Debug, Clone, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
 pub struct FileSpec {
     /// Name inside the archive, e.g. `manifest.txt`.
     pub name: String,
@@ -76,6 +84,7 @@ pub enum FileKind {
 
 /// One column, or one key-value line.
 #[derive(Debug, Clone, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
 pub struct Field {
     /// The name the archive uses, written out exactly.
     pub name: String,
@@ -91,6 +100,10 @@ pub struct Field {
     /// Required only when this other field has no value (e.g. PLATFORM without INSTRUMENT).
     #[serde(default)]
     pub required_unless: Option<String>,
+    /// Required only when another field carries a particular value, as a standard's
+    /// "required if Infection = 'Infection'" reads.
+    #[serde(default)]
+    pub required_if: Option<Condition>,
     /// The archive accepts only these values.
     #[serde(default)]
     pub allowed: Vec<String>,
@@ -103,8 +116,20 @@ pub struct Field {
     pub warn_if_empty: bool,
 }
 
+/// "Required when `from` says `equals`".
+#[derive(Debug, Clone, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct Condition {
+    /// Dotted path of the field that decides.
+    pub from: String,
+    /// The value that makes this field required. Compared case-insensitively, because a
+    /// laboratory writes "Infection" and "infection" and means the same thing.
+    pub equals: String,
+}
+
 /// A FASTA file's two parts.
 #[derive(Debug, Clone, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
 pub struct Sequence {
     /// Path to the header line's text (without `>`).
     pub header_from: String,
@@ -114,7 +139,10 @@ pub struct Sequence {
 
 /// The profiles that ship with Ferrum, by id. Add a file under `profiles/submission/`
 /// and name it here; everything else about an archive lives in that file.
-const BUILT_IN: &[&str] = &[include_str!("../../../profiles/submission/ena-reads.toml")];
+const BUILT_IN: &[&str] = &[
+    include_str!("../../../profiles/submission/ena-reads.toml"),
+    include_str!("../../../profiles/submission/africa-cdc-klebsiella.toml"),
+];
 
 /// Profiles that ship with Ferrum, by id.
 pub fn built_in() -> BTreeMap<String, Profile> {

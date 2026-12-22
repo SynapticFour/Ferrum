@@ -34,6 +34,7 @@ pub fn build(profile: &Profile, records: &[Record]) -> Result<Package, Submissio
         "profile": profile.id,
         "archive": profile.archive,
         "title": profile.title,
+        "status": profile.status,
         "specification": {
             "url": profile.source.url,
             "retrieved": profile.source.retrieved,

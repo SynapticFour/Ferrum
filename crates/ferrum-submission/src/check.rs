@@ -28,6 +28,8 @@ pub struct Issue {
 pub struct Report {
     pub profile: String,
     pub archive: String,
+    /// `experimental` when the profile was not written from the archive's own template.
+    pub status: Option<String>,
     pub records: usize,
     pub issues: Vec<Issue>,
     /// Lines from the profile worth showing a submitter; nothing here was checked.
@@ -130,6 +132,7 @@ pub fn check(profile: &Profile, records: &[Record]) -> Report {
     Report {
         profile: profile.id.clone(),
         archive: profile.archive.clone(),
+        status: profile.status.clone(),
         records: records.len(),
         issues,
         notes: profile.notes.clone(),
@@ -152,8 +155,20 @@ fn check_field(field: &Field, record: &Record, index: usize, issues: &mut Vec<Is
                 return;
             }
             let missing_alternative = alternative == Some(false);
-            if field.required || missing_alternative {
+            let condition_met = field.required_if.as_ref().map(|c| {
+                value_at(record, &c.from)
+                    .map(|v| v.trim().eq_ignore_ascii_case(c.equals.trim()))
+                    .unwrap_or(false)
+            });
+            if field.required || missing_alternative || condition_met == Some(true) {
                 let mut message = match (&field.from, &field.required_unless) {
+                    (Some(path), _) if condition_met == Some(true) => {
+                        let c = field.required_if.as_ref().expect("checked above");
+                        format!(
+                            "the archive needs {} when {} is \"{}\"; nothing at {path}",
+                            field.name, c.from, c.equals
+                        )
+                    }
                     (Some(path), Some(other)) => format!(
                         "the archive needs {} or {other}; nothing at {path} either",
                         field.name
