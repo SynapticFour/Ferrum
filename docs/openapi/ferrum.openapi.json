@@ -567,7 +567,7 @@
           "handlers"
         ],
         "summary": "F4: a region of a FASTA object, or the object's sequence index.",
-        "description": "htsget covers reads and variants; FASTA is not an htsget format, so this is a Ferrum\nendpoint (ADR-042). Coordinates are 0-based and half-open, as in htsget and refget:\n`?name=contig1&start=0&end=100` is the first hundred bases. The access check is the\none that guards the bytes themselves, and the read is logged like a download.",
+        "description": "htsget covers reads and variants; FASTA is not an htsget format, so this is a Ferrum\nendpoint (ADR-042). Coordinates are 0-based and half-open, as in htsget and refget:\n`?name=contig1&start=0&end=100` is the first hundred bases. The access check is the\none that guards the bytes themselves, the read is logged like a download, and an object\nthat is Crypt4GH at rest (the default, ADR-041) is decrypted server-side as `/stream`\ndoes it.",
         "operationId": "get_object_sequence",
         "parameters": [
           {
