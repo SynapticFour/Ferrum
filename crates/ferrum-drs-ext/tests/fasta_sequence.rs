@@ -13,6 +13,11 @@ use std::sync::Arc;
 use tower::ServiceExt;
 
 async fn app(root: &std::path::Path) -> axum::Router {
+    app_with(root, false).await
+}
+
+/// `encrypted` stores uploads as Crypt4GH, which is this node's default (ADR-041).
+async fn app_with(root: &std::path::Path, encrypted: bool) -> axum::Router {
     std::env::set_var("FERRUM_AUTH__REQUIRE_AUTH", "false");
     let pool = sqlx::sqlite::SqlitePoolOptions::new()
         .connect("sqlite::memory:")
@@ -34,13 +39,20 @@ async fn app(root: &std::path::Path) -> axum::Router {
         storage: Some(storage as Arc<dyn ObjectStorage>),
         s3_presigner: None,
         provenance_store: None,
-        crypt4gh_key_dir: None,
+        crypt4gh_key_dir: if encrypted {
+            let dir = root.join("keys");
+            std::fs::create_dir_all(&dir).expect("key dir");
+            ferrum_crypt4gh::generate_keypair(&dir.join("node.sec"), &dir.join("node.pub"), None)
+                .expect("node key pair");
+            Some(dir)
+        } else {
+            None
+        },
         crypt4gh_master_key_id: "node".into(),
         crypt4gh_decrypt_stream: true,
         ingest: ferrum_core::IngestConfig {
             max_upload_bytes: Some(64 << 20),
-            // Plaintext objects: a slice of a Crypt4GH object is refused by design.
-            default_encrypt_upload: false,
+            default_encrypt_upload: encrypted,
             ..Default::default()
         },
         object_storage_backend: "local".into(),
@@ -208,4 +220,29 @@ async fn an_object_named_fasta_that_is_not_fasta_is_refused_clearly() {
     let (status, body) = get(&app, format!("/objects/{id}/sequence")).await;
     assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
     assert!(body.contains("FASTA"), "{body}");
+}
+
+/// Objects in this demo are Crypt4GH at rest, so a slice has to work through the node's
+/// plaintext view; otherwise the endpoint would be useless where it matters.
+#[tokio::test]
+async fn slices_an_encrypted_assembly_through_the_plaintext_view() {
+    let dir = tempfile::tempdir().expect("tmp");
+    let app = app_with(dir.path(), true).await;
+    let id = upload(&app, "assembly.fna.gz", gzip(&assembly_fasta())).await;
+
+    let (status, body) = get(&app, format!("/objects/{id}/sequence")).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let v: serde_json::Value = serde_json::from_str(&body).expect("json");
+    assert_eq!(v["sequences"][0]["length"], 300);
+
+    let (status, body) = get(
+        &app,
+        format!("/objects/{id}/sequence?name=contig1&start=58&end=66"),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(
+        body,
+        ">contig1:59-66 made-up assembly, not a real genome\nGTACGTAC\n"
+    );
 }

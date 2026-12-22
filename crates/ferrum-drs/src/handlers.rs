@@ -328,7 +328,9 @@ pub const SEQUENCE_MAX_BASES: u64 = 10 * 1024 * 1024;
 /// htsget covers reads and variants; FASTA is not an htsget format, so this is a Ferrum
 /// endpoint (ADR-042). Coordinates are 0-based and half-open, as in htsget and refget:
 /// `?name=contig1&start=0&end=100` is the first hundred bases. The access check is the
-/// one that guards the bytes themselves, and the read is logged like a download.
+/// one that guards the bytes themselves, the read is logged like a download, and an object
+/// that is Crypt4GH at rest (the default, ADR-041) is decrypted server-side as `/stream`
+/// does it.
 #[utoipa::path(
     get,
     tag = "handlers",
@@ -389,17 +391,29 @@ pub async fn get_object_sequence(
         .get_storage_ref(&canonical)
         .await?
         .ok_or_else(|| DrsError::NotFound("no storage reference".into()))?;
-    if is_encrypted {
-        return Err(DrsError::Validation(
-            "sequence slices are not available for Crypt4GH objects; stream the object instead"
-                .into(),
-        ));
-    }
     let storage = state
         .storage
         .as_ref()
         .ok_or_else(|| DrsError::Other(anyhow::anyhow!("storage not configured")))?;
-    let mut reader = storage
+    // Objects here are Crypt4GH at rest by default (ADR-041), and a pathogen assembly is
+    // no exception: the slice is read through the same plaintext view that `/stream` and
+    // htsget use, so encryption at rest costs the caller nothing.
+    let reading: Arc<dyn ferrum_storage::ObjectStorage> = if is_encrypted {
+        if !state.crypt4gh_decrypt_stream {
+            return Err(DrsError::Validation(
+                "this node does not decrypt Crypt4GH objects server-side (encryption.crypt4gh_decrypt_stream = false), so it cannot cut a sequence out of one; fetch the object and slice it where its key is"
+                    .into(),
+            ));
+        }
+        let keys = load_node_keys(&state, &canonical).await?;
+        Arc::new(
+            ferrum_crypt4gh::plaintext_storage::PlaintextStorage::new(Arc::clone(storage))
+                .with_encrypted(&key, keys),
+        )
+    } else {
+        Arc::clone(storage)
+    };
+    let mut reader = reading
         .get(&key)
         .await
         .map_err(|e| DrsError::Other(e.into()))?
@@ -416,6 +430,7 @@ pub async fn get_object_sequence(
         )));
     }
     // A08, as on every other serve of stored bytes: the checksum is checked, not assumed.
+    // The stored SHA-256 is the plaintext's, so this also proves the decryption above.
     if let Some(expected) = obj
         .checksums
         .iter()
