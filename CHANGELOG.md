@@ -4,6 +4,10 @@ All notable changes to this project will be documented in this file. The format 
 
 ## [Unreleased]
 
+### Added
+
+- **WES template that runs a real tool: `tools/workflows/amr-profile.wdl`.** AMR profile of one assembled pathogen isolate with NCBI AMRFinderPlus, from a digest-pinned image whose own database travels with it (4.2.7 with database 2026-10-29.1), so the run needs no network. Reports resistance, stress and virulence genes, and with an organism group the point mutations known for that organism. It does not fetch the DRS object, does not register the result, and does not write `pathogen_annotations`. Measured with half a core on a shared x86 server (22 Dec 2026): 164 s for Salmonella Typhi, 218 s for Klebsiella pneumoniae, 619 s for Vibrio cholerae. See `docs/AFRICA-DEPLOYMENT.md`.
+
 ### Changed
 
 - **Pins: published v0.5.10 images.** Demo Compose `:v0.5.10-full-infra` and UI `:v0.5.10` by digest, Helm chart 0.5.10, `.env.example` `FERRUM_VERSION=v0.5.10`, BUILDING-BLOCKS examples.
