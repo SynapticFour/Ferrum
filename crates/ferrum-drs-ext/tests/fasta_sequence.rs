@@ -246,3 +246,26 @@ async fn slices_an_encrypted_assembly_through_the_plaintext_view() {
         ">contig1:59-66 made-up assembly, not a real genome\nGTACGTAC\n"
     );
 }
+
+/// A catalog names an object as it likes: the demo's seed uses its alias, which carries
+/// no extension, and an ingest can leave the mime as octet-stream. The content decides.
+#[tokio::test]
+async fn an_object_whose_name_says_nothing_is_read_as_fasta() {
+    let dir = tempfile::tempdir().expect("tmp");
+    let app = app(dir.path()).await;
+    let id = upload(&app, "pathogen-typhi-gh-2023-fasta", assembly_fasta()).await;
+    let (status, body) = get(&app, format!("/objects/{id}/sequence")).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert!(body.contains("contig1"), "{body}");
+    let (status, body) = get(
+        &app,
+        format!("/objects/{id}/sequence?name=contig1&start=0&end=10"),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(
+        body.lines().skip(1).collect::<String>().len(),
+        10,
+        "ten bases: {body}"
+    );
+}
