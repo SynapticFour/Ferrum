@@ -7,6 +7,7 @@ pub mod catalog;
 pub mod checkpoint;
 pub mod content_check;
 pub mod error;
+pub mod fasta;
 pub mod handlers;
 pub mod ingest;
 pub mod pipeline_hooks;

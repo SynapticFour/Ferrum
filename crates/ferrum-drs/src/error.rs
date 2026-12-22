@@ -21,6 +21,10 @@ pub enum DrsError {
     Conflict(String),
     #[error("transfer queued: {0}")]
     TransferQueued(String),
+    /// The request asks for more bytes than an endpoint reads in memory (F4 sequence
+    /// slices): 413, with the cap in the message.
+    #[error("too large: {0}")]
+    TooLarge(String),
     /// The upload is not what it claims to be (content check, `reject` mode): 422 with the
     /// inspection as details.
     #[error("content check: {message}")]
@@ -43,6 +47,7 @@ impl From<DrsError> for FerrumError {
             DrsError::Validation(s) => FerrumError::ValidationError(s),
             DrsError::Conflict(s) => FerrumError::ValidationError(s),
             DrsError::TransferQueued(s) => FerrumError::ValidationError(s),
+            DrsError::TooLarge(s) => FerrumError::ValidationError(s),
             DrsError::ContentRejected { message, .. } => FerrumError::ValidationError(message),
             DrsError::Database(se) => FerrumError::DatabaseError(se),
             DrsError::Other(o) => FerrumError::Internal(o),
@@ -72,6 +77,16 @@ impl From<DrsError> for axum::response::Response {
                 axum::http::HeaderValue::from_static("60"),
             );
             return res;
+        }
+        if let DrsError::TooLarge(msg) = &e {
+            return (
+                axum::http::StatusCode::PAYLOAD_TOO_LARGE,
+                axum::Json(serde_json::json!({
+                    "error": "too_large",
+                    "message": msg,
+                })),
+            )
+                .into_response();
         }
         if let DrsError::ContentRejected { message, details } = &e {
             return (

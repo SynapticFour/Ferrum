@@ -27,7 +27,7 @@ use axum::{
 };
 use ferrum_core::openapi::BearerAuth;
 use ferrum_drs::error::{JsonResult, StreamResult, ViewResult};
-use ferrum_drs::handlers::{get_object_stream, get_object_view};
+use ferrum_drs::handlers::{get_object_sequence, get_object_stream, get_object_view};
 use ferrum_drs::types::{CreateObjectRequest, ListObjectsQuery};
 use ferrum_drs::AppState;
 use objects::{
@@ -49,6 +49,7 @@ use utoipa_swagger_ui::{Config, SwaggerUi};
         ferrum_drs::handlers::options_object,
         ferrum_drs::handlers::get_access,
         ferrum_drs::handlers::get_object_stream,
+        ferrum_drs::handlers::get_object_sequence,
         objects::post_object,
         objects::put_object,
         objects::put_object_owner,
@@ -62,6 +63,7 @@ use utoipa_swagger_ui::{Config, SwaggerUi};
     ),
     components(schemas(
         ferrum_drs::handlers::ExpandQuery,
+        ferrum_drs::handlers::SequenceQuery,
         objects::BundleContentsQuery,
         objects::BundleContentsPage,
         ferrum_drs::types::DrsObject,
@@ -122,6 +124,7 @@ pub const EXT_OPERATIONS: ferrum_core::openapi::ExtOperations = &[
     ("get", "/objects/{object_id}/content-check"),
     ("post", "/objects/{object_id}/content-check/release"),
     ("get", "/objects/{object_id}/stream"),
+    ("get", "/objects/{object_id}/sequence"),
     ("get", "/objects/{object_id}/contents"),
     ("get", "/objects/{object_id}/provenance"),
     ("post", "/ingest/file"),
@@ -250,6 +253,13 @@ pub fn routers(state: AppState) -> ferrum_core::ServiceRouters {
             "/objects/:object_id/provenance",
             get(|s, p, q, a| async move { JsonResult(get_object_provenance(s, p, q, a).await) }),
         )
+        // F4: a region of a FASTA object, or its sequence index.
+        .route(
+            "/objects/:object_id/sequence",
+            get(|s, p, q, h, auth| async move {
+                ViewResult(get_object_sequence(s, p, q, h, auth).await)
+            }),
+        )
         .route(
             "/objects/:object_id/view",
             get(|s, p, h, auth| async move { ViewResult(get_object_view(s, p, h, auth).await) }),
@@ -295,6 +305,7 @@ pub fn routers_unconfigured() -> ferrum_core::ServiceRouters {
             put(unconfigured).delete(unconfigured),
         )
         .route("/objects/:object_id/view", get(unconfigured))
+        .route("/objects/:object_id/sequence", get(unconfigured))
         .route("/objects/:object_id/stream", get(unconfigured))
         .route("/ingest/file", post(unconfigured))
         .route("/ingest/url", post(unconfigured))
