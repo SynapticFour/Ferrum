@@ -374,11 +374,10 @@ pub async fn get_object_sequence(
         .get_object(&canonical, false)
         .await?
         .ok_or_else(|| DrsError::NotFound(format!("object not found: {}", object_id)))?;
-    if !crate::fasta::looks_like_fasta(obj.name.as_deref(), obj.mime_type.as_deref()) {
-        return Err(DrsError::Validation(
-            "this object is not FASTA; reads and variants have htsget tickets instead".into(),
-        ));
-    }
+    // An object's name here is whatever the catalog calls it, which need not carry an
+    // extension, so a name or mime that says FASTA is taken as a yes and anything else is
+    // decided on the bytes below, once the size cap has been applied.
+    let named_fasta = crate::fasta::looks_like_fasta(obj.name.as_deref(), obj.mime_type.as_deref());
     if obj.size > 0 && obj.size as u64 > SEQUENCE_MAX_BYTES {
         return Err(DrsError::TooLarge(format!(
             "sequence slices read the object in memory, which is capped at {} MiB; this object is {} bytes",
@@ -464,6 +463,11 @@ pub async fn get_object_sequence(
     } else {
         stored
     };
+    if !named_fasta && !crate::fasta::starts_like_fasta(&plain) {
+        return Err(DrsError::Validation(
+            "this object is not FASTA; reads and variants have htsget tickets instead".into(),
+        ));
+    }
     let index =
         crate::fasta::index_fasta(&plain).map_err(|e| DrsError::Validation(e.to_string()))?;
     let _ = state

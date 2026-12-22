@@ -198,6 +198,22 @@ pub fn looks_like_fasta(name: Option<&str>, mime: Option<&str>) -> bool {
         .any(|ext| name_l.ends_with(ext))
 }
 
+/// Does the content itself begin as FASTA? Leading blank lines and a UTF-8 BOM are
+/// allowed, because files come from many tools; the first thing that is not one of those
+/// has to be a header line.
+pub fn starts_like_fasta(bytes: &[u8]) -> bool {
+    let head = &bytes[..bytes.len().min(4096)];
+    let head = head.strip_prefix(&[0xEF, 0xBB, 0xBF]).unwrap_or(head);
+    for line in head.split(|b| *b == b'\n') {
+        let line = line.strip_suffix(b"\r").unwrap_or(line);
+        if line.iter().all(|b| b.is_ascii_whitespace()) {
+            continue;
+        }
+        return line.first() == Some(&b'>');
+    }
+    false
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -280,5 +296,15 @@ mod tests {
             Some("application/vnd.ga4gh.bam")
         ));
         assert!(!looks_like_fasta(Some("variants.vcf.gz"), None));
+    }
+
+    #[test]
+    fn content_decides_when_the_name_says_nothing() {
+        assert!(starts_like_fasta(SAMPLE));
+        assert!(starts_like_fasta(b"\n\n>contig1\nACGT\n"));
+        assert!(starts_like_fasta(b"\xef\xbb\xbf>contig1\nACGT\n"));
+        assert!(!starts_like_fasta(b"##fileformat=VCFv4.2\n"));
+        assert!(!starts_like_fasta(b"BAM\x01"));
+        assert!(!starts_like_fasta(b""));
     }
 }
