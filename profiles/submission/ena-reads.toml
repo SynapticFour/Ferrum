@@ -1,0 +1,97 @@
+# SPDX-License-Identifier: Apache-2.0
+#
+# ENA raw reads, submitted with Webin-CLI. Fields and their wording are taken from ENA's
+# own documentation, named under [source]; nothing here is from memory. Check it against
+# that page before a real submission: an archive changes its spec without telling us.
+
+id = "ena-reads"
+archive = "ENA (Webin-CLI)"
+title = "Raw reads for the European Nucleotide Archive"
+
+[source]
+url = "https://ena-docs.readthedocs.io/en/latest/submit/reads/webin-cli.html"
+retrieved = "2026-12-22"
+section = "Manifest file"
+
+notes = [
+  "One submission carries one manifest and the read files it names: one BAM, one CRAM, one or two FASTQ files, or several FASTQ files.",
+  "PLATFORM is not needed when INSTRUMENT is given.",
+  "STUDY and SAMPLE are accessions or aliases that exist at ENA already: register the study and the sample first, then submit the reads.",
+  "This profile writes the manifest. Webin-CLI itself uploads and validates; Ferrum does not submit anything.",
+]
+
+[[files]]
+name = "manifest.txt"
+kind = "keyvalue"
+separator = " "
+one_of = [["FASTQ", "BAM", "CRAM"]]
+
+[[files.fields]]
+name = "STUDY"
+from = "submission.study"
+required = true
+note = "the ENA study accession or alias this run belongs to"
+
+[[files.fields]]
+name = "SAMPLE"
+from = "sample.accession"
+required = true
+note = "the ENA sample accession or alias of the isolate"
+
+[[files.fields]]
+name = "NAME"
+from = "experiment.name"
+required = true
+note = "a name for this experiment, unique within the submission account"
+
+[[files.fields]]
+name = "INSTRUMENT"
+from = "experiment.instrument"
+note = "the sequencing instrument, as ENA writes it"
+
+[[files.fields]]
+name = "PLATFORM"
+from = "experiment.platform"
+required_unless = "experiment.instrument"
+note = "needed only when no INSTRUMENT is given"
+
+[[files.fields]]
+name = "LIBRARY_SOURCE"
+from = "experiment.library_source"
+required = true
+
+[[files.fields]]
+name = "LIBRARY_SELECTION"
+from = "experiment.library_selection"
+required = true
+
+[[files.fields]]
+name = "LIBRARY_STRATEGY"
+from = "experiment.library_strategy"
+required = true
+
+[[files.fields]]
+name = "LIBRARY_NAME"
+from = "experiment.library_name"
+
+[[files.fields]]
+name = "INSERT_SIZE"
+from = "experiment.insert_size"
+note = "paired reads only"
+
+[[files.fields]]
+name = "DESCRIPTION"
+from = "experiment.description"
+
+[[files.fields]]
+name = "FASTQ"
+from = "files.fastq"
+note = "one of FASTQ, BAM or CRAM carries the reads"
+
+[[files.fields]]
+name = "BAM"
+from = "files.bam"
+
+[[files.fields]]
+name = "CRAM"
+from = "files.cram"

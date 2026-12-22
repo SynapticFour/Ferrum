@@ -11,6 +11,7 @@ mod meta_import;
 mod meta_init;
 mod pipeline_cmd;
 mod reference_cmd;
+mod submission_cmd;
 mod sync_cmd;
 mod upload_part;
 
@@ -57,6 +58,11 @@ enum Commands {
     Meta {
         #[command(subcommand)]
         action: MetaAction,
+    },
+    /// Submission packages for archives (profiles under profiles/submission/)
+    Submission {
+        #[command(subcommand)]
+        action: SubmissionAction,
     },
     /// Field sync queue (ADR-019; Edge → hub upload)
     Sync {
@@ -163,6 +169,37 @@ enum MiiAction {
         /// Report format: text, json, sarif
         #[arg(long, default_value = "text")]
         format: String,
+    },
+}
+
+#[derive(Subcommand)]
+enum SubmissionAction {
+    /// List the archive profiles this build ships, with the specification each came from
+    List,
+    /// Say what the archive would refuse, before anything is sent
+    Check {
+        /// Profile id (see `ferrum submission list`), or a path to a profile file
+        #[arg(long)]
+        profile: String,
+        /// JSON file holding the records: one object, or an array of them
+        #[arg(long)]
+        records: std::path::PathBuf,
+    },
+    /// Build the package the archive asks for, as .tar.gz
+    Package {
+        #[arg(long)]
+        profile: String,
+        #[arg(long)]
+        records: std::path::PathBuf,
+        /// Where to write the archive
+        #[arg(long)]
+        output: std::path::PathBuf,
+        /// Build even when the check found something the archive refuses
+        #[arg(long)]
+        force: bool,
+        /// One package per record, numbered: ENA's manifest describes one run
+        #[arg(long)]
+        split: bool,
     },
 }
 
@@ -549,6 +586,35 @@ async fn run_cli() -> Result<(), CliExit> {
                 demo_seed(&base_url).await.map_err(CliExit::RuntimeFailed)?;
             }
         },
+        Commands::Submission { action } => {
+            let passed = match action {
+                SubmissionAction::List => {
+                    submission_cmd::list();
+                    true
+                }
+                SubmissionAction::Check { profile, records } => {
+                    submission_cmd::run_check(submission_cmd::CheckOpts { profile, records })
+                        .map_err(CliExit::RuntimeFailed)?
+                }
+                SubmissionAction::Package {
+                    profile,
+                    records,
+                    output,
+                    force,
+                    split,
+                } => submission_cmd::run_package(submission_cmd::PackageOpts {
+                    profile,
+                    records,
+                    output,
+                    force,
+                    split,
+                })
+                .map_err(CliExit::RuntimeFailed)?,
+            };
+            if !passed {
+                return Err(CliExit::ValidationFailed);
+            }
+        }
         Commands::Meta { action } => match action {
             MetaAction::Validate {
                 input,

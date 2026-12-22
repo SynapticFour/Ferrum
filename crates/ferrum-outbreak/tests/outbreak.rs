@@ -2,6 +2,7 @@
 use ferrum_core::{OutbreakConfig, OutbreakPolicy};
 use ferrum_outbreak::{
     build_gisaid_package, ActivateRequest, DeactivateRequest, GisaidEntry, OutbreakService,
+    PathogenPackageRow,
 };
 
 async fn sqlite_service(policies: Vec<OutbreakPolicy>) -> OutbreakService {
@@ -128,6 +129,8 @@ fn test_gisaid_package_generation() {
             submitting_lab_address: "Test City".into(),
             originating_lab: "Test Reference Lab".into(),
             sequence: "ATCGATCG".into(),
+            sequencing_technology: Some("Oxford Nanopore MinION".into()),
+            ..Default::default()
         },
         GisaidEntry {
             virus_name: "hCoV-19/Test/002/2024".into(),
@@ -139,6 +142,7 @@ fn test_gisaid_package_generation() {
             submitting_lab_address: "Test City".into(),
             originating_lab: "Test Reference Lab".into(),
             sequence: "GGCCTTAA".into(),
+            ..Default::default()
         },
         GisaidEntry {
             virus_name: "hCoV-19/Test/003/2024".into(),
@@ -150,6 +154,7 @@ fn test_gisaid_package_generation() {
             submitting_lab_address: "Test City".into(),
             originating_lab: "Test Reference Lab".into(),
             sequence: "NNNNNNNN".into(),
+            ..Default::default()
         },
     ];
     let archive = build_gisaid_package("mpox_who_emergency", &entries).expect("package");
@@ -339,4 +344,82 @@ async fn test_emergency_access_by_affiliation() {
         .await
         .unwrap()
         .is_empty());
+}
+
+/// Until 22 Dec 2026 a package claimed ONT, "original" passage, "unknown" age, gender and
+/// clade for every entry, and 2025-01-01 as the collection date when none was recorded.
+#[test]
+fn a_package_states_nothing_the_laboratory_did_not_record() {
+    let row = PathogenPackageRow {
+        drs_object_id: "01MAF8FZNJQV49BFHF2P677C52".into(),
+        organism: "Vibrio cholerae".into(),
+        storage_key: None,
+        gisaid_metadata: Some(serde_json::json!({ "location": "Africa/KE" })),
+    };
+    let entry = GisaidEntry::from_package_row(&row, 0, "ACGT");
+    assert_eq!(entry.collection_date, "", "no date was recorded");
+    assert_eq!(entry.host, "", "nobody said the host was human");
+    assert_eq!(entry.sequencing_technology, None);
+    assert_eq!(entry.passage, None);
+    assert!(
+        entry.virus_name.starts_with("Vibrio cholerae/Africa/KE/"),
+        "the name says what is known, and claims no hCoV-19 scheme: {}",
+        entry.virus_name
+    );
+    assert_eq!(
+        entry.missing_required(),
+        vec!["collection date", "host", "submitter"]
+    );
+
+    let archive = build_gisaid_package("cholera_ke", &[entry]).expect("package");
+    let csv = read_from_archive(&archive, "gisaid_submission.csv");
+    let row = csv.lines().nth(1).expect("one data row");
+    let cells: Vec<&str> = row.split(',').collect();
+    assert_eq!(cells.len(), 11, "one cell per column: {row}");
+    for (i, column) in [
+        (3, "passage details/history"),
+        (7, "patient age"),
+        (8, "gender"),
+        (9, "clade"),
+        (10, "sequencing technology"),
+    ] {
+        assert_eq!(cells[i], "", "{column} must be empty, not invented: {row}");
+    }
+    assert_eq!(cells[4], "", "collection date must be empty: {row}");
+}
+
+/// A laboratory's own text can hold a comma; a package must not shift its columns.
+#[test]
+fn a_comma_in_a_value_does_not_move_the_columns() {
+    let entry = GisaidEntry {
+        virus_name: "Vibrio cholerae/Africa/KE/1".into(),
+        organism: "Vibrio cholerae".into(),
+        collection_date: "2009-03-04".into(),
+        location: "Africa/KE".into(),
+        host: "Homo sapiens".into(),
+        submitting_lab: "Kenya Medical Research Institute, Nairobi".into(),
+        sequence: "ACGT".into(),
+        ..Default::default()
+    };
+    let archive = build_gisaid_package("cholera_ke", &[entry]).expect("package");
+    let csv = read_from_archive(&archive, "gisaid_submission.csv");
+    let row = csv.lines().nth(1).expect("one data row");
+    assert_eq!(row.split(',').count(), 11, "{row}");
+    assert!(
+        row.contains("Kenya Medical Research Institute Nairobi"),
+        "{row}"
+    );
+}
+
+fn read_from_archive(targz: &[u8], want: &str) -> String {
+    let mut archive = tar::Archive::new(flate2::read::GzDecoder::new(targz));
+    for entry in archive.entries().expect("entries") {
+        let mut entry = entry.expect("entry");
+        if entry.path().expect("path").display().to_string() == want {
+            let mut out = String::new();
+            std::io::Read::read_to_string(&mut entry, &mut out).expect("read");
+            return out;
+        }
+    }
+    panic!("{want} is not in the package");
 }

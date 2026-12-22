@@ -2006,6 +2006,7 @@ dependencies = [
  "ferrum-ops",
  "ferrum-outbreak",
  "ferrum-reference",
+ "ferrum-submission",
  "ferrum-sync",
  "flate2",
  "hex",
@@ -2618,6 +2619,20 @@ dependencies = [
  "tempfile",
  "tokio",
  "tokio-util",
+]
+
+[[package]]
+name = "ferrum-submission"
+version = "0.5.11"
+dependencies = [
+ "flate2",
+ "hex",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "tar",
+ "thiserror 1.0.69",
+ "toml 0.8.23",
 ]
 
 [[package]]

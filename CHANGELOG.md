@@ -4,6 +4,25 @@ All notable changes to this project will be documented in this file. The format 
 
 ## [Unreleased]
 
+### Added
+- `ferrum submission list|check|package`: submission packages driven by profiles under
+  `profiles/submission/`, data rather than code, each naming the specification it was
+  written from and the day it was read. `check` says what an archive would refuse before
+  anything is sent; `--split` writes one package per record for archives whose manifest
+  describes a single run. First profile: ENA raw reads (Webin-CLI). New crate
+  `ferrum-submission`; see docs/SUBMISSION-PROFILES.md (F7).
+
+### Fixed
+- The GISAID package no longer states what no laboratory recorded. It wrote `ONT` as the
+  sequencing technology, `original` as the passage, `unknown` for age, gender and clade,
+  and `2025-01-01` as the collection date when none was recorded, for every entry. Those
+  columns are now empty when the metadata has no value, and `GisaidEntry::missing_required`
+  names what a submitter still has to fill in. A comma in a laboratory's own text no longer
+  shifts the columns after it.
+- docs/OUTBREAK-MODE.md and docs/AFRICA-DEPLOYMENT.md told operators to run
+  `ferrum outbreak package`. No such command existed; the packaging function was reachable
+  from the library only. Both pages now say what is there.
+
 ## [0.5.11] - 2026-12-22
 
 Tag `v0.5.11`. FASTA slices for pathogen assemblies (F4): `GET /api/v1/drs/objects/{id}/sequence` returns a region of a FASTA object by sequence name, `start` and `end` (0-based, half-open, as in htsget and refget), or the object's sequence index when no name is given; objects stored as Crypt4GH, which is the default, are read through the node's plaintext view, and the stored SHA-256, the plaintext's, is verified on serve. The object is read in memory, so it is capped (64 MiB stored and unpacked, 10 M bases a slice) and a human-genome-sized FASTA is out of scope; a roadmap note in `docs/AFRICA-DEPLOYMENT.md` records what ranged slices would need. htsget region tickets are now proved for a pathogen contig, not only for `chr*`. A WES template that runs a real tool, `tools/workflows/amr-profile.wdl`: AMRFinderPlus from a digest-pinned image whose own database travels with it, so the run needs no network. No migration.

@@ -1,0 +1,22 @@
+[package]
+name = "ferrum-submission"
+version = "0.5.11"
+edition = "2021"
+rust-version = "1.100"
+description = "Archive submission profiles: check what an archive needs, then build the package"
+license = "Apache-2.0"
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+toml = "0.8"
+tar = "0.4.46"
+flate2 = "1"
+sha2 = "0.10"
+hex = "0.4"
+thiserror = "1"
+
+[dev-dependencies]
+serde_json = "1"
+tar = "0.4.46"
+flate2 = "1"

@@ -413,7 +413,7 @@ POST /api/v1/ingest/register
 }
 ```
 
-Metadata is stored on `drs_objects.gisaid_metadata`. On outbreak activation, Ferrum returns `gisaid_warnings` when tagged pathogen objects are missing required fields. Build archives with `ferrum outbreak package --policy <name>`.
+Metadata is stored on `drs_objects.gisaid_metadata`. On outbreak activation, Ferrum returns `gisaid_warnings` when tagged pathogen objects are missing required fields. Archives are built by `build_gisaid_package` in `ferrum-outbreak` (a library function, not a command). From the command line, use the profile-driven path: `ferrum submission check|package` with a profile under `profiles/submission/` (see [SUBMISSION-PROFILES.md](SUBMISSION-PROFILES.md)). Fields nobody recorded stay empty.
 
 ## Field sync (Edge → hub)
 

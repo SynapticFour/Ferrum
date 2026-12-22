@@ -20,6 +20,7 @@ members = [
     "crates/ferrum-htsget",
     "crates/ferrum-mii-connect",
     "crates/ferrum-meta-connect",
+    "crates/ferrum-submission",
     "crates/ferrum-embed",
     "crates/ferrum-mobile",
     "crates/ferrum-ont",
