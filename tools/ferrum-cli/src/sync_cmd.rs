@@ -253,7 +253,10 @@ async fn build_gisaid_for_policy(
     let entries: Vec<GisaidEntry> = rows
         .into_iter()
         .enumerate()
-        .map(|(i, row)| GisaidEntry::from_package_row(&row, i, "NNNNATCGATCG"))
+        // None, not a placeholder: this path has the catalogue but not the object bytes, so it
+        // cannot read the isolate's sequence. The package says so in its own metadata and
+        // the lines below name it, rather than carrying bases nobody sequenced.
+        .map(|(i, row)| GisaidEntry::from_package_row(&row, i, None))
         .collect();
     if entries.is_empty() {
         return Err(format!(

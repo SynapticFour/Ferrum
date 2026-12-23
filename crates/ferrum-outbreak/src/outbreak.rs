@@ -880,13 +880,32 @@ pub fn build_gisaid_package(policy_name: &str, entries: &[GisaidEntry]) -> Resul
         .join(",");
         csv.push_str(&row);
         csv.push('\n');
-        fasta.push_str(&format!(">{}\n{}\n", cell(&e.virus_name), e.sequence));
+        // No record without bases. ">name" followed by an empty line reads as a sequence
+        // that is empty, which is a different claim from "this entry has no sequence yet".
+        if !e.sequence.is_empty() {
+            fasta.push_str(&format!(">{}\n{}\n", cell(&e.virus_name), e.sequence));
+        }
     }
+    let without_sequence = entries.iter().filter(|e| e.sequence.is_empty()).count();
     let enc = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
     let mut tar = tar::Builder::new(enc);
+    // Whether this package can be submitted as it stands is the first thing its reader
+    // needs to know, so it is in the file, not only in whatever printed it.
     let meta = format!(
-        "policy={policy_name}\ngenerated=ferrum\nentries={}\n",
-        entries.len()
+        "policy={policy_name}\ngenerated=ferrum\nentries={}\nentries_without_sequence={}\n\
+         submittable={}\n{}",
+        entries.len(),
+        without_sequence,
+        if without_sequence == 0 { "yes" } else { "no" },
+        if without_sequence == 0 {
+            String::new()
+        } else {
+            format!(
+                "note=this package is a metadata draft: {without_sequence} of {} entries carry \
+                 no sequence. Ferrum did not invent one. Add the bases before submitting.\n",
+                entries.len()
+            )
+        }
     );
     let meta_bytes = meta.into_bytes();
     let csv_bytes = csv.into_bytes();
@@ -940,7 +959,18 @@ impl GisaidEntry {
     /// One entry from what the catalog holds. Every column the laboratory did not record
     /// stays empty, the collection date included: a date Ferrum invented would be read at
     /// the archive as the day the sample was taken.
-    pub fn from_package_row(row: &PathogenPackageRow, index: usize, sequence: &str) -> Self {
+    /// `sequence` is the isolate's own bases, or `None` where this caller cannot read
+    /// them. `None` leaves the column empty, which `missing_required` then names and
+    /// `build_gisaid_package` records -- it never stands in for the sequence. Until
+    /// 23 Dec 2026 both callers passed the literal "NNNNATCGATCG", so every package Ferrum
+    /// built carried twelve invented bases under the isolate's name: a submission of
+    /// fabricated data, in a file whose whole purpose is to be submitted. An Option here
+    /// makes a caller say whether it has the sequence rather than put something there.
+    pub fn from_package_row(
+        row: &PathogenPackageRow,
+        index: usize,
+        sequence: Option<&str>,
+    ) -> Self {
         let meta = row.gisaid_metadata.as_ref();
         let location = gisaid_field(meta, "location");
         Self {
@@ -960,7 +990,7 @@ impl GisaidEntry {
             submitting_lab_address: gisaid_field(meta, "submitting_lab_address")
                 .unwrap_or_default(),
             originating_lab: gisaid_field(meta, "originating_lab").unwrap_or_default(),
-            sequence: sequence.to_string(),
+            sequence: sequence.unwrap_or_default().trim().to_string(),
             passage: gisaid_field(meta, "passage"),
             patient_age: gisaid_field(meta, "patient_age"),
             gender: gisaid_field(meta, "gender"),
