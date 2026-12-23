@@ -131,7 +131,9 @@ async fn test_outbreak_activate_deactivate_audit_events() {
             }],
         },
     ));
-    let app = outbreak_router(service, Some(audit.clone()));
+    // F14: the package endpoint needs the node's storage to read sequences; this test has
+    // no DRS state, so it passes None and the endpoint answers 503 rather than inventing one.
+    let app = outbreak_router(service, Some(audit.clone()), None);
 
     let claims = AuthClaims::Passport {
         raw_token: None,
