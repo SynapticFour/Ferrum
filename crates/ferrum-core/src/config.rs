@@ -74,6 +74,48 @@ pub struct FerrumConfig {
     /// DRS object rules (ADR-043). Env: `FERRUM_DRS__ISOLATION__MODE`, …
     #[serde(default)]
     pub drs: DrsConfig,
+    /// F2: data-use conditions for pathogen datasets, as DUO codes.
+    #[serde(default)]
+    pub pathogen_access: PathogenAccessConfig,
+}
+
+/// F2: the pathogen route. Human genomes are reached through a DAC: a committee decides,
+/// and the node checks the grant it issued. Pathogen data is not like that. There is no
+/// individual to consent, and the conditions come from the country that submitted the
+/// isolate -- published as DUO codes beside the data, not as a grant for one reader.
+///
+/// So a node needs its own way to read those conditions and refuse by them. This is it:
+/// per dataset, the DUO codes that apply, and what each needs. Datasets listed here go
+/// through this route; everything else goes through the dataset-grant route as before, so
+/// a node can serve both kinds of data without one deciding for the other.
+///
+/// The rule that matters: a code this node cannot decide is a refusal, never a pass. An
+/// unknown condition means nobody has said what it requires, and silence is not consent.
+#[derive(Debug, Clone, Deserialize, Default)]
+#[serde(default)]
+pub struct PathogenAccessConfig {
+    /// One entry per dataset. A dataset not listed is not on this route.
+    pub dataset: Vec<PathogenDataset>,
+}
+
+/// The conditions on one pathogen dataset.
+#[derive(Debug, Clone, Deserialize, Default, PartialEq, Eq)]
+#[serde(default)]
+pub struct PathogenDataset {
+    /// `drs_objects.dataset_id` of the objects these conditions cover.
+    pub dataset_id: String,
+    /// The DUO codes the submitter published, e.g. `["DUO:0000004"]`. Written as the
+    /// ontology writes them; `DUO:0000004` and `duo:0000004` are the same code here.
+    pub duo: Vec<String>,
+    /// For DUO:0000026 (user-specific restriction): the subjects allowed, as `sub` claims.
+    pub users: Vec<String>,
+    /// For DUO:0000027 (project-specific restriction): the projects allowed. A reader
+    /// proves one with the scope `project:<id>`, which their broker issues; a project
+    /// named by the reader alone proves nothing.
+    pub projects: Vec<String>,
+    /// For DUO:0000025 (time limit on use): the last day this dataset may be read,
+    /// `YYYY-MM-DD`. A missing or unreadable date refuses, rather than reading forever.
+    pub use_until: Option<String>,
 }
 
 /// DRS settings beyond the GA4GH specification.

@@ -106,7 +106,7 @@ async fn outbreak_drs_state() -> (AppState, Arc<OutbreakService>) {
     };
     let mut state = state;
     state.access_policies =
-        ferrum_drs_policy::policies(state.repo.clone(), None, Some(outbreak.clone()), None);
+        ferrum_drs_policy::policies(state.repo.clone(), None, Some(outbreak.clone()), None, None);
     (state, outbreak)
 }
 

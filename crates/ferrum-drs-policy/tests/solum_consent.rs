@@ -124,7 +124,7 @@ async fn granted_allows_bound_object() {
     })
     .unwrap();
     state.access_policies =
-        ferrum_drs_policy::policies(state.repo.clone(), None, None, Some(Arc::new(client)));
+        ferrum_drs_policy::policies(state.repo.clone(), None, None, Some(Arc::new(client)), None);
 
     check_object_byte_access(&state, "obj-teeth", Some(&jwt()), None)
         .await
@@ -158,7 +158,7 @@ async fn revoked_denies_bound_object() {
     })
     .unwrap();
     state.access_policies =
-        ferrum_drs_policy::policies(state.repo.clone(), None, None, Some(Arc::new(client)));
+        ferrum_drs_policy::policies(state.repo.clone(), None, None, Some(Arc::new(client)), None);
 
     let err = check_object_byte_access(&state, "obj-teeth", Some(&jwt()), None)
         .await
@@ -187,7 +187,7 @@ async fn defaults_arm_check_without_metadata() {
     })
     .unwrap();
     state.access_policies =
-        ferrum_drs_policy::policies(state.repo.clone(), None, None, Some(Arc::new(client)));
+        ferrum_drs_policy::policies(state.repo.clone(), None, None, Some(Arc::new(client)), None);
 
     let err = check_object_byte_access(&state, "obj-teeth", Some(&jwt()), None)
         .await

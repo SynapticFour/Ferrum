@@ -4,6 +4,19 @@ All notable changes to this project will be documented in this file. The format 
 
 ## [Unreleased]
 
+### Added
+- A separate access route for pathogen data, decided by DUO codes (F2). A human genome is
+  reached through a DAC grant; an isolate cannot be, because nobody consents on its behalf
+  and the conditions arrive published beside the data. `[pathogen_access]` records a
+  dataset's DUO codes, and that dataset is decided by them while every other dataset keeps
+  the grant route unchanged — the grant policy is told which datasets are not its to decide
+  and abstains, so a pathogen dataset is never refused for lacking a grant it never had.
+  The node decides DUO:0000004, 0000006, 0000025, 0000026 and 0000027, records 0000019 and
+  0000029 as obligations it cannot check, and **refuses any code it does not decide**,
+  naming it. A dataset on this route with no recorded code is refused as well. A project is
+  proved by a `project:<id>` scope from the reader's broker, never by what the reader says.
+  See docs/PATHOGEN-ACCESS.md.
+
 ## [0.5.12] - 2026-12-23
 
 ### Added

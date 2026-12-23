@@ -47,9 +47,9 @@ pub use config::{
     BandwidthConfig, DatabaseConfig, DiscoveryConfig, DrsConfig, DrsIsolationConfig,
     DrsIsolationMode, EmailConfig, EncryptionConfig, FederationConfig, FerrumConfig,
     FerrumPeerConfig, IngestConfig, MetadataStoreConfig, MultiQCConfig, OperationsConfig,
-    OutbreakConfig, OutbreakPolicy, PowerConfig, PricingConfig, PricingTier, SecurityConfig,
-    ServicesConfig, SolumConfig, StorageConfig, SyncConfig, WesServiceConfig, DEFAULT_BIND,
-    EDGE_DEFAULT_BIND,
+    OutbreakConfig, OutbreakPolicy, PathogenAccessConfig, PathogenDataset, PowerConfig,
+    PricingConfig, PricingTier, SecurityConfig, ServicesConfig, SolumConfig, StorageConfig,
+    SyncConfig, WesServiceConfig, DEFAULT_BIND, EDGE_DEFAULT_BIND,
 };
 pub use db::DatabasePool;
 pub use dialect::{
