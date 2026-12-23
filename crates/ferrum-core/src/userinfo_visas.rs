@@ -382,18 +382,15 @@ mod tests {
     /// test's write and its read, and that test fails on a cache entry it did put there.
     /// It surfaced on 23 Dec 2026 as two failures in a change that touched none of this.
     ///
-    /// A test that reads or writes the cache takes this first. Poisoning is stepped over
-    /// deliberately: a test that panicked while holding it has already reported itself,
-    /// and turning that into a second failure in every later test hides the first one.
-    static CACHE_TESTS: Mutex<()> = Mutex::new(());
-
-    fn cache_test() -> std::sync::MutexGuard<'static, ()> {
-        CACHE_TESTS.lock().unwrap_or_else(|e| e.into_inner())
-    }
+    /// A test that reads or writes the cache takes this first. It is a tokio lock, not a
+    /// std one: these tests await while holding it, which `clippy::await_holding_lock`
+    /// rightly refuses for a std mutex. It also cannot be poisoned, so a test that panics
+    /// while holding it releases it instead of failing every later test as well.
+    static CACHE_TESTS: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
     #[tokio::test]
     async fn userinfo_401_after_broker_restart_denies() {
-        let _serialized = cache_test();
+        let _serialized = CACHE_TESTS.lock().await;
         clear_userinfo_caches_for_test();
         let server = MockServer::start().await;
         let issuer = server.uri();
@@ -424,7 +421,7 @@ mod tests {
 
     #[tokio::test]
     async fn userinfo_fetches_and_caches_visas() {
-        let _serialized = cache_test();
+        let _serialized = CACHE_TESTS.lock().await;
         clear_userinfo_caches_for_test();
         let server = MockServer::start().await;
         let issuer = server.uri();
@@ -475,7 +472,7 @@ mod tests {
     #[tokio::test]
     async fn empty_embedded_list_with_userinfo_401_or_403_rejects() {
         for status in [401_u16, 403] {
-            let _serialized = cache_test();
+            let _serialized = CACHE_TESTS.lock().await;
             clear_userinfo_caches_for_test();
             let server = MockServer::start().await;
             let issuer = mount_discovery(&server).await;
@@ -500,7 +497,7 @@ mod tests {
 
     #[tokio::test]
     async fn empty_embedded_list_with_userinfo_5xx_is_identity_only_and_cached() {
-        let _serialized = cache_test();
+        let _serialized = CACHE_TESTS.lock().await;
         clear_userinfo_caches_for_test();
         let server = MockServer::start().await;
         let issuer = mount_discovery(&server).await;
@@ -530,7 +527,7 @@ mod tests {
 
     #[tokio::test]
     async fn empty_embedded_list_still_uses_userinfo_visas_when_available() {
-        let _serialized = cache_test();
+        let _serialized = CACHE_TESTS.lock().await;
         clear_userinfo_caches_for_test();
         let server = MockServer::start().await;
         let issuer = mount_discovery(&server).await;
@@ -550,7 +547,7 @@ mod tests {
 
     #[tokio::test]
     async fn empty_embedded_list_with_unreachable_issuer_is_identity_only() {
-        let _serialized = cache_test();
+        let _serialized = CACHE_TESTS.lock().await;
         clear_userinfo_caches_for_test();
         // Nothing listens on port 9 (discard) on loopback in CI or locally.
         let visas =
@@ -562,7 +559,7 @@ mod tests {
 
     #[tokio::test]
     async fn empty_embedded_list_does_not_accept_an_expired_token() {
-        let _serialized = cache_test();
+        let _serialized = CACHE_TESTS.lock().await;
         clear_userinfo_caches_for_test();
         let err = visas_for_empty_embedded_list("http://127.0.0.1:9", "tok-old", unix_now() - 1)
             .await
@@ -601,7 +598,7 @@ mod tests {
 
     #[tokio::test]
     async fn discovery_rejects_scheme_change_userinfo() {
-        let _serialized = cache_test();
+        let _serialized = CACHE_TESTS.lock().await;
         clear_userinfo_caches_for_test();
         let server = MockServer::start().await;
         let issuer = server.uri(); // http://…
@@ -659,7 +656,7 @@ mod tests {
 
     #[tokio::test]
     async fn fetched_visas_are_not_cached_past_the_ttl() {
-        let _serialized = cache_test();
+        let _serialized = CACHE_TESTS.lock().await;
         clear_userinfo_caches_for_test();
         let server = MockServer::start().await;
         let issuer = mount_discovery(&server).await;
@@ -685,7 +682,7 @@ mod tests {
 
     #[tokio::test]
     async fn cache_respects_max_entries_bound() {
-        let _serialized = cache_test();
+        let _serialized = CACHE_TESTS.lock().await;
         clear_userinfo_caches_for_test();
         let now = unix_now();
         if let Ok(mut cache) = USERINFO_VISA_CACHE.lock() {

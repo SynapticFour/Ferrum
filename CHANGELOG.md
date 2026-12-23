@@ -10,7 +10,8 @@ All notable changes to this project will be documented in this file. The format 
   `clear` could land between another's write and its read. It showed up on 23 Dec 2026 as
   two failures in a change that touched none of that code — the worst kind of red, the kind
   that sends someone looking in the wrong place. Reproduced at 1 run in 40 on `main` and 0
-  in 60 with the fix: the tests that use the cache now take a lock first.
+  in 60 with the fix: the tests that use the cache now take a lock first (a tokio lock,
+  since they await while holding it).
 
 ### Added
 - A node can trust more than one Passport issuer (N2): `[[auth.trusted_issuers]]` in the
