@@ -1,0 +1,54 @@
+# A10: `ferrum-checks` as an image, so a node can be checked where it runs.
+#
+# The checks have existed as a binary and run in CI against a gateway built in the same
+# job. That proves the code; it does not prove the node an operator actually runs. This
+# image puts the same binary next to that node:
+#
+#   docker run --rm --network <the node's network> \
+#     ghcr.io/synapticfour/ferrum-checks:<tag> \
+#     --base http://field-node:8080 --suite ont --report json
+#
+# Static (musl) on distroless: no shell, nothing to configure, ~10 MB. It reads a node
+# over HTTP and writes a report; it never writes to the node's disk.
+#
+# BuildKit: every ARG used in a FROM has to be declared before the first FROM.
+# Tag: rust:1.100.0-bookworm
+ARG RUST_BUILDER_IMAGE=rust:1.100.0-bookworm@sha256:ade39a710ef85f3506cffcfec3e8a24ba090badef1dff2fb798f71d878833fea
+ARG FERRUM_GIT_SHA=unknown
+
+FROM ${RUST_BUILDER_IMAGE} AS builder
+ARG TARGETARCH
+WORKDIR /app
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    musl-tools libssl-dev pkg-config git \
+    && rm -rf /var/lib/apt/lists/*
+RUN case "${TARGETARCH:-amd64}" in \
+      amd64|x86_64) echo x86_64-unknown-linux-musl >/tmp/musl-target ;; \
+      arm64|aarch64) echo aarch64-unknown-linux-musl >/tmp/musl-target ;; \
+      *) echo "unsupported TARGETARCH=${TARGETARCH}" >&2; exit 1 ;; \
+    esac \
+    && rustup target add "$(cat /tmp/musl-target)"
+
+RUN cargo install --locked cargo-chef
+COPY Cargo.toml Cargo.lock* ./
+COPY crates ./crates
+COPY tools ./tools
+COPY third_party ./third_party
+RUN cargo chef prepare --recipe-path recipe.json
+RUN MUSL_TARGET="$(cat /tmp/musl-target)" \
+    && cargo chef cook --release --recipe-path recipe.json -p ferrum-checks --target "${MUSL_TARGET}"
+
+COPY . .
+RUN MUSL_TARGET="$(cat /tmp/musl-target)" \
+    && cargo build --locked --release -p ferrum-checks --bin ferrum-checks --target "${MUSL_TARGET}" \
+    && cp "/app/target/${MUSL_TARGET}/release/ferrum-checks" /app/ferrum-checks-bin
+
+# Tag: gcr.io/distroless/static-debian12:nonroot
+FROM gcr.io/distroless/static-debian12:nonroot@sha256:afa5c872c891853ca7fcf1f12c3edb23f7eeef36189728842dd51042ff57f7ab
+ARG FERRUM_GIT_SHA=unknown
+WORKDIR /app
+COPY --from=builder /app/ferrum-checks-bin /app/ferrum-checks
+ENV FERRUM_BUILD__GIT_SHA=${FERRUM_GIT_SHA}
+USER 65532:65532
+ENTRYPOINT ["/app/ferrum-checks"]
+CMD ["--help"]
