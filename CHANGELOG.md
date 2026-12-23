@@ -4,7 +4,21 @@ All notable changes to this project will be documented in this file. The format 
 
 ## [Unreleased]
 
+## [0.5.12] - 2026-12-23
+
 ### Added
+- A lean node as a profile an operator can copy (N1): `deploy/lean-node/` runs one Ferrum
+  process, SQLite and local files behind Caddy — two containers, no Postgres, no object
+  store. For an institute without a platform team, and for the second node of a
+  federation, which accepts other brokers through `TRUSTED_ISSUERS` and mints nothing. The
+  memory figure is measured, not estimated: 19 MB peak resident at rest and under light
+  traffic, checked in CI against a 128 MB ceiling, with the container capped at 512 MB so
+  streaming has room. See `deploy/lean-node/README.md` for what it does not cover.
+- `ferrum-checks` as an image (A10): `ghcr.io/synapticfour/ferrum-checks`, one static
+  binary on distroless (~10 MB, amd64 and arm64), so the checks can run next to the node
+  an operator actually runs instead of only against a gateway built in the same CI job.
+  GA4GH conformance stays HelixTest (ADR-042). See docs/IMAGE-VARIANTS.md.
+
 - A node can trust more than one Passport issuer (N2): `[[auth.trusted_issuers]]` in the
   config, or `FERRUM_AUTH__TRUSTED_ISSUERS="iss=jwks_url,…"`. Each issuer is verified
   against its own JWKS — keys are never shared, an entry without both halves or with a
@@ -12,7 +26,6 @@ All notable changes to this project will be documented in this file. The format 
   issuer, and the primary issuer is not trusted twice. A second node in another country
   can now run its own broker instead of hanging on the first node's. See docs/FEDERATION.md.
 
-### Added
 - `ferrum submission list|check|package`: submission packages driven by profiles under
   `profiles/submission/`, data rather than code, each naming the specification it was
   written from and the day it was read. `check` says what an archive would refuse before
