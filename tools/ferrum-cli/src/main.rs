@@ -1096,7 +1096,10 @@ async fn outbreak_package(
     let entries: Vec<GisaidEntry> = rows
         .into_iter()
         .enumerate()
-        .map(|(i, row)| GisaidEntry::from_package_row(&row, i, "NNNNATCGATCG"))
+        // None, not a placeholder: this path has the catalogue but not the object bytes, so it
+        // cannot read the isolate's sequence. The package says so in its own metadata and
+        // the lines below name it, rather than carrying bases nobody sequenced.
+        .map(|(i, row)| GisaidEntry::from_package_row(&row, i, None))
         .collect();
 
     if entries.is_empty() {
@@ -1112,6 +1115,30 @@ async fn outbreak_package(
     }
     std::fs::write(output, archive).map_err(|e| e.to_string())?;
     println!("Wrote GISAID package to {}", output.display());
+    // What is missing, by entry, before anyone sends it. A package that cannot be
+    // submitted as it stands must say so here as well as in its own metadata: whoever runs
+    // this reads the terminal, not the archive.
+    let mut incomplete = 0usize;
+    for (i, entry) in entries.iter().enumerate() {
+        let missing = entry.missing_required();
+        if missing.is_empty() {
+            continue;
+        }
+        incomplete += 1;
+        println!(
+            "  entry {} ({}): no {}",
+            i + 1,
+            entry.virus_name,
+            missing.join(", ")
+        );
+    }
+    if incomplete > 0 {
+        println!(
+            "{incomplete} of {} entries cannot be submitted as they stand. Ferrum fills in \
+             nothing it was not given: add the missing values, the sequences included.",
+            entries.len()
+        );
+    }
     Ok(())
 }
 

@@ -139,3 +139,28 @@ Outbreak tables migrate on both PostgreSQL and SQLite (embed). Policies remain c
 ---
 
 *[← Africa deployment](AFRICA-DEPLOYMENT.md) · [Documentation index](README.md)*
+
+
+## What a package contains, and what it does not
+
+`sequences.fasta` holds a record for every entry whose sequence this node could read, and
+nothing for the others. Until 23 Dec 2026 it held `NNNNATCGATCG` for all of them, because
+both callers passed that literal: a package of fabricated sequence data, in a file meant to
+be submitted. Ferrum now fills in nothing it was not given.
+
+`metadata.txt` says whether the package can be submitted as it stands:
+
+```
+policy=klebsiella_ng_emergency
+generated=ferrum
+entries=2
+entries_without_sequence=1
+submittable=no
+note=this package is a metadata draft: 1 of 2 entries carry no sequence. Ferrum did not
+     invent one. Add the bases before submitting.
+```
+
+A package built from the catalogue alone — `ferrum outbreak package`, and the sync path —
+has the metadata but not the bases, because those callers hold the catalogue and not the
+object's bytes. That is a draft worth having, and it says so. Reading the sequences out of
+the objects needs a caller with the node's storage, which the HTTP path (F14) is.

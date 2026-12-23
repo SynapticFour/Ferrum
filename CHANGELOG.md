@@ -5,6 +5,18 @@ All notable changes to this project will be documented in this file. The format 
 ## [Unreleased]
 
 ### Fixed
+- **A GISAID package no longer carries bases nobody sequenced.** Both callers of
+  `GisaidEntry::from_package_row` passed the literal `NNNNATCGATCG`, so every package
+  Ferrum built wrote twelve invented bases into `sequences.fasta` under the isolate's own
+  name — in a file whose entire purpose is to be submitted to an archive. The sequence is
+  now `Option<&str>`, so a caller has to say whether it has one; a caller that cannot read
+  the object's bytes passes `None`. An entry without a sequence gets no FASTA record at
+  all (">name" with an empty line is a different claim), `missing_required` names it, and
+  `metadata.txt` in the archive carries `entries_without_sequence`, `submittable=no` and a
+  line saying Ferrum invented nothing. `ferrum outbreak package` prints, per entry, what is
+  missing. Four tests unpack a built archive and hold each of these.
+
+### Fixed
 - The userinfo visa cache tests no longer fail each other. The cache is one static map for
   the whole process and every one of those tests begins by emptying it, so one test's
   `clear` could land between another's write and its read. It showed up on 23 Dec 2026 as

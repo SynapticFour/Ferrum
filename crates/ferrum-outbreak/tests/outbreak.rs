@@ -356,7 +356,7 @@ fn a_package_states_nothing_the_laboratory_did_not_record() {
         storage_key: None,
         gisaid_metadata: Some(serde_json::json!({ "location": "Africa/KE" })),
     };
-    let entry = GisaidEntry::from_package_row(&row, 0, "ACGT");
+    let entry = GisaidEntry::from_package_row(&row, 0, Some("ACGT"));
     assert_eq!(entry.collection_date, "", "no date was recorded");
     assert_eq!(entry.host, "", "nobody said the host was human");
     assert_eq!(entry.sequencing_technology, None);
@@ -422,4 +422,117 @@ fn read_from_archive(targz: &[u8], want: &str) -> String {
         }
     }
     panic!("{want} is not in the package");
+}
+
+/// Until 23 Dec 2026 every GISAID package Ferrum built carried the literal "NNNNATCGATCG"
+/// under the isolate's name, because both callers passed it. A submission file whose whole
+/// purpose is to be submitted must not contain bases nobody sequenced, so these four cases
+/// hold the line: no sequence means no FASTA record, the package says it is not
+/// submittable, a sequence that was given is written out, and a package whose entries all
+/// have one says it can be submitted.
+mod gisaid_sequences {
+    use ferrum_outbreak::{build_gisaid_package, GisaidEntry, PathogenPackageRow};
+    use std::io::Read;
+
+    fn row() -> PathogenPackageRow {
+        PathogenPackageRow {
+            drs_object_id: "obj-1".into(),
+            organism: "Vibrio cholerae".into(),
+            // The row knows where the bytes are; no caller reads them yet, which is why
+            // the sequence is absent rather than invented.
+            storage_key: Some("drs/obj-1".into()),
+            gisaid_metadata: Some(serde_json::json!({
+                "virus_name": "hVC/NG/001/2026",
+                "collection_date": "2026-02-19",
+                "location": "Nigeria / Kwara",
+                "host": "Homo sapiens",
+                "submitting_lab": "Ilorin field laboratory",
+            })),
+        }
+    }
+
+    fn files(archive: &[u8]) -> std::collections::HashMap<String, String> {
+        let gz = flate2::read::GzDecoder::new(archive);
+        let mut tar = tar::Archive::new(gz);
+        let mut out = std::collections::HashMap::new();
+        for entry in tar.entries().expect("entries") {
+            let mut entry = entry.expect("entry");
+            let name = entry.path().expect("path").to_string_lossy().into_owned();
+            let mut text = String::new();
+            entry.read_to_string(&mut text).expect("read");
+            out.insert(name, text);
+        }
+        out
+    }
+
+    #[test]
+    fn no_sequence_means_no_fasta_record_and_no_claim_of_being_submittable() {
+        let entry = GisaidEntry::from_package_row(&row(), 0, None);
+        assert_eq!(entry.missing_required(), vec!["sequence"]);
+        let archive = build_gisaid_package("klebsiella_ng_emergency", &[entry]).expect("package");
+        let files = files(&archive);
+        let fasta = files.get("sequences.fasta").expect("fasta");
+        assert!(
+            fasta.is_empty(),
+            "a record without bases was written: {fasta:?}"
+        );
+        assert!(
+            !fasta.contains("NNNN"),
+            "invented bases are back: {fasta:?}"
+        );
+        let meta = files.get("metadata.txt").expect("metadata");
+        assert!(meta.contains("entries_without_sequence=1"), "{meta}");
+        assert!(meta.contains("submittable=no"), "{meta}");
+        assert!(meta.contains("did not invent"), "{meta}");
+        // The metadata row is still there: the draft is useful, it just says what it is.
+        assert!(files
+            .get("gisaid_submission.csv")
+            .expect("csv")
+            .contains("hVC/NG/001/2026"));
+    }
+
+    #[test]
+    fn an_empty_string_is_the_same_as_no_sequence() {
+        let entry = GisaidEntry::from_package_row(&row(), 0, Some("   "));
+        assert_eq!(entry.missing_required(), vec!["sequence"]);
+    }
+
+    #[test]
+    fn a_sequence_that_was_given_is_written_out_and_the_package_says_so() {
+        let entry = GisaidEntry::from_package_row(&row(), 0, Some("ACGTACGTAA"));
+        assert!(
+            entry.missing_required().is_empty(),
+            "{:?}",
+            entry.missing_required()
+        );
+        let archive = build_gisaid_package("klebsiella_ng_emergency", &[entry]).expect("package");
+        let files = files(&archive);
+        let fasta = files.get("sequences.fasta").expect("fasta");
+        assert!(fasta.contains(">hVC/NG/001/2026"), "{fasta}");
+        assert!(fasta.contains("ACGTACGTAA"), "{fasta}");
+        let meta = files.get("metadata.txt").expect("metadata");
+        assert!(meta.contains("entries_without_sequence=0"), "{meta}");
+        assert!(meta.contains("submittable=yes"), "{meta}");
+    }
+
+    #[test]
+    fn one_entry_without_a_sequence_is_enough_to_say_not_submittable() {
+        let with = GisaidEntry::from_package_row(&row(), 0, Some("ACGT"));
+        let without = GisaidEntry::from_package_row(&row(), 1, None);
+        let archive = build_gisaid_package("p", &[with, without]).expect("package");
+        let files = files(&archive);
+        let meta = files.get("metadata.txt").expect("metadata");
+        assert!(meta.contains("entries=2"), "{meta}");
+        assert!(meta.contains("entries_without_sequence=1"), "{meta}");
+        assert!(meta.contains("submittable=no"), "{meta}");
+        // Exactly one record, for the entry that has bases.
+        assert_eq!(
+            files
+                .get("sequences.fasta")
+                .expect("fasta")
+                .matches('>')
+                .count(),
+            1
+        );
+    }
 }
