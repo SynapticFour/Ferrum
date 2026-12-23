@@ -36,6 +36,13 @@ fn sync_policy_from_env() -> SyncConfig {
     FerrumConfig::load().map(|c| c.sync).unwrap_or_default()
 }
 
+/// Same resolution for the push endpoint next door (F14), which lives in its own module.
+pub(crate) fn resolve_target_public(
+    target: Option<String>,
+) -> Result<String, (StatusCode, String)> {
+    resolve_target(target)
+}
+
 fn resolve_target(target: Option<String>) -> Result<String, (StatusCode, String)> {
     target
         .or_else(|| {
@@ -133,6 +140,19 @@ pub fn sync_api_router_configured(state: Arc<AppState>, export: Option<ExportSet
         .route("/status", get(get_sync_status))
         .route("/enqueue", post(post_sync_enqueue))
         .route("/import", post(crate::sync_import::post_sync_import))
+        // F14: push over HTTP. The POST starts it and answers 202; the GET reports the run.
+        .route(
+            "/push",
+            post({
+                let export = export.clone();
+                move |st: State<Arc<AppState>>,
+                      auth: Option<axum::Extension<ferrum_core::AuthClaims>>,
+                      q: Query<crate::sync_push_api::PushQuery>| {
+                    crate::sync_push_api::post_sync_push(st, auth, q, export.clone())
+                }
+            })
+            .get(crate::sync_push_api::get_sync_push),
+        )
         .route(
             "/export",
             get(
@@ -159,5 +179,6 @@ pub fn sync_api_router_unconfigured() -> Router {
         .route("/status", get(no))
         .route("/enqueue", post(no))
         .route("/import", post(no))
+        .route("/push", post(no).get(no))
         .route("/export", get(no))
 }

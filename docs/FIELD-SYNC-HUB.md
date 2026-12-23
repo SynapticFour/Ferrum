@@ -36,3 +36,39 @@ Objects failing policy are skipped at `ferrum sync enqueue` with a warning (not 
 - [FIELD-SYNC-QUEUE.md](FIELD-SYNC-QUEUE.md)
 - [FIELD-AUTH-OFFLINE.md](FIELD-AUTH-OFFLINE.md) — `ferrum:sync_operator` role
 - [DECISIONS.md](../DECISIONS.md) ADR-019, ADR-021
+
+## Pushing over HTTP (F14)
+
+`ferrum sync push` was a command line only, so a tour, a field tablet or anyone's own
+interface had to shell into the node to do the one thing a field node exists for.
+
+```
+POST /api/v1/sync/push?target=https://hub.example&dry_run=false
+GET  /api/v1/sync/push
+```
+
+Both need `ferrum:sync_operator` or `ferrum:admin`, like import and export.
+
+**The POST does not wait.** A field node pushes over whatever link it has and a queue can
+take minutes; a request that waits for that times out on the caller's side while the upload
+carries on, which is the worst of both. So it answers `202` with what it is about to
+attempt — the target, whether it is a dry run, and how many items were pending — and the
+caller watches it:
+
+- `GET /api/v1/sync/status` is the queue itself, which the push updates item by item. It
+  was already there, and it is the honest source: the node's own state rather than a report
+  about it.
+- `GET /api/v1/sync/push` is this run: when it started, against which target, whether it is
+  still going, and the per-item outcome once it has finished. `state` is `running`,
+  `finished`, `failed` (the push itself could not run, which is not the same as items
+  failing) or `none` if nothing has run since the node started.
+
+One push at a time per node. A second POST while one is running answers `409` and names the
+run holding the slot, rather than pushing the same items twice over a link already busy.
+
+The run report lives in memory only. A node that restarts mid-push loses the report and not
+the work: the queue rows carry the state, the next push picks up what was left, and
+`/api/v1/sync/status` says what that is.
+
+The caller's own bearer token is passed on to the hub, so the hub records who pushed rather
+than recording the node.
