@@ -444,6 +444,43 @@ jobs:
 
   # Supply-chain gate (org level-up C1–C2): licenses, sources, bans, advisories via deny.toml.
   # Native cargo-deny: optional git dep ga4gh-clearinghouse is allow-listed in deny.toml.
+  # A10: the checks image has to build before a tag exists, not after. ghcr.yml publishes
+  # deploy/Dockerfile.checks; nothing else would notice if that file stopped building,
+  # because image publishing only runs on a tag. This job builds it and runs the binary.
+  checks-image:
+    if: github.actor != 'dependabot[bot]'
+    name: ferrum-checks image builds and runs
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4
+      - name: Build (amd64, no push)
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: ./deploy/Dockerfile.checks
+          platforms: linux/amd64
+          load: true
+          tags: ferrum-checks:ci
+          build-args: |
+            FERRUM_GIT_SHA=${{ github.sha }}
+          cache-from: type=gha,scope=ferrum-checks-amd64
+          cache-to: type=gha,mode=max,scope=ferrum-checks-amd64
+      - name: The binary answers, and an absent node does not pass
+        run: |
+          docker run --rm ferrum-checks:ci --help | head -5
+          # A node that is not there must come back as failures, not as a clean run.
+          if docker run --rm ferrum-checks:ci --suite references --base http://127.0.0.1:1; then
+            echo "checks passed against a node that does not exist" >&2
+            exit 1
+          fi
+          echo "absent node: non-zero, as it should be"
+          size=$(docker image inspect ferrum-checks:ci --format '{{.Size}}')
+          echo "ferrum-checks image: $((size / 1048576)) MiB" >> "$GITHUB_STEP_SUMMARY"
+          [ "$size" -lt 52428800 ] || { echo "image over 50 MiB: $size bytes" >&2; exit 1; }
+
   supply-chain:
     if: github.actor != 'dependabot[bot]'
     name: cargo-deny

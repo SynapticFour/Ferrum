@@ -83,3 +83,27 @@ Tag pushes build `full`, `edge`, `edge-infra`, `full-infra`, `drs`, `compute` an
 `GET /health` returns `status` `ok` or `degraded`. Degraded means low disk space on the configured data path or clock skew past the NTP threshold. `GET /ready` returns `status` `ready` and does not check the database. This pass does not make `/ready` stricter.
 
 There is no Prometheus scrape route. WES run metrics (`GET /api/v1/wes/runs/{id}/metrics`) are per-run JSON on the full image. They are not a node exporter.
+
+## The checks image
+
+`ghcr.io/synapticfour/ferrum-checks` is not a gateway variant. It holds one binary,
+`ferrum-checks`, static on distroless (~10 MB, `deploy/Dockerfile.checks`), for the two
+architectures the gateway is built for. Same tags as a release: `:<sha>`, `:v<version>`,
+and `:latest` from the default branch.
+
+It exists because the checks used to run only in CI, against a gateway that same job had
+built. That proves the code; it does not look at the node an operator runs. With the image,
+the checks run next to that node:
+
+```sh
+docker run --rm --network <the node's network> \
+  ghcr.io/synapticfour/ferrum-checks:<tag> \
+  --base http://field-node:8080 --suite ont --report json
+```
+
+It reads a node over HTTP and writes a report to standard output. It never writes to the
+node's disk, and it has no shell. GA4GH conformance is not its job — that stays HelixTest
+(ADR-042); this covers the Ferrum-only endpoints under `/api/v1`.
+
+`ci.yml` builds it on every change and checks that an absent node comes back as failures
+rather than a clean run, so a broken Dockerfile does not wait for a tag to surface.
