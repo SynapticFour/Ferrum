@@ -1,6 +1,6 @@
 [package]
 name = "ferrum-power"
-version = "0.5.11"
+version = "0.5.12"
 edition = "2021"
 rust-version = "1.100"
 description = "Power-aware operation (ADR-018 edge): power monitors, modes and the background-work gate"

@@ -1,6 +1,6 @@
 [package]
 name = "ferrum-outbreak"
-version = "0.5.11"
+version = "0.5.12"
 edition = "2021"
 rust-version = "1.100"
 description = "Outbreak Mode (ADR-015) and GISAID packaging; implements the core EmergencyAccess hook"

@@ -1,6 +1,6 @@
 [package]
 name = "ferrum-submission"
-version = "0.5.11"
+version = "0.5.12"
 edition = "2021"
 rust-version = "1.100"
 description = "Archive submission profiles: check what an archive needs, then build the package"
