@@ -157,6 +157,22 @@ jobs:
       # profile's README cannot quietly stop being true. Same binary, nothing rebuilt.
       - name: Lean node memory budget (N1)
         run: LEAN_NODE_BINARY="${{ github.workspace }}/target/release/ferrum-gateway" bash deploy/lean-node/check-memory.sh
+      # N4: the overlay that gives the lean node its own ADS makes two files have to
+      # agree -- the broker in .env and the broker in ads.toml -- and nothing at runtime
+      # notices when they do not. check-ads.sh refuses that deploy; this proves it still
+      # refuses it, and that it says why rather than just exiting non-zero.
+      - name: Lean node own-ADS checks (N4)
+        run: bash deploy/lean-node/test-check-ads.sh
+      # The overlay has to merge with the base file at all: a YAML anchor does not reach
+      # across files, and a broken overlay only shows up at the node that tried it.
+      - name: Lean node ADS overlay composes (N4)
+        env:
+          ADS_DAC_API_KEY: ci-key
+          GA4GH_API_KEY_PEPPER: ci-pepper
+        run: |
+          docker compose --env-file deploy/lean-node/.env.example \
+            -f deploy/lean-node/docker-compose.yml \
+            -f deploy/lean-node/docker-compose.ads.yml config -q
   # ADR-043 profile `compute` (DRS + WES + TES + TRS on Postgres; BRA standalone): tree,
   # routes, HelixTest DRS/WES/TES/TRS (NON-PILOT stubs), streaming memory, and a real
   # Nextflow run by WES itself (FERRUM_WES_EXECUTOR=local). Locally:

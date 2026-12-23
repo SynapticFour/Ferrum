@@ -1,0 +1,52 @@
+# SPDX-License-Identifier: Apache-2.0
+#
+# N4: the lean node's own Access Decision Service.
+#
+#   cp ads.toml.example ads.toml   # fill in the two lines marked EDIT
+#   bash check-ads.sh              # checks this file against .env before you start
+#
+# Two lines here must agree with .env, and nothing enforces that at runtime: the
+# broker. Ferrum accepts passports from BROKER_ISSUER; the ADS below decides about
+# passports from the issuer it trusts. If they differ, every request a researcher
+# makes is accepted by the node and then refused by its own ADS, with nothing in
+# either log saying why. check-ads.sh exists to catch that before you deploy.
+
+[server]
+host = "0.0.0.0"
+port = 8090
+# The node's public address, no trailing slash. It appears in service-info and as
+# the source of any visa this ADS issues, so a wrong value is a wrong claim about
+# where a decision came from. Same value as NODE_DOMAIN in .env.
+external_url = "https://node.institute.example"   # EDIT
+environment = "production"
+
+[database]
+driver = "sqlite"
+# Under /data: the volume the image declares, and the only path its unprivileged
+# user may write. This file is the record of every grant. Back it up.
+url = "sqlite:///data/ads.sqlite?mode=rwc"
+auto_migrate = true
+
+[oidc]
+jwks_cache_ttl_seconds = 300
+
+# The broker whose passports this node decides about. Must match BROKER_ISSUER and
+# BROKER_JWKS_URL in .env -- see the note at the top.
+[[oidc.trusted_brokers]]
+issuer = "https://auth.institute.example/realms/node"                                  # EDIT
+jwks_uri = "https://auth.institute.example/realms/node/protocol/openid-connect/certs"  # EDIT
+
+[auth]
+# Read from the environment, never written here. Ferrum presents this key when it
+# asks for a decision.
+bootstrap_api_key_env = "ADS_DAC_API_KEY"
+
+[visas]
+default_source_url = "https://node.institute.example"  # EDIT, same as external_url
+
+# Signed visas need a visa-registry, which is the full stack, not this profile:
+# GET /researchers/:id/signed-visas refuses while this section is absent. A node
+# that only decides about its own data does not need one.
+# [visa_registry]
+# url = "https://visa-registry.institute.example"
+# api_key_env = "REGISTRY_BOOTSTRAP_API_KEY"

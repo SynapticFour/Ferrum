@@ -86,6 +86,45 @@ If you raise `LEAN_NODE_MEMORY`, raise `LEAN_NODE_MEMORY_WARN` with it. Raising
 `LEAN_NODE_BUDGET_MB` is a decision about what this node is allowed to become, not a way
 to make a red check green.
 
+## Deciding about its own data
+
+By default this node asks someone else whether a passport may read an object — in a
+federation, usually the hub that holds the grants. The node holds the data; another
+machine decides about it.
+
+The overlay `docker-compose.ads.yml` changes that. It adds the GA4GH Access Decision
+Service to this stack, on SQLite, and points Ferrum at it: the institute that holds the
+data decides about the data, and the hub learns the outcome rather than making it.
+
+```sh
+cp ads.toml.example ads.toml     # fill in the two lines it asks for
+bash check-ads.sh                # refuses the mistakes that are otherwise silent
+docker compose -f docker-compose.yml -f docker-compose.ads.yml up -d
+```
+
+It costs one container at **23 MB measured** and a second SQLite file. No Postgres — that
+is the point, and it is why this is possible on a node this size at all. The node's own
+512 MB budget is unchanged.
+
+Two files then have to agree, and nothing at runtime notices when they do not: `.env`
+tells Ferrum which broker's passports to accept, `ads.toml` tells the ADS which broker's
+passports to decide about. A mismatch means the node accepts a researcher and its own ADS
+then finds no grant for them — a refusal that looks like a policy decision and is really a
+typo. `check-ads.sh` compares the two, along with the database path and the secrets, and
+refuses to let that deploy. Run it before every deploy of this overlay.
+
+**The dataset ids have to be the ADS's.** When the node asks its ADS about an object it
+sends the dataset id it holds, and the ADS takes a UUID there -- the one it assigned when
+the dataset was registered. A dataset the node knows as `pathogen-za-2026` produces a
+validation error rather than a decision, and the reader is turned away for a reason that
+is not a policy. Register the dataset with the ADS first and give the node the id it
+returns. (Ferrum carries the ADS's reply through, so the reason is in the node's log and
+not swallowed -- but it is a confusing thing to read if you did not expect it.)
+
+Signed visas are still not minted here: the ADS needs a visa-registry for those, which is
+the full stack. `GET /researchers/:id/signed-visas` refuses and says so. Decisions arrive
+over the API; a committee that wants a browser needs admin-ui, also the full stack.
+
 ## Backing it up
 
 Everything the node cannot rebuild is in one volume, `node-data`: the SQLite database, the
@@ -101,9 +140,32 @@ docker compose start ferrum
 The key is in that archive. An archive of this volume is as sensitive as the objects
 themselves: keep it where you would keep the objects.
 
+**With the ADS overlay there is a second volume**, `ads-data`, and it is not optional to
+back up: it holds every grant this node has issued, and nothing else has a copy. Losing it
+loses the record of who was allowed what, and the node starts again deciding from an empty
+catalogue.
+
+```sh
+docker compose -f docker-compose.yml -f docker-compose.ads.yml stop access-decision-service
+docker run --rm -v ferrum-lean-node_ads-data:/data -v "$PWD:/out" alpine \
+  tar czf /out/ads-data-$(date +%F).tar.gz -C /data .
+docker compose -f docker-compose.yml -f docker-compose.ads.yml start access-decision-service
+```
+
+Keep `GA4GH_API_KEY_PEPPER` with your other secrets, and keep it unchanged: a new pepper
+invalidates every stored API key, and the ADS then refuses the very node it was deployed
+for.
+
 ## Removing it
 
 ```sh
 docker compose down            # keeps the data
 docker compose down -v         # deletes the data, the objects and the key, for good
+```
+
+With the ADS overlay, name both files or the ADS container stays behind:
+
+```sh
+docker compose -f docker-compose.yml -f docker-compose.ads.yml down      # keeps both volumes
+docker compose -f docker-compose.yml -f docker-compose.ads.yml down -v   # also deletes the grants
 ```

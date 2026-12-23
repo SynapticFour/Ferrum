@@ -4,6 +4,18 @@ All notable changes to this project will be documented in this file. The format 
 
 ## [Unreleased]
 
+### Added
+- **N4: a lean node can decide about its own data.** `deploy/lean-node/docker-compose.ads.yml`
+  adds the GA4GH Access Decision Service to the lean node on SQLite and points Ferrum at it,
+  so the institute that holds the data decides who may read it instead of asking the hub.
+  One extra container at 23 MB measured, no Postgres; the node's own 512 MB budget is
+  unchanged. `ads.toml.example` is the configuration, and `check-ads.sh` refuses a deploy
+  where the node and its ADS trust different brokers — a mismatch that otherwise accepts a
+  researcher's passport and then refuses them with nothing in either log saying why.
+  `test-check-ads.sh` covers eleven such cases and CI runs it, along with a merge of the
+  overlay with the base compose file. Signed visas and a DAC browser still need the full
+  stack, and the profile says so rather than failing obscurely.
+
 ### Fixed
 - **A GISAID package no longer carries bases nobody sequenced.** Both callers of
   `GisaidEntry::from_package_row` passed the literal `NNNNATCGATCG`, so every package
