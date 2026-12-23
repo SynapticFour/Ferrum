@@ -4,6 +4,15 @@ All notable changes to this project will be documented in this file. The format 
 
 ## [Unreleased]
 
+### Fixed
+- The userinfo visa cache tests no longer fail each other. The cache is one static map for
+  the whole process and every one of those tests begins by emptying it, so one test's
+  `clear` could land between another's write and its read. It showed up on 23 Dec 2026 as
+  two failures in a change that touched none of that code — the worst kind of red, the kind
+  that sends someone looking in the wrong place. Reproduced at 1 run in 40 on `main` and 0
+  in 60 with the fix: the tests that use the cache now take a lock first (a tokio lock,
+  since they await while holding it).
+
 ### Added
 - A separate access route for pathogen data, decided by DUO codes (F2). A human genome is
   reached through a DAC grant; an isolate cannot be, because nobody consents on its behalf
