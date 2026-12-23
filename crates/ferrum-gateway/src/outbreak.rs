@@ -29,7 +29,15 @@ struct ApiError {
 pub fn outbreak_router(
     service: Arc<OutbreakService>,
     residency_audit: Option<Arc<ResidencyAuditLog>>,
+    #[cfg(feature = "drs")] drs: Option<Arc<ferrum_drs::state::AppState>>,
 ) -> Router {
+    #[cfg(feature = "drs")]
+    let packages = axum::Router::new()
+        .route(
+            "/packages",
+            post(crate::outbreak_package::post_outbreak_package),
+        )
+        .with_state((service.clone(), drs));
     Router::new()
         .route("/activate", post(post_activate))
         .route("/deactivate", post(post_deactivate))
@@ -42,6 +50,18 @@ pub fn outbreak_router(
         .with_state(OutbreakRouterState {
             service,
             residency_audit,
+        })
+        // F14: the package endpoint carries its own state, because it needs the node's
+        // storage to read the isolates' sequences and the rest of this router does not.
+        .merge({
+            #[cfg(feature = "drs")]
+            {
+                packages
+            }
+            #[cfg(not(feature = "drs"))]
+            {
+                axum::Router::new()
+            }
         })
 }
 

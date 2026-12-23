@@ -11,6 +11,8 @@ pub mod audit;
 #[cfg(feature = "full")]
 mod federation;
 pub mod outbreak;
+#[cfg(feature = "drs")]
+mod outbreak_package;
 pub mod power;
 #[cfg(feature = "full")]
 mod publish;
@@ -443,7 +445,12 @@ pub fn app(
         if let Some(svc) = outbreak_service {
             app = app.nest(
                 "/api/v1/outbreak",
-                outbreak::outbreak_router(svc, residency_audit.clone()),
+                outbreak::outbreak_router(
+                    svc,
+                    residency_audit.clone(),
+                    #[cfg(feature = "drs")]
+                    drs_state.as_ref().map(|s| std::sync::Arc::new(s.clone())),
+                ),
             );
         }
         if let Some(audit) = residency_audit {

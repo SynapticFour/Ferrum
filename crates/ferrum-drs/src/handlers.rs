@@ -323,6 +323,101 @@ pub const SEQUENCE_MAX_BYTES: u64 = 64 * 1024 * 1024;
 /// A single answer stays small enough to hold in memory on both sides.
 pub const SEQUENCE_MAX_BASES: u64 = 10 * 1024 * 1024;
 
+/// Read an object's plaintext bytes, with everything that has to happen on the way: the
+/// Crypt4GH view where it is encrypted at rest, a cap so a node cannot be asked to hold a
+/// genome in memory, the stored SHA-256 verified rather than assumed (A08, which also
+/// proves the decryption), and gzip unpacked because the catalogue holds assemblies as
+/// INSDC publishes them and plain gzip has no random access.
+///
+/// Extracted from the sequence endpoint so the GISAID package builder (F14) reads objects
+/// the same way, checksum included. A submission package is the last place to serve bytes
+/// nobody verified.
+pub async fn read_object_plaintext(
+    state: &AppState,
+    canonical: &str,
+    obj: &crate::types::DrsObject,
+) -> Result<Vec<u8>> {
+    let (_backend, key, is_encrypted) = state
+        .repo
+        .get_storage_ref(canonical)
+        .await?
+        .ok_or_else(|| DrsError::NotFound("no storage reference".into()))?;
+    let storage = state
+        .storage
+        .as_ref()
+        .ok_or_else(|| DrsError::Other(anyhow::anyhow!("storage not configured")))?;
+    // Objects here are Crypt4GH at rest by default (ADR-041), and a pathogen assembly is
+    // no exception: the slice is read through the same plaintext view that `/stream` and
+    // htsget use, so encryption at rest costs the caller nothing.
+    let reading: Arc<dyn ferrum_storage::ObjectStorage> = if is_encrypted {
+        if !state.crypt4gh_decrypt_stream {
+            return Err(DrsError::Validation(
+                "this node does not decrypt Crypt4GH objects server-side (encryption.crypt4gh_decrypt_stream = false), so it cannot cut a sequence out of one; fetch the object and slice it where its key is"
+                    .into(),
+            ));
+        }
+        let keys = load_node_keys(state, canonical).await?;
+        Arc::new(
+            ferrum_crypt4gh::plaintext_storage::PlaintextStorage::new(Arc::clone(storage))
+                .with_encrypted(&key, keys),
+        )
+    } else {
+        Arc::clone(storage)
+    };
+    let mut reader = reading
+        .get(&key)
+        .await
+        .map_err(|e| DrsError::Other(e.into()))?
+        .take(SEQUENCE_MAX_BYTES + 1);
+    let mut stored = Vec::new();
+    reader
+        .read_to_end(&mut stored)
+        .await
+        .map_err(|e| DrsError::Other(e.into()))?;
+    if stored.len() as u64 > SEQUENCE_MAX_BYTES {
+        return Err(DrsError::TooLarge(format!(
+            "sequence slices read the object in memory, which is capped at {} MiB",
+            SEQUENCE_MAX_BYTES / (1024 * 1024)
+        )));
+    }
+    // A08, as on every other serve of stored bytes: the checksum is checked, not assumed.
+    // The stored SHA-256 is the plaintext's, so this also proves the decryption above.
+    if let Some(expected) = obj
+        .checksums
+        .iter()
+        .find(|c| c.r#type.eq_ignore_ascii_case("sha-256"))
+        .map(|c| c.checksum.as_str())
+    {
+        let actual = hex::encode(Sha256::digest(&stored));
+        if !expected.eq_ignore_ascii_case(&actual) {
+            tracing::error!(object_id = %canonical, "checksum_mismatch on serve");
+            return Err(DrsError::Other(anyhow::anyhow!(
+                "checksum verification failed"
+            )));
+        }
+    }
+    // The catalog holds assemblies as INSDC publishes them: gzip. Plain gzip has no
+    // random access, which is why the whole object is read above.
+    let plain = if stored.starts_with(&[0x1f, 0x8b]) {
+        use std::io::Read;
+        let mut out = Vec::new();
+        flate2::read::MultiGzDecoder::new(&stored[..])
+            .take(SEQUENCE_MAX_BYTES + 1)
+            .read_to_end(&mut out)
+            .map_err(|e| DrsError::Validation(format!("not readable as gzip FASTA: {e}")))?;
+        if out.len() as u64 > SEQUENCE_MAX_BYTES {
+            return Err(DrsError::TooLarge(format!(
+                "the unpacked FASTA is larger than {} MiB",
+                SEQUENCE_MAX_BYTES / (1024 * 1024)
+            )));
+        }
+        out
+    } else {
+        stored
+    };
+    Ok(plain)
+}
+
 /// F4: a region of a FASTA object, or the object's sequence index.
 ///
 /// htsget covers reads and variants; FASTA is not an htsget format, so this is a Ferrum
@@ -385,84 +480,7 @@ pub async fn get_object_sequence(
             obj.size
         )));
     }
-    let (_backend, key, is_encrypted) = state
-        .repo
-        .get_storage_ref(&canonical)
-        .await?
-        .ok_or_else(|| DrsError::NotFound("no storage reference".into()))?;
-    let storage = state
-        .storage
-        .as_ref()
-        .ok_or_else(|| DrsError::Other(anyhow::anyhow!("storage not configured")))?;
-    // Objects here are Crypt4GH at rest by default (ADR-041), and a pathogen assembly is
-    // no exception: the slice is read through the same plaintext view that `/stream` and
-    // htsget use, so encryption at rest costs the caller nothing.
-    let reading: Arc<dyn ferrum_storage::ObjectStorage> = if is_encrypted {
-        if !state.crypt4gh_decrypt_stream {
-            return Err(DrsError::Validation(
-                "this node does not decrypt Crypt4GH objects server-side (encryption.crypt4gh_decrypt_stream = false), so it cannot cut a sequence out of one; fetch the object and slice it where its key is"
-                    .into(),
-            ));
-        }
-        let keys = load_node_keys(&state, &canonical).await?;
-        Arc::new(
-            ferrum_crypt4gh::plaintext_storage::PlaintextStorage::new(Arc::clone(storage))
-                .with_encrypted(&key, keys),
-        )
-    } else {
-        Arc::clone(storage)
-    };
-    let mut reader = reading
-        .get(&key)
-        .await
-        .map_err(|e| DrsError::Other(e.into()))?
-        .take(SEQUENCE_MAX_BYTES + 1);
-    let mut stored = Vec::new();
-    reader
-        .read_to_end(&mut stored)
-        .await
-        .map_err(|e| DrsError::Other(e.into()))?;
-    if stored.len() as u64 > SEQUENCE_MAX_BYTES {
-        return Err(DrsError::TooLarge(format!(
-            "sequence slices read the object in memory, which is capped at {} MiB",
-            SEQUENCE_MAX_BYTES / (1024 * 1024)
-        )));
-    }
-    // A08, as on every other serve of stored bytes: the checksum is checked, not assumed.
-    // The stored SHA-256 is the plaintext's, so this also proves the decryption above.
-    if let Some(expected) = obj
-        .checksums
-        .iter()
-        .find(|c| c.r#type.eq_ignore_ascii_case("sha-256"))
-        .map(|c| c.checksum.as_str())
-    {
-        let actual = hex::encode(Sha256::digest(&stored));
-        if !expected.eq_ignore_ascii_case(&actual) {
-            tracing::error!(object_id = %canonical, "checksum_mismatch on serve");
-            return Err(DrsError::Other(anyhow::anyhow!(
-                "checksum verification failed"
-            )));
-        }
-    }
-    // The catalog holds assemblies as INSDC publishes them: gzip. Plain gzip has no
-    // random access, which is why the whole object is read above.
-    let plain = if stored.starts_with(&[0x1f, 0x8b]) {
-        use std::io::Read;
-        let mut out = Vec::new();
-        flate2::read::MultiGzDecoder::new(&stored[..])
-            .take(SEQUENCE_MAX_BYTES + 1)
-            .read_to_end(&mut out)
-            .map_err(|e| DrsError::Validation(format!("not readable as gzip FASTA: {e}")))?;
-        if out.len() as u64 > SEQUENCE_MAX_BYTES {
-            return Err(DrsError::TooLarge(format!(
-                "the unpacked FASTA is larger than {} MiB",
-                SEQUENCE_MAX_BYTES / (1024 * 1024)
-            )));
-        }
-        out
-    } else {
-        stored
-    };
+    let plain = read_object_plaintext(&state, &canonical, &obj).await?;
     if !named_fasta && !crate::fasta::starts_like_fasta(&plain) {
         return Err(DrsError::Validation(
             "this object is not FASTA; reads and variants have htsget tickets instead".into(),

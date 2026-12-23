@@ -164,3 +164,36 @@ A package built from the catalogue alone — `ferrum outbreak package`, and the 
 has the metadata but not the bases, because those callers hold the catalogue and not the
 object's bytes. That is a draft worth having, and it says so. Reading the sequences out of
 the objects needs a caller with the node's storage, which the HTTP path (F14) is.
+
+
+## Building a package over HTTP (F14)
+
+```
+POST /api/v1/outbreak/packages?policy=<name>&dry_run=false
+```
+
+Needs `ferrum:outbreak_activator` or `ferrum:admin`. Answers the `.tar.gz`, with an
+`X-Ferrum-Package` header carrying `entries`, `with_sequence` and `submittable`, so a caller
+streaming the bytes to disk learns whether it may be submitted without unpacking it.
+`dry_run=true` answers that report as JSON and builds nothing.
+
+**This is the path that can put the real sequences in.** The command line holds the
+catalogue and not the objects, so it packages metadata and says so. This endpoint runs
+inside the node, and reads each isolate's bases through the same reader the sequence
+endpoint uses: the Crypt4GH view where the object is encrypted at rest, the stored SHA-256
+verified rather than assumed, and gzip unpacked. A submission package is the last place to
+serve bytes nobody checked.
+
+Where it cannot produce a sequence it says which entry and why, in the response and in the
+archive's metadata, and it fills nothing in:
+
+| what it found | what it reports |
+| --- | --- |
+| one FASTA record | its bases, line breaks removed |
+| several records | `a draft assembly of N contigs, not one submission sequence` |
+| not FASTA | `the object is not FASTA, so it holds no submission sequence` |
+| too large, checksum mismatch, or a node that will not decrypt server-side | the reader's own reason, unchanged |
+
+A draft assembly is the interesting case. Joining 73 contigs into one string would invent a
+molecule that does not exist, under a name an archive reads as a genome. So it is left out,
+counted, and named.
