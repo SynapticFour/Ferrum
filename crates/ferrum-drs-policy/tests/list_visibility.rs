@@ -142,7 +142,7 @@ async fn workspace_drs_state() -> (AppState, tempfile::TempDir) {
         access_policies: Default::default(),
     };
     let mut state = state;
-    state.access_policies = ferrum_drs_policy::policies(state.repo.clone(), None, None, None);
+    state.access_policies = ferrum_drs_policy::policies(state.repo.clone(), None, None, None, None);
     (state, tmp)
 }
 

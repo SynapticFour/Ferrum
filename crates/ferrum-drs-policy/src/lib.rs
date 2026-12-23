@@ -4,6 +4,8 @@
 //! Solum consent and owner isolation live here and are registered by the gateway (or any other
 //! host) with [`policies`]. Order matters: the first refusal wins, as before.
 
+pub mod duo;
+
 use async_trait::async_trait;
 use ferrum_access::{
     is_workspace_editor_or_owner, is_workspace_member, AdsIntrospectClient, SolumConsentClient,
@@ -31,11 +33,30 @@ fn internal_core(e: ferrum_core::FerrumError) -> AccessDenied {
 pub struct ControlledAccessPolicy {
     repo: Arc<DrsRepo>,
     ads: Option<Arc<AdsIntrospectClient>>,
+    /// F2: datasets another route decides. Policies are checked in order and the first
+    /// refusal wins, so a dataset on the pathogen route would be refused here, for having
+    /// no grant, before its DUO conditions were ever read. These are not this policy's to
+    /// decide: it abstains, and PathogenDuoPolicy answers for them.
+    decided_elsewhere: std::collections::HashSet<String>,
 }
 
 impl ControlledAccessPolicy {
     pub fn new(repo: Arc<DrsRepo>, ads: Option<Arc<AdsIntrospectClient>>) -> Self {
-        Self { repo, ads }
+        Self {
+            repo,
+            ads,
+            decided_elsewhere: Default::default(),
+        }
+    }
+
+    /// Dataset ids decided by another route (F2). Passing the ids rather than the policy
+    /// keeps this one from having to know what the other route does.
+    pub fn leaving_datasets_to_another_route(
+        mut self,
+        dataset_ids: impl IntoIterator<Item = String>,
+    ) -> Self {
+        self.decided_elsewhere = dataset_ids.into_iter().collect();
+        self
     }
 
     async fn ads_dataset_access(
@@ -100,6 +121,11 @@ impl AccessPolicy for ControlledAccessPolicy {
             .await
             .map_err(internal_drs)?;
         if let Some(dataset_id) = dataset_id {
+            if self.decided_elsewhere.contains(dataset_id.trim()) {
+                // The pathogen route decides this dataset (F2). Say nothing here, so its
+                // conditions are the ones the reader is measured against.
+                return Ok(());
+            }
             let claims = req.auth.ok_or_else(|| {
                 AccessDenied::forbidden("authentication required for this dataset")
             })?;
@@ -394,9 +420,19 @@ pub fn policies(
     ads: Option<Arc<AdsIntrospectClient>>,
     outbreak: Option<Arc<OutbreakService>>,
     solum_consent: Option<Arc<SolumConsentClient>>,
+    pathogen_access: Option<&ferrum_core::PathogenAccessConfig>,
 ) -> AccessPolicies {
-    let mut p =
-        AccessPolicies::new().with(Arc::new(ControlledAccessPolicy::new(repo.clone(), ads)));
+    // F2: the pathogen route is built first, because the dataset-grant policy has to be
+    // told which datasets are not its to decide. Both abstain outside their own datasets.
+    let pathogen = pathogen_access
+        .map(|config| duo::PathogenDuoPolicy::new(repo.clone(), config))
+        .filter(|policy| !policy.is_empty());
+    let controlled = ControlledAccessPolicy::new(repo.clone(), ads)
+        .leaving_datasets_to_another_route(pathogen.iter().flat_map(|p| p.dataset_ids()));
+    let mut p = AccessPolicies::new().with(Arc::new(controlled));
+    if let Some(policy) = pathogen {
+        p.push(Arc::new(policy));
+    }
     if let Some(outbreak) = outbreak {
         p.push(Arc::new(OutbreakDownloadPolicy::new(
             repo.clone(),

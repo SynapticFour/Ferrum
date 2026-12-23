@@ -626,6 +626,7 @@ pub async fn run_gateway_server() -> Result<(), Box<dyn std::error::Error + Send
                     ))
                 }),
             solum_consent.clone(),
+            config.as_ref().map(|c| &c.pathogen_access),
         );
         // Owner isolation (BRA standalone): `[drs.isolation] mode = user | team | open`.
         if let Some(c) = config.as_ref() {
