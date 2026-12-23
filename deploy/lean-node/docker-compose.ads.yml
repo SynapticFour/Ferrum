@@ -1,0 +1,69 @@
+# SPDX-License-Identifier: Apache-2.0
+#
+# N4: the node decides about its own data.
+#
+# An overlay, not a stack of its own. Without it the lean node asks whoever holds the
+# grants -- usually the hub -- whether a passport may read an object. With it, the node
+# runs its own Access Decision Service and answers that question itself: the institute
+# that holds the data decides about the data.
+#
+#   cp ads.toml.example ads.toml     # then fill in the two lines it asks for
+#   bash check-ads.sh                # refuses the mistakes that are quiet otherwise
+#   docker compose -f docker-compose.yml -f docker-compose.ads.yml up -d
+#
+# What it costs: one more container at 23 MB measured, and a second SQLite file to back
+# up. No Postgres -- that is the point. The node's own budget is unchanged.
+#
+# What it does not bring: signed visas (the ADS needs a visa-registry for those, which is
+# the full stack), and a browser for the committee (admin-ui, likewise). Decisions arrive
+# over the API. A node that needs either runs the full profile.
+#
+# The grants live HERE now. Back up ads-data as carefully as node-data: it is the record
+# of who was allowed what, and nothing else holds a copy.
+
+# The base file's anchor does not reach across files, so this overlay carries its own.
+x-logging: &ads-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+services:
+  ferrum:
+    environment:
+      # The node's own ADS, on the internal network. Nothing else reaches it.
+      FERRUM_AUTH__ADS_URL: http://access-decision-service:8090/ads/v1
+      FERRUM_AUTH__ADS_API_KEY_ENV: ADS_DAC_API_KEY
+      ADS_DAC_API_KEY: ${ADS_DAC_API_KEY:?set ADS_DAC_API_KEY, the key this node presents to its own ADS}
+    depends_on:
+      access-decision-service:
+        condition: service_healthy
+
+  access-decision-service:
+    # Pin a digest for a node you run for real, as with the Ferrum image.
+    image: ${ADS_IMAGE:-ghcr.io/synapticfour/access-decision-service:0.2.17}
+    restart: unless-stopped
+    command: ["/config/access-decision-service.toml"]
+    environment:
+      ADS_DAC_API_KEY: ${ADS_DAC_API_KEY:?set ADS_DAC_API_KEY}
+      # Keep this value for the life of the node: a new pepper invalidates every stored
+      # API key, and the ADS then refuses the very node it was deployed for.
+      GA4GH_API_KEY_PEPPER: ${GA4GH_API_KEY_PEPPER:?set GA4GH_API_KEY_PEPPER and keep it}
+      RUST_LOG: ${RUST_LOG:-info}
+    volumes:
+      - ./ads.toml:/config/access-decision-service.toml:ro
+      - ads-data:/data
+    # Measured at 23 MB resident after migration. The cap is where something has gone
+    # wrong, not a target.
+    mem_limit: ${LEAN_NODE_ADS_MEMORY:-128m}
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8090/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+    logging: *ads-logging
+    networks: [lean]
+
+volumes:
+  ads-data:

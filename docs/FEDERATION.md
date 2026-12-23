@@ -128,3 +128,23 @@ copy of the first node's stack. `deploy/lean-node/` is a compose profile for exa
 case: one Ferrum process, SQLite, local files, Caddy for TLS, and `TRUSTED_ISSUERS` filled
 in with the brokers whose researchers may reach it. It does not mint visas — it accepts
 them. See `deploy/lean-node/README.md` for what it is not.
+
+### Who decides about the partner's data (N4)
+
+A node can answer queries about its samples while someone else decides who may read them:
+by default a federated node asks whoever holds the grants, usually the hub. For a partner
+who holds the data *and* the responsibility, `deploy/lean-node/docker-compose.ads.yml`
+adds that node's own Access Decision Service on SQLite, and points Ferrum at it. The
+institute decides; the hub learns the outcome rather than making it.
+
+This matters most where the data cannot leave and the decision should not either — an
+institute whose ethics committee answers for its own cohort. It costs one container at
+23 MB measured, which is why it is possible on a lean node at all, and the grants then
+live on that node and nowhere else (`ads-data`, back it up).
+
+The node and its ADS must trust the same broker; nothing at runtime notices when they do
+not, so `deploy/lean-node/check-ads.sh` compares the two before a deploy. Signed visas
+still need a visa-registry, which is the full stack.
+
+For a node running the ADS without any Ferrum at all, ga4gh-infra ships the same profile
+standalone: see its `docs/deployment-scenarios.md`.
