@@ -1,0 +1,95 @@
+# SPDX-License-Identifier: Apache-2.0
+#
+# N1: a whole Ferrum node, as small as it goes. One process, SQLite, files on the local
+# disk, Caddy in front of it for TLS. No Postgres, no object store, no second service.
+#
+# What it is for: an institute that wants its own node without a platform team, and the
+# second node of a federation. What it is not: the full stack. WES, TES, TRS, Passports,
+# cohorts and workspaces are not in this image; a node that needs them runs the full
+# profile (deploy/docker-compose.yml).
+#
+#   cp .env.example .env    # then fill in the five lines it asks for
+#   docker compose up -d
+#
+# Memory: the node is held to LEAN_NODE_MEMORY (default 512 MB) and one core, and the
+# budget is measured in CI by check-memory.sh. If you raise it here, raise it there too,
+# or the number in the README stops being true.
+name: ferrum-lean-node
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+services:
+  ferrum:
+    # Pin a digest for a node you run for real: a tag can move under you.
+    image: ${FERRUM_IMAGE:?set FERRUM_IMAGE, e.g. ghcr.io/synapticfour/ferrum:v0.5.11-edge@sha256:...}
+    restart: unless-stopped
+    environment:
+      FERRUM_BIND: 0.0.0.0:8080
+      # SQLite and local files: the two choices that make this node small.
+      FERRUM_DATABASE__SQLITE_PATH: /data/ferrum.db
+      FERRUM_DATABASE__RUN_MIGRATIONS: "true"
+      FERRUM_STORAGE__BACKEND: local
+      FERRUM_STORAGE__BASE_PATH: /data/objects
+      # Ferrum sizes its own memory warnings from host RAM and does not see mem_limit;
+      # tell it, at 80 % of the limit below. Logging only: nothing is refused at this value.
+      FERRUM_AFRICA__MAX_MEMORY_MB: ${LEAN_NODE_MEMORY_WARN:-410}
+      FERRUM_DRS_HOSTNAME: ${NODE_DOMAIN:?set NODE_DOMAIN}
+      FERRUM_AUTH__MODE: external
+      FERRUM_AUTH__REQUIRE_AUTH: "true"
+      FERRUM_AUTH__ISSUER: ${BROKER_ISSUER:?set BROKER_ISSUER}
+      FERRUM_AUTH__JWKS_URL: ${BROKER_JWKS_URL:?set BROKER_JWKS_URL}
+      # N2: brokers of other nodes this one accepts, as issuer=jwks_url pairs. Empty is
+      # fine for a node whose researchers all sign in at its own broker.
+      FERRUM_AUTH__TRUSTED_ISSUERS: ${TRUSTED_ISSUERS:-}
+      # Objects are Crypt4GH at rest. The key stays on this node's disk.
+      FERRUM_ENCRYPTION__CRYPT4GH_KEY_DIR: /data/keys
+      FERRUM_ENCRYPTION__CRYPT4GH_MASTER_KEY_ID: node
+      # An upload that is not what it says it is does not become a DRS object.
+      FERRUM_INGEST__CONTENT_CHECK: reject
+      FERRUM_AUDIT__NODE_NAME: ${NODE_NAME:?set NODE_NAME}
+      FERRUM_AUDIT__JURISDICTION: ${NODE_JURISDICTION:?set NODE_JURISDICTION, e.g. ZA}
+      FERRUM_BUILD__PROFILE: lean-node
+      RUST_LOG: ${RUST_LOG:-info}
+    mem_limit: ${LEAN_NODE_MEMORY:-512m}
+    cpus: ${LEAN_NODE_CPUS:-1.00}
+    volumes:
+      - node-data:/data
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "-", "http://localhost:8080/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    logging: *logging
+    networks: [lean]
+
+  caddy:
+    image: ${CADDY_IMAGE:-caddy:2.10-alpine}
+    restart: unless-stopped
+    environment:
+      NODE_DOMAIN: ${NODE_DOMAIN:?set NODE_DOMAIN}
+      TLS_EMAIL: ${TLS_EMAIL:?set TLS_EMAIL for the certificate}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      ferrum:
+        condition: service_healthy
+    logging: *logging
+    networks: [lean]
+
+volumes:
+  node-data:
+  caddy-data:
+  caddy-config:
+
+networks:
+  lean:

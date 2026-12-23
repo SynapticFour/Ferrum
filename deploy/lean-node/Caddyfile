@@ -1,0 +1,32 @@
+# SPDX-License-Identifier: Apache-2.0
+#
+# N1: TLS and nothing else. Caddy fetches and renews the certificate for NODE_DOMAIN
+# itself; the node behind it speaks plain HTTP on the compose network only.
+{
+	email {$TLS_EMAIL}
+}
+
+{$NODE_DOMAIN} {
+	encode zstd gzip
+
+	# A genome node sends large files. Give the proxy room and let Ferrum stream.
+	reverse_proxy ferrum:8080 {
+		flush_interval -1
+		transport http {
+			read_timeout 1h
+			write_timeout 1h
+		}
+	}
+
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "no-referrer"
+		-Server
+	}
+
+	log {
+		output stdout
+		format json
+	}
+}

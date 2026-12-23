@@ -151,6 +151,12 @@ jobs:
           FERRUM_GATEWAY_BIN: ${{ github.workspace }}/target/release/ferrum-gateway
           HELIXTEST_DIR: ${{ github.workspace }}/helixtest-repo
         run: bash deploy/scripts/ci-profile.sh edge
+      # N1: the lean node profile claims it runs on a 1 GB machine. ci-profile.sh above
+      # checks how far memory GROWS while streaming; this checks the absolute peak against
+      # the mem_limit in deploy/lean-node/docker-compose.yml, so the figure in that
+      # profile's README cannot quietly stop being true. Same binary, nothing rebuilt.
+      - name: Lean node memory budget (N1)
+        run: LEAN_NODE_BINARY="${{ github.workspace }}/target/release/ferrum-gateway" bash deploy/lean-node/check-memory.sh
   # ADR-043 profile `compute` (DRS + WES + TES + TRS on Postgres; BRA standalone): tree,
   # routes, HelixTest DRS/WES/TES/TRS (NON-PILOT stubs), streaming memory, and a real
   # Nextflow run by WES itself (FERRUM_WES_EXECUTOR=local). Locally:

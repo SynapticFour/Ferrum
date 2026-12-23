@@ -120,3 +120,11 @@ is a partner whose account handling you know, not because a token from it arrive
 ## Residency audit
 
 Each successful peer fan-out appends a `peer_query_sent` entry to the [data residency audit log](DATA-RESIDENCY-AUDIT.md).
+
+## The second node
+
+A partner who only holds their own samples and answers queries about them does not need a
+copy of the first node's stack. `deploy/lean-node/` is a compose profile for exactly that
+case: one Ferrum process, SQLite, local files, Caddy for TLS, and `TRUSTED_ISSUERS` filled
+in with the brokers whose researchers may reach it. It does not mint visas — it accepts
+them. See `deploy/lean-node/README.md` for what it is not.
