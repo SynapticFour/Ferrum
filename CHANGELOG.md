@@ -5,6 +5,17 @@ All notable changes to this project will be documented in this file. The format 
 ## [Unreleased]
 
 ### Added
+- **F7: `ena-sample`, the step before the reads.** A profile that writes the XML registering
+  an isolate as a sample at ENA. `ena-reads` needs a SAMPLE that already exists there and
+  says so in its own notes, so a lab following Ferrum had the manifest for step two and
+  nothing for step one. The document's shape and the three documented essentials -- the
+  submitter's alias, the species-level taxon id, the checklist as a tag/value pair -- come
+  from ENA's page for registering samples programmatically; the mandatory fields of a
+  particular checklist are not shipped, because they live with the checklist and inventing
+  them would be worse than leaving them out. Profiles gained a `xml` file kind for it, with
+  the element names in the profile rather than in the code. Tests hold the two mistakes a
+  hand-written sample XML makes: the checklist as an XML attribute, and an unescaped
+  ampersand in a title.
 - **N4: a lean node can decide about its own data.** `deploy/lean-node/docker-compose.ads.yml`
   adds the GA4GH Access Decision Service to the lean node on SQLite and points Ferrum at it,
   so the institute that holds the data decides who may read it instead of asking the hub.

@@ -56,6 +56,29 @@ the same collaboration builds on — a close relative of AGARI's Klebsiella temp
 copy. Download the template from the AGARI site, compare the columns, and change the TOML
 where they differ. That is why a profile is one file.
 
+`ena-sample` is the other. It writes the XML that registers an isolate as a sample, which
+is the step that has to happen *before* `ena-reads`: that profile's own notes say STUDY and
+SAMPLE must already exist at ENA, and until this one a lab following Ferrum had the manifest
+for step two and nothing for step one. The document's shape comes from ENA's page for
+registering samples programmatically. What it carries deliberately is the shape and the
+three parts that page documents: the submitter's alias, the taxon id at species level, and
+the checklist as a tag/value pair. What it does not carry is the mandatory field list of a
+particular checklist -- those live with the checklist, differ per checklist, and inventing
+them would be worse than leaving them out. The profile's notes say where to get them, and
+each is one more `[[files.fields]]` entry.
+
+It is marked experimental for a narrower reason than `africa-cdc-klebsiella`: the shape is
+from ENA's own documentation, but a submission is validated against a checklist this
+profile does not ship, so a package that passes `ferrum submission check` can still be
+refused for a field the checklist wants.
+
+Two details in that file are the reason it exists. ENA fills the scientific name in from
+the taxon id, so the profile writes none -- a wrong name beside a right id is a
+contradiction the archive has to resolve. And `ENA-CHECKLIST` is a tag/value pair inside
+`SAMPLE_ATTRIBUTES`, not an attribute of the `SAMPLE` element: written as an attribute it
+parses in every XML tool and is refused at the archive, which is the kind of afternoon this
+profile saves. Both are held by tests.
+
 ## Writing a profile
 
 ```toml

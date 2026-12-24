@@ -72,6 +72,19 @@ pub struct FileSpec {
     /// FASTQ or BAM or CRAM. Without one of them there is nothing to submit.
     #[serde(default)]
     pub one_of: Vec<Vec<String>>,
+    /// `xml` only: the document element, e.g. SAMPLE_SET.
+    #[serde(default)]
+    pub root: Option<String>,
+    /// `xml` only: the element for one record, e.g. SAMPLE.
+    #[serde(default)]
+    pub record: Option<String>,
+    /// `xml` only: where the record element's `alias` attribute comes from. The submitter
+    /// chooses the alias, so it is the one value the archive cannot fill in.
+    #[serde(default)]
+    pub alias_from: Option<String>,
+    /// `xml` only: the tag/value block for every field that names no element.
+    #[serde(default)]
+    pub attributes: Option<Attributes>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
@@ -80,6 +93,28 @@ pub enum FileKind {
     Table,
     Keyvalue,
     Fasta,
+    /// One element per record, with an alias attribute, a few nested elements and the
+    /// rest as tag/value pairs. That is the shape ENA registers a sample in, and the
+    /// shape several archives use: the element names come from the profile, so this
+    /// crate does not hard-code one archive's vocabulary.
+    Xml,
+}
+
+/// `xml` only: the tag/value block an archive hangs its free attributes in. For ENA that
+/// is SAMPLE_ATTRIBUTES / SAMPLE_ATTRIBUTE / TAG / VALUE; ENA-CHECKLIST is one such pair
+/// and not an XML attribute, which is the detail that makes a hand-written sample XML
+/// fail validation.
+#[derive(Debug, Clone, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct Attributes {
+    /// The element that wraps the pairs.
+    pub wrapper: String,
+    /// The element for one pair.
+    pub item: String,
+    /// The element holding the name.
+    pub tag: String,
+    /// The element holding the value.
+    pub value: String,
 }
 
 /// One column, or one key-value line.
@@ -107,6 +142,10 @@ pub struct Field {
     /// The archive accepts only these values.
     #[serde(default)]
     pub allowed: Vec<String>,
+    /// `xml` only: write this field as a nested element rather than a tag/value pair,
+    /// e.g. `SAMPLE_NAME/TAXON_ID`. A field without this becomes a tag/value pair.
+    #[serde(default)]
+    pub element: Option<String>,
     /// Shown in the report when the field is missing, to say where the value would come from.
     #[serde(default)]
     pub note: Option<String>,
@@ -142,6 +181,7 @@ pub struct Sequence {
 const BUILT_IN: &[&str] = &[
     include_str!("../../../profiles/submission/ena-reads.toml"),
     include_str!("../../../profiles/submission/africa-cdc-klebsiella.toml"),
+    include_str!("../../../profiles/submission/ena-sample.toml"),
 ];
 
 /// Profiles that ship with Ferrum, by id.
@@ -168,6 +208,8 @@ impl FileSpec {
             FileKind::Table => ",",
             FileKind::Keyvalue => " ",
             FileKind::Fasta => "",
+            // XML has no separator: the element names carry the structure.
+            FileKind::Xml => "",
         })
     }
 

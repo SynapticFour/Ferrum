@@ -1,0 +1,72 @@
+# SPDX-License-Identifier: Apache-2.0
+#
+# Registering a sample at ENA. This is the step that has to happen BEFORE ena-reads: that
+# profile's own notes say STUDY and SAMPLE must already exist at ENA, and until now Ferrum
+# wrote the manifest for step two and nothing for step one.
+#
+# Field names and the document's shape are from ENA's own page, named under [source];
+# nothing here is from memory. What this profile deliberately does NOT contain is the
+# mandatory fields of a particular checklist: those live with the checklist, they differ
+# per checklist, and inventing them would be worse than leaving them out. The notes say
+# where to get them, and any further tag/value pair can be added to [[files.fields]]
+# without touching Ferrum.
+
+id = "ena-sample"
+archive = "ENA (sample registration)"
+title = "Register an isolate as a sample at the European Nucleotide Archive"
+status = "experimental"
+
+notes = [
+  "Do this before ena-reads: that profile needs a SAMPLE that already exists here.",
+  "The taxon id must be given, at species level. ENA fills in the scientific name itself, so this profile does not write one.",
+  "ENA-CHECKLIST is a tag/value pair inside SAMPLE_ATTRIBUTES, not an attribute of the SAMPLE element. A document that writes it as an attribute parses and is then rejected by the archive.",
+  "Without a declared checklist ENA validates against its default, ERC000011. The checklist you declare brings its own mandatory fields: take them from that checklist at ENA and add each as a further field here. This profile writes the shape, not another archive's field list.",
+  "The alias is your own name for the sample. ENA cannot invent it, and this profile refuses to build a document without one.",
+  "Ferrum writes the file. Submitting it is yours: ENA takes it with a submission XML over its API, and Ferrum sends nothing.",
+]
+
+[source]
+url = "https://ena-docs.readthedocs.io/en/latest/submit/samples/programmatic.html"
+retrieved = "2026-12-24"
+section = "Register Samples Programmatically - Create the Sample XML"
+
+[[files]]
+name = "sample.xml"
+kind = "xml"
+root = "SAMPLE_SET"
+record = "SAMPLE"
+alias_from = "sample.alias"
+
+[files.attributes]
+wrapper = "SAMPLE_ATTRIBUTES"
+item = "SAMPLE_ATTRIBUTE"
+tag = "TAG"
+value = "VALUE"
+
+[[files.fields]]
+name = "TITLE"
+element = "TITLE"
+from = "sample.title"
+note = "a short description of the sample, shown in the ENA browser"
+
+[[files.fields]]
+name = "TAXON_ID"
+element = "SAMPLE_NAME/TAXON_ID"
+from = "sample.taxon_id"
+required = true
+note = "the NCBI taxon id at species level, e.g. 573 for Klebsiella pneumoniae"
+
+[[files.fields]]
+name = "ENA-CHECKLIST"
+from = "sample.checklist"
+note = "the checklist accession this sample is validated against; without one ENA uses ERC000011"
+
+[[files.fields]]
+name = "collection date"
+from = "sample.collection_date"
+note = "a tag/value pair; most checklists make this mandatory, under this name"
+
+[[files.fields]]
+name = "geographic location (country and/or sea)"
+from = "sample.country"
+note = "a tag/value pair; most checklists make this mandatory, under this name"

@@ -21,6 +21,7 @@ pub fn build(profile: &Profile, records: &[Record]) -> Result<Package, Submissio
             FileKind::Table => table(file, records),
             FileKind::Keyvalue => keyvalue(file, records)?,
             FileKind::Fasta => fasta(file, records)?,
+            FileKind::Xml => xml(file, records)?,
         };
         files.push((file.name.clone(), body.into_bytes()));
     }
@@ -115,6 +116,134 @@ fn table(file: &crate::profile::FileSpec, records: &[Record]) -> String {
             .collect();
         out.push_str(&cells.join(sep));
         out.push('\n');
+    }
+    out
+}
+
+/// One element per record: the shape an archive registers a sample in.
+///
+/// The names all come from the profile. ENA's own documentation is the reason for the
+/// two details that are easy to get wrong by hand: the taxon id must be given and the
+/// archive fills in the scientific name itself, and ENA-CHECKLIST is a tag/value pair
+/// inside the attribute block rather than an attribute of the element. A sample XML that
+/// writes the checklist as an XML attribute is accepted by any XML parser and rejected by
+/// ENA, which is exactly the kind of afternoon this profile exists to save.
+fn xml(file: &crate::profile::FileSpec, records: &[Record]) -> Result<String, SubmissionError> {
+    let (Some(root), Some(record_element)) = (file.root.as_deref(), file.record.as_deref()) else {
+        return Err(SubmissionError::Package(format!(
+            "{} is an XML file, but the profile names no root or record element",
+            file.name
+        )));
+    };
+    let mut out = String::from("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n");
+    out.push_str(&format!("<{root}>\n"));
+    for record in records {
+        let alias = file
+            .alias_from
+            .as_deref()
+            .and_then(|p| value_at(record, p))
+            .unwrap_or_default();
+        // The alias is the submitter's own name for the sample, and the archive cannot
+        // invent it. Writing an empty alias would produce a document that parses and then
+        // fails at the archive, so say it here instead.
+        if alias.is_empty() {
+            return Err(SubmissionError::Package(format!(
+                "{}: no alias for a record, and {} needs one per {record_element}",
+                file.name,
+                file.alias_from.as_deref().unwrap_or("the profile")
+            )));
+        }
+        out.push_str(&format!(
+            "  <{record_element} alias=\"{}\">\n",
+            xml_escape(&alias)
+        ));
+
+        // Nested elements first, in the order the profile lists them, grouped by parent:
+        // SAMPLE_NAME/TAXON_ID and SAMPLE_NAME/SCIENTIFIC_NAME share one SAMPLE_NAME.
+        let mut nested: Vec<(Vec<String>, String)> = Vec::new();
+        let mut pairs: Vec<(String, String)> = Vec::new();
+        for field in &file.fields {
+            let value = field
+                .constant
+                .clone()
+                .or_else(|| field.from.as_deref().and_then(|p| value_at(record, p)));
+            let Some(value) = value else {
+                continue;
+            };
+            if value.is_empty() {
+                continue;
+            }
+            match field.element.as_deref() {
+                Some(path) => nested.push((path.split('/').map(str::to_string).collect(), value)),
+                None => pairs.push((field.name.clone(), value)),
+            }
+        }
+        let mut open: Vec<String> = Vec::new();
+        for (path, value) in &nested {
+            let (parents, leaf) = path.split_at(path.len().saturating_sub(1));
+            while open.len() > parents.len() || (!open.is_empty() && open.as_slice() != parents) {
+                let closing = open.pop().expect("open is not empty");
+                out.push_str(&format!("{}</{closing}>\n", "  ".repeat(open.len() + 2)));
+            }
+            for parent in &parents[open.len()..] {
+                out.push_str(&format!("{}<{parent}>\n", "  ".repeat(open.len() + 2)));
+                open.push(parent.clone());
+            }
+            let name = leaf.first().map(String::as_str).unwrap_or_default();
+            out.push_str(&format!(
+                "{}<{name}>{}</{name}>\n",
+                "  ".repeat(open.len() + 2),
+                xml_escape(value)
+            ));
+        }
+        while let Some(closing) = open.pop() {
+            out.push_str(&format!("{}</{closing}>\n", "  ".repeat(open.len() + 2)));
+        }
+
+        if !pairs.is_empty() {
+            let Some(attributes) = &file.attributes else {
+                return Err(SubmissionError::Package(format!(
+                    "{} has fields that are not elements, but the profile names no attribute block for them",
+                    file.name
+                )));
+            };
+            out.push_str(&format!("    <{}>\n", attributes.wrapper));
+            for (name, value) in pairs {
+                out.push_str(&format!("      <{}>\n", attributes.item));
+                out.push_str(&format!(
+                    "        <{t}>{}</{t}>\n",
+                    xml_escape(&name),
+                    t = attributes.tag
+                ));
+                out.push_str(&format!(
+                    "        <{v}>{}</{v}>\n",
+                    xml_escape(&value),
+                    v = attributes.value
+                ));
+                out.push_str(&format!("      </{}>\n", attributes.item));
+            }
+            out.push_str(&format!("    </{}>\n", attributes.wrapper));
+        }
+        out.push_str(&format!("  </{record_element}>\n"));
+    }
+    out.push_str(&format!("</{root}>\n"));
+    Ok(out)
+}
+
+/// The five characters XML reserves. A sample name with an ampersand in it is not
+/// exotic -- "E. coli & K. pneumoniae co-culture" is a real title -- and an unescaped
+/// one makes the whole document unparseable at the archive.
+fn xml_escape(value: &str) -> String {
+    let mut out = String::with_capacity(value.len());
+    for ch in value.chars() {
+        match ch {
+            '&' => out.push_str("&amp;"),
+            '<' => out.push_str("&lt;"),
+            '>' => out.push_str("&gt;"),
+            '"' => out.push_str("&quot;"),
+            '\'' => out.push_str("&apos;"),
+            _ => out.push(ch),
+        }
     }
     out
 }
