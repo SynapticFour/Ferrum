@@ -570,6 +570,8 @@ const deOverlay = {
     noWdlInputs: 'Keine Workflow-Eingaben in der WDL gefunden.',
   },
   run: {
+    share: 'Lauf weitergeben',
+    shareCopied: 'Kopiert',
     // Was der Lauf gerade tut, für die Person, die wartet.
     story: {
       unknown: 'Dieser Lauf hat noch keinen Zustand gemeldet.',
