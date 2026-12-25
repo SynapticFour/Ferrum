@@ -71,6 +71,29 @@ function collectUsedKeys() {
   return keys;
 }
 
+/**
+ * A key the scanner cannot see is a key this check silently stops covering.
+ *
+ * `t(cond ? 'a.b' : 'c.d')` reads fine and passes every other check, but the regex above
+ * matches neither key, so both drop out of the used set: rename one and nothing fails
+ * until a person sees a raw key on screen. Spell the keys out instead -- one `t('a.b')`
+ * per branch -- and the check keeps covering them.
+ */
+function findHiddenKeys() {
+  const hidden = [];
+  const re = /\bt\(\s*[^'"`)][^)]{0,200}\?[^)]{0,200}:[^)]{0,200}\)/g;
+  for (const file of walkTsFiles(SRC)) {
+    const src = readFileSync(file, 'utf8');
+    let m;
+    while ((m = re.exec(src)) !== null) {
+      if (/['"`][a-zA-Z0-9_]+(\.[a-zA-Z0-9_]+)+['"`]/.test(m[0])) {
+        hidden.push(`${file.slice(ROOT.length + 1)}: ${m[0].replace(/\s+/g, ' ').slice(0, 90)}`);
+      }
+    }
+  }
+  return hidden;
+}
+
 function reportMissing(missingFrom, reference, label) {
   const gaps = [...reference].filter((k) => !missingFrom.has(k)).sort();
   if (gaps.length) {
@@ -103,6 +126,7 @@ const frKeys = flatten(frOverlay);
 const arKeys = flatten(arOverlay);
 const usedKeys = collectUsedKeys();
 
+
 let errors = 0;
 
 errors += reportMissing(enKeys, usedKeys, 'Used t() keys missing from en.ts');
@@ -114,6 +138,14 @@ for (const [label, overlayKeys] of [
 ]) {
   const invalid = [...overlayKeys].filter((k) => !enKeys.has(k)).sort();
   errors += reportInvalid(invalid, `${label} overlay keys not in en.ts`);
+}
+
+const hiddenKeys = findHiddenKeys();
+if (hiddenKeys.length) {
+  console.error(`\nTranslation keys hidden from this check inside a conditional (${hiddenKeys.length}):`);
+  for (const line of hiddenKeys) console.error(`  - ${line}`);
+  console.error("Spell each key out in its own t('…') call so the check keeps covering it.");
+  errors += hiddenKeys.length;
 }
 
 errors += reportMissing(frKeys, deKeys, 'frOverlay.ts missing de keys (parity)');
