@@ -12,6 +12,7 @@ import { NoopExecutorBanner } from '@/components/NoopExecutorBanner';
 import { ErrorWithReport } from '@/components/ErrorWithReport';
 import { errorMessageFromUnknown } from '@/lib/apiErrorReport';
 import { useI18n } from '@/i18n/I18nProvider';
+import { runNarrative } from '@/lib/runNarrative';
 import { useRunStateLabel } from '@/i18n/I18nProvider';
 import { useAdminConfig } from '@/hooks/useAdminConfig';
 import { submitAllowlistedTask, toolsForAllowlist, type AnalysisToolOffer } from '@/lib/analysisTools';
@@ -201,6 +202,16 @@ export function WorkflowCenter() {
                           </Badge>
                         )}
                       </div>
+                      {/* A run that ended badly is read here first, and often only here.
+                          The badge collapses both failures into one red, so the list said
+                          nothing about the difference the person most needs: whether their
+                          workflow stopped or the platform did. One line, only when a run
+                          ended badly -- a sentence under every row would be noise. */}
+                      {r.state && runNarrative(r.state).tone === 'failed' && (
+                        <p className="mt-1 text-xs" data-testid={`run-blame-${r.run_id}`}>
+                          {t(runNarrative(r.state).key)}
+                        </p>
+                      )}
                       <p className="text-muted-foreground mt-1 font-mono text-xs">{r.run_id}</p>
                       {started && (
                         <p className="text-muted-foreground mt-1 text-xs">

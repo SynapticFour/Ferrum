@@ -116,7 +116,9 @@ export function RunDetailPage() {
             <ArrowLeft className="h-4 w-4" />
           </Link>
         </Button>
-        <h1 className="text-2xl font-bold">Run {run.run_id}</h1>
+        {/* The id already begins with "run-", so the word in front of it read as a
+            stutter: "Run run-7f3a2b". It is set in mono because it is a value to copy. */}
+        <h1 className="font-mono text-2xl font-bold">{run.run_id}</h1>
         <WorkflowStateBadge state={run.state as 'RUNNING' | 'COMPLETE' | 'QUEUED'} />
         <ShareRun run={run} />
         <ExplainLink subject="runs" />
