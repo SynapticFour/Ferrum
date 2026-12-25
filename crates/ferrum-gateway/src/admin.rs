@@ -86,6 +86,11 @@ pub struct SanitizedConfig {
     /// The UI shows a navigation link only when this is set.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub assistant_url: Option<String>,
+    /// Where the pages explaining this system are served (`FERRUM_UI_DOCS_URL`). Omitted
+    /// when empty, and the UI then shows no "what is this?" links at all: an installation
+    /// should not quietly point its users at somebody else's site.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub docs_url: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub build: Option<SanitizedBuild>,
 }
@@ -384,6 +389,7 @@ pub fn admin_router(
             std::env::var("FERRUM_TES_BACKEND").unwrap_or_else(|_| "noop".to_string());
         let tes_allowed_images = csv_env("FERRUM_TES_ALLOWED_IMAGES");
         let assistant_url = trimmed_env("FERRUM_UI_ASSISTANT_URL");
+        let docs_url = trimmed_env("FERRUM_UI_DOCS_URL");
         let wes_trs_auto_register = !matches!(
             std::env::var("FERRUM_WES_TRS_AUTO_REGISTER")
                 .unwrap_or_else(|_| "true".to_string())
@@ -443,6 +449,7 @@ pub fn admin_router(
             }),
             deployment_mode,
             assistant_url,
+            docs_url,
             build: build_metadata(),
         }
     });
@@ -489,5 +496,35 @@ mod tests {
             vec!["alpine:1".to_string(), "bcftools".to_string()]
         );
         assert!(parse_csv_list("  ,  ").is_empty());
+    }
+}
+
+#[cfg(test)]
+mod docs_url_tests {
+    use super::trimmed_env;
+
+    /// The documentation base is read the same way the assistant's URL is, and an empty or
+    /// whitespace-only value is no value: the UI shows no "what is this?" link at all
+    /// rather than pointing an installation's users at somebody else's site.
+    #[test]
+    fn an_unset_or_blank_documentation_base_is_no_base() {
+        // A name of its own, so this test cannot disturb another running beside it.
+        let key = "FERRUM_UI_DOCS_URL_TEST_UNSET_OR_BLANK";
+        unsafe { std::env::remove_var(key) };
+        assert_eq!(trimmed_env(key), None, "an unset variable is no base");
+
+        unsafe { std::env::set_var(key, "") };
+        assert_eq!(trimmed_env(key), None, "an empty variable is no base");
+
+        unsafe { std::env::set_var(key, "   \t ") };
+        assert_eq!(trimmed_env(key), None, "whitespace alone is no base");
+
+        unsafe { std::env::set_var(key, "  https://demo.example.org  ") };
+        assert_eq!(
+            trimmed_env(key).as_deref(),
+            Some("https://demo.example.org"),
+            "a value is taken without the whitespace around it"
+        );
+        unsafe { std::env::remove_var(key) };
     }
 }
