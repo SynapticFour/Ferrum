@@ -8,6 +8,7 @@ import { apiGet, apiPost } from '@/api/client';
 import { Bug, Loader2, Search } from 'lucide-react';
 import { ErrorWithReport } from '@/components/ErrorWithReport';
 import { useI18n } from '@/i18n/I18nProvider';
+import { genesLeftOut, orderPanel, panelQueries, type PanelRow } from '@/lib/amrPanel';
 import {
   buildPathogenFilters,
   federationCoverage,
@@ -31,6 +32,10 @@ export function PathogenSearchCard() {
   const [loading, setLoading] = useState(false);
   const [answer, setAnswer] = useState<PathogenAnswer | null>(null);
   const [answeredFederated, setAnsweredFederated] = useState(false);
+  // Watching several genes at once: one real query per gene, never a guess about which
+  // genes a sample carries -- this Beacon answers counts, and inventing findings in a
+  // surveillance tool is the worst thing this product could do.
+  const [panelRows, setPanelRows] = useState<PanelRow[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
 
@@ -46,7 +51,47 @@ export function PathogenSearchCard() {
     setFormError(null);
   }
 
+  /** Ask about every gene in the field, one query each, and hold the answers side by side. */
+  async function searchPanel() {
+    const queries = panelQueries(form, form.amrGene);
+    if (queries.length < 2) {
+      return search();
+    }
+    setLoading(true);
+    setError(null);
+    setAnswer(null);
+    setPanelRows(null);
+    const path = federate ? '/api/v1/beacon/federated/g_variants' : '/ga4gh/beacon/v2/g_variants';
+    const rows: PanelRow[] = [];
+    for (const query of queries) {
+      const built = buildPathogenFilters(query);
+      if ('error' in built) {
+        setFormError(t(`beacon.pathogen.errors.${built.error}`));
+        setLoading(false);
+        return;
+      }
+      try {
+        const res = await apiPost<unknown>(path, pathogenQueryBody(built.filters));
+        const parsed = readPathogenAnswer(res);
+        const coverage = federationCoverage(parsed);
+        rows.push({
+          gene: query.amrGene,
+          count: parsed.count ?? (parsed.exists ? null : 0),
+          silent: coverage.silent,
+          complete: coverage.complete,
+        });
+      } catch {
+        // A query that did not come back is not a zero, and must never be shown as one.
+        rows.push({ gene: query.amrGene, count: null, silent: 0, complete: false });
+      }
+    }
+    setPanelRows(orderPanel(rows));
+    setAnsweredFederated(federate);
+    setLoading(false);
+  }
+
   async function search() {
+    setPanelRows(null);
     const built = buildPathogenFilters(form);
     if ('error' in built) {
       setFormError(t(`beacon.pathogen.errors.${built.error}`));
@@ -111,7 +156,7 @@ export function PathogenSearchCard() {
             )}
           </div>
           {field('serotype', t('beacon.pathogen.serotype'), 'Typhi')}
-          {field('amrGene', t('beacon.pathogen.amrGene'), 'blaNDM-1')}
+          {field('amrGene', t('beacon.pathogen.amrGene'), 'blaNDM-1, mcr-1, vanA')}
           {field('collectedFrom', t('beacon.pathogen.collectedFrom'), undefined, 'date')}
           {field('collectedTo', t('beacon.pathogen.collectedTo'), undefined, 'date')}
           {field('country', t('beacon.pathogen.country'), 'KE')}
@@ -125,7 +170,7 @@ export function PathogenSearchCard() {
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-3">
-          <Button type="button" onClick={search} disabled={loading} className="gap-2">
+          <Button type="button" onClick={searchPanel} disabled={loading} className="gap-2">
             {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Search className="h-4 w-4" />}
             {t('beacon.pathogen.search')}
           </Button>
@@ -153,6 +198,44 @@ export function PathogenSearchCard() {
               path: federate ? '/api/v1/beacon/federated/g_variants' : '/ga4gh/beacon/v2/g_variants',
             }}
           />
+        )}
+        {panelRows && (
+          <div className="mt-3 rounded-md border p-3" data-testid="amr-panel">
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="text-muted-foreground text-left text-xs">
+                  <th className="pb-1 font-normal">{t('beacon.pathogen.panelGene')}</th>
+                  <th className="pb-1 font-normal">{t('beacon.pathogen.panelCount')}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {panelRows.map((row) => (
+                  <tr key={row.gene}>
+                    <td className="py-0.5 font-mono">{row.gene}</td>
+                    <td className="py-0.5">
+                      {/* "at least 0" is true and reads like nonsense. A zero with a
+                          node missing is not a zero -- it is "none where we could look",
+                          which is the one distinction this table exists to keep. */}
+                      {row.count === null
+                        ? t('beacon.pathogen.panelNoAnswer')
+                        : row.complete
+                          ? row.count
+                          : row.count === 0
+                            ? t('beacon.pathogen.panelNoneAnswered')
+                            : t('beacon.pathogen.panelAtLeast', { count: String(row.count) })}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            {genesLeftOut(form.amrGene) > 0 && (
+              <p className="text-muted-foreground mt-2 text-xs">
+                {t('beacon.pathogen.panelLeftOut', {
+                  count: String(genesLeftOut(form.amrGene)),
+                })}
+              </p>
+            )}
+          </div>
         )}
         {answer && (() => {
           const coverage = federationCoverage(answer);
