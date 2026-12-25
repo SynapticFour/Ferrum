@@ -984,6 +984,9 @@ export const en = {
     revokeFailed: 'Could not revoke (unknown jti or insufficient permissions).',
   },
   access: {
+    justificationWhy: 'A committee reads this. Say what the project is for and why this dataset answers it — a couple of sentences is enough.',
+    justificationShort: '{count} more characters needed',
+    justificationEnough: 'Long enough to submit',
     title: 'Access Management',
     subtitle: 'Browse controlled-access datasets, register research projects, and request access via GA4GH ADS (EGA / dbGaP / DAC workflow).',
     adsUnavailable: 'Dataset access requests require ga4gh-infra (ADS). Use make up-pilot, make up-pilot-cloud, or the Fly pilot deployment.',

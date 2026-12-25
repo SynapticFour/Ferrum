@@ -1012,6 +1012,9 @@ export const frOverlay = {
     revokeFailed: 'Échec de la révocation.',
   },
   access: {
+    justificationWhy: 'Un comité lira ce texte. Dites à quoi sert le projet et pourquoi ce jeu de données y répond — deux phrases suffisent.',
+    justificationShort: 'Encore {count} caractères',
+    justificationEnough: 'Assez long pour envoyer',
     title: 'Gestion des accès',
     subtitle:
       'Parcourez les jeux de données à accès contrôlé, enregistrez des projets de recherche et demandez l\'accès via GA4GH ADS.',
