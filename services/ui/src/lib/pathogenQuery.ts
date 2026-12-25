@@ -143,3 +143,29 @@ export function taxonTerms(res: unknown): TaxonTerm[] {
     .map((t: any) => ({ id: t.id, label: typeof t.label === 'string' ? t.label : t.id }))
     .sort((a: TaxonTerm, b: TaxonTerm) => a.label.localeCompare(b.label));
 }
+
+/** How much of the network actually answered the question. */
+export interface FederationCoverage {
+  /** Nodes that returned a number or a yes/no. */
+  answered: number;
+  /** Nodes that were asked and did not answer. */
+  silent: number;
+  /** True when every node asked gave an answer. */
+  complete: boolean;
+}
+
+/**
+ * What a federated count is a count *of*.
+ *
+ * A number from a federation is only as complete as the nodes that replied, and an
+ * absence is not an absence at all when part of the network was silent. Until now a node
+ * that failed was listed quietly below the headline while the headline read like the
+ * whole picture -- so "not found" could mean "not circulating here" or "two labs did not
+ * answer", and nothing on the screen told them apart. For surveillance those are
+ * different claims, and only one of them is safe to act on.
+ */
+export function federationCoverage(answer: PathogenAnswer): FederationCoverage {
+  const silent = answer.peers.filter((p) => p.error).length;
+  const answered = answer.peers.length - silent + (answer.local ? 1 : 0);
+  return { answered, silent, complete: silent === 0 };
+}

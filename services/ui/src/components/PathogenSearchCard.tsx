@@ -10,6 +10,7 @@ import { ErrorWithReport } from '@/components/ErrorWithReport';
 import { useI18n } from '@/i18n/I18nProvider';
 import {
   buildPathogenFilters,
+  federationCoverage,
   emptyPathogenForm,
   pathogenQueryBody,
   readPathogenAnswer,
@@ -153,7 +154,9 @@ export function PathogenSearchCard() {
             }}
           />
         )}
-        {answer && (
+        {answer && (() => {
+          const coverage = federationCoverage(answer);
+          return (
           <div
             className={
               answer.exists
@@ -162,10 +165,21 @@ export function PathogenSearchCard() {
             }
           >
             <p className="font-medium">
-              {answer.exists
-                ? t('beacon.pathogen.found', { count: String(answer.count ?? '≥1') })
-                : t('beacon.pathogen.notFound')}
+              {answer.exists && coverage.complete &&
+                t('beacon.pathogen.found', { count: String(answer.count ?? '≥1') })}
+              {answer.exists && !coverage.complete &&
+                t('beacon.pathogen.foundPartial', { count: String(answer.count ?? '≥1') })}
+              {!answer.exists && coverage.complete && t('beacon.pathogen.notFound')}
+              {!answer.exists && !coverage.complete && t('beacon.pathogen.notFoundPartial')}
             </p>
+            {!coverage.complete && (
+              <p className="font-normal" data-testid="coverage-warning">
+                {t('beacon.pathogen.coverage', {
+                  silent: String(coverage.silent),
+                  asked: String(coverage.silent + coverage.answered),
+                })}
+              </p>
+            )}
             {answer.referenceGenome && (
               <p className="text-muted-foreground">
                 {t('beacon.pathogen.referenceGenome', { id: answer.referenceGenome })}
@@ -194,7 +208,8 @@ export function PathogenSearchCard() {
               </p>
             ))}
           </div>
-        )}
+          );
+        })()}
       </CardContent>
     </Card>
   );
