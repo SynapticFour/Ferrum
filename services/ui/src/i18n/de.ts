@@ -994,6 +994,9 @@ const deOverlay = {
     revokeFailed: 'Widerruf fehlgeschlagen.',
   },
   access: {
+    justificationWhy: 'Ein Gremium liest das. Sagen Sie, wofür das Projekt ist und warum dieser Datensatz die Frage beantwortet — zwei Sätze genügen.',
+    justificationShort: 'Noch {count} Zeichen nötig',
+    justificationEnough: 'Lang genug zum Absenden',
     title: 'Zugriffsverwaltung',
     subtitle: 'Kontrollierte Datensätze durchsuchen, Forschungsprojekte anlegen und Zugriff über GA4GH ADS beantragen.',
     adsUnavailable: 'Datenzugriffsanträge erfordern ga4gh-infra (ADS). Nutzen Sie make up-pilot, make up-pilot-cloud oder das Fly-Pilot-Deployment.',

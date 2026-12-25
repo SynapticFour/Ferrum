@@ -989,6 +989,9 @@ export const arOverlay = {
     revokeFailed: 'فشل الإبطال.',
   },
   access: {
+    justificationWhy: 'تقرأ لجنة هذا النص. اذكر الغرض من المشروع ولماذا تجيب هذه البيانات عنه — جملتان تكفيان.',
+    justificationShort: 'مطلوب {count} حرفًا إضافيًا',
+    justificationEnough: 'طويل بما يكفي للإرسال',
     title: 'إدارة الوصول',
     subtitle: 'تصفح مجموعات البيانات مقيدة الوصول وسجّل مشاريع بحثية واطلب الوصول عبر GA4GH ADS.',
     adsUnavailable:
