@@ -1,5 +1,6 @@
 export const en = {
   common: {
+    whatIsThis: 'What is this?',
     loading: 'Loading…',
     cancel: 'Cancel',
     dismiss: 'Dismiss',

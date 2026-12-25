@@ -3,6 +3,7 @@ import { en, type Messages } from './en';
 
 const deOverlay = {
   common: {
+    whatIsThis: 'Was ist das?',
     loading: 'Laden…',
     cancel: 'Abbrechen',
     dismiss: 'Schließen',

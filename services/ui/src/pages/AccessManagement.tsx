@@ -22,6 +22,7 @@ import { loadMyRequestRows } from '@/lib/myRequests';
 import { useAuthStore } from '@/stores/auth';
 import { decodeJwtPayload } from '@/lib/auth';
 import { useI18n } from '@/i18n/I18nProvider';
+import { ExplainLink } from '@/components/ExplainLink';
 import {
   Shield,
   Key,
@@ -99,6 +100,9 @@ export function AccessManagement() {
       <div>
         <h1 className="text-3xl font-bold tracking-tight">{t('access.title')}</h1>
         <p className="text-muted-foreground mt-1">{t('access.subtitle')}</p>
+        <p className="mt-2">
+          <ExplainLink subject="access" />
+        </p>
       </div>
 
       <Card>

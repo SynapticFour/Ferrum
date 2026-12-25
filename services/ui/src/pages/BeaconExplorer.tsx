@@ -10,6 +10,7 @@ import { useI18n } from '@/i18n/I18nProvider';
 import { useAdminConfig } from '@/hooks/useAdminConfig';
 import { isFlyPilot } from '@/lib/pilotContext';
 import { PathogenSearchCard } from '@/components/PathogenSearchCard';
+import { ExplainLink } from '@/components/ExplainLink';
 import { assistantQueryUrl, resolveAssistantUrl, variantQuestion } from '@/lib/assistantUrl';
 
 interface VariantQueryResponse {
@@ -213,6 +214,9 @@ export function BeaconExplorer() {
                 {t('beacon.federate')}
               </label>
             </div>
+          </div>
+          <div>
+            <ExplainLink subject="beacon" />
           </div>
           <Button type="button" onClick={handleQuery} disabled={loading} className="gap-2">
             {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Search className="h-4 w-4" />}

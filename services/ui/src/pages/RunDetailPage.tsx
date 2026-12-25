@@ -2,6 +2,7 @@ import { lazy, Suspense, useState } from 'react';
 import { Link, useNavigate, useParams } from '@tanstack/react-router';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { runReference } from '@/lib/runReference';
+import { ExplainLink } from '@/components/ExplainLink';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { apiGet, apiGetText, apiPost } from '@/api/client';
@@ -118,6 +119,7 @@ export function RunDetailPage() {
         <h1 className="text-2xl font-bold">Run {run.run_id}</h1>
         <WorkflowStateBadge state={run.state as 'RUNNING' | 'COMPLETE' | 'QUEUED'} />
         <ShareRun run={run} />
+        <ExplainLink subject="runs" />
         {run.resumed_from_run_id && (
           <span className="text-sm text-muted-foreground">
             {t('run.resumedFrom')}{' '}

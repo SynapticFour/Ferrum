@@ -1,5 +1,6 @@
 export const frOverlay = {
   common: {
+    whatIsThis: 'Qu’est-ce que c’est ?',
     loading: 'Chargement…',
     cancel: 'Annuler',
     dismiss: 'Fermer',

@@ -9,6 +9,8 @@ export interface SanitizedAuth {
 }
 
 export interface SanitizedConfig {
+  /** Where the pages explaining this system are served, if the deployment has them. */
+  docs_url?: string;
   bind?: string;
   database?: { driver?: string; url_set?: boolean; run_migrations?: boolean; max_connections?: number };
   storage?: { backend?: string; s3_endpoint?: string; s3_bucket?: string };
