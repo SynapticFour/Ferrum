@@ -591,6 +591,7 @@ export const frOverlay = {
     noWdlInputs: 'Aucune entrée de workflow trouvée dans le WDL.',
   },
   run: {
+    readAbout: 'En savoir plus sur ce workflow',
     share: 'Partager cette exécution',
     shareCopied: 'Copié',
     // Ce que fait l'exécution, pour la personne qui attend.

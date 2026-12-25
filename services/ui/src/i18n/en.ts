@@ -569,6 +569,7 @@ export const en = {
     noWdlInputs: 'No workflow-level inputs found in WDL.',
   },
   run: {
+    readAbout: 'Read about this workflow',
     share: 'Share this run',
     shareCopied: 'Copied',
     // What the run is doing, for the person waiting. The WES state names stay in the
