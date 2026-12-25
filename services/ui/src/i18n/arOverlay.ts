@@ -436,6 +436,7 @@ export const arOverlay = {
     goRunAnalysisNow: 'الانتقال إلى التحليلات',
   },
   beacon: {
+    askAssistant: 'اقرأ المزيد عن هذا المتغاير في المساعد',
     title: 'Beacon',
     subtitle: 'استعلم عما إذا كان متغير موجودًا في مجموعات بيانات مفهرسة.',
     queryTitle: 'استعلام متغير',

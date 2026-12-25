@@ -447,6 +447,7 @@ export const frOverlay = {
     goRunAnalysisNow: 'Aller aux analyses',
   },
   beacon: {
+    askAssistant: 'En savoir plus sur cette variante dans l’assistant',
     title: 'Beacon',
     subtitle: 'Interrogez si une variante existe dans des jeux de données indexés.',
     queryTitle: 'Requête de variante',

@@ -428,6 +428,7 @@ export const en = {
     goRunAnalysisNow: 'Go to analyses',
   },
   beacon: {
+    askAssistant: 'Read up on this variant in the assistant',
     title: 'Beacon',
     subtitle: 'Query whether a variant exists in indexed datasets.',
     queryTitle: 'Variant query',
