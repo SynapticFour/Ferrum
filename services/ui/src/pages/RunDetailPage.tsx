@@ -2,20 +2,22 @@ import { lazy, Suspense, useState } from 'react';
 import { Link, useNavigate, useParams } from '@tanstack/react-router';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { runReference } from '@/lib/runReference';
+import { assistantQueryUrl, resolveAssistantUrl } from '@/lib/assistantUrl';
 import { ExplainLink } from '@/components/ExplainLink';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { apiGet, apiGetText, apiPost } from '@/api/client';
 import { RunLineageTab } from '@/components/RunLineageTab';
 import { RunResultsTab } from '@/components/RunResultsTab';
-import { LiveLogViewer } from '@/components/LiveLogViewer';
 import { Button } from '@/components/ui/button';
-import { ArrowLeft, RotateCw, Users, Share2, Check } from 'lucide-react';
+import { LiveLogViewer } from '@/components/LiveLogViewer';
+import { ArrowLeft, RotateCw, Users, Share2, Check, BookOpen } from 'lucide-react';
 import { WorkflowStateBadge } from '@/components/WorkflowStateBadge';
 import { NoopExecutorBanner } from '@/components/NoopExecutorBanner';
 import { useLiveRunLogs } from '@/hooks/useIngestJobs';
 import { ProblemReportPanel } from '@/components/ProblemReportPanel';
 import { useI18n } from '@/i18n/I18nProvider';
+import { useAdminConfig } from '@/hooks/useAdminConfig';
 import { runNarrative } from '@/lib/runNarrative';
 import {
   Dialog,
@@ -121,6 +123,7 @@ export function RunDetailPage() {
         <h1 className="font-mono text-2xl font-bold">{run.run_id}</h1>
         <WorkflowStateBadge state={run.state as 'RUNNING' | 'COMPLETE' | 'QUEUED'} />
         <ShareRun run={run} />
+        <ReadAboutWorkflow run={run} />
         <ExplainLink subject="runs" />
         {run.resumed_from_run_id && (
           <span className="text-sm text-muted-foreground">
@@ -234,6 +237,41 @@ export function RunDetailPage() {
  * A run id alone does not say what was run or whether it finished; this copies the whole
  * reference, built only from what the page actually knows.
  */
+/**
+ * Reading up on the workflow without losing the run.
+ *
+ * The study that asked for background material during the analysis asked for it *during*:
+ * four of twelve wanted somewhere to read without leaving what they were doing. The
+ * assistant already opens on a Beacon variant; a person watching a run had no such way in,
+ * and the workflow's name is exactly what they would type.
+ *
+ * It opens in a new tab rather than a panel inside this page. A panel would need the
+ * assistant's session to survive being framed by another origin, or the gateway to proxy
+ * its API so the call is same-origin -- neither is interface work, and a frame that loads
+ * empty for anyone not already signed in to the assistant is worse than a link.
+ */
+function ReadAboutWorkflow({ run }: { run: RunLog }) {
+  const { t } = useI18n();
+  const { data: config } = useAdminConfig();
+  const href = assistantQueryUrl(
+    resolveAssistantUrl(config?.assistant_url, import.meta.env.VITE_ASSISTANT_URL),
+    run.request?.workflow_type ? `${run.request.workflow_type} workflow` : '',
+  );
+  if (!href) return null;
+  return (
+    <a
+      className="text-muted-foreground hover:text-foreground inline-flex items-center gap-1.5 text-sm underline"
+      href={href}
+      target="_blank"
+      rel="noopener noreferrer"
+      data-testid="read-about-workflow"
+    >
+      <BookOpen className="h-3.5 w-3.5" />
+      {t('run.readAbout')}
+    </a>
+  );
+}
+
 function ShareRun({ run }: { run: RunLog }) {
   const { t } = useI18n();
   const [copied, setCopied] = useState(false);
