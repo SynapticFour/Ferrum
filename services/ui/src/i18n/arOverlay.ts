@@ -1,5 +1,6 @@
 export const arOverlay = {
   common: {
+    whatIsThis: 'ما هذا؟',
     loading: 'جارٍ التحميل…',
     cancel: 'إلغاء',
     dismiss: 'إغلاق',
