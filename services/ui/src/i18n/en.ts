@@ -558,6 +558,27 @@ export const en = {
     noWdlInputs: 'No workflow-level inputs found in WDL.',
   },
   run: {
+    // What the run is doing, for the person waiting. The WES state names stay in the
+    // badge; these are what the state means and what to do about it.
+    story: {
+      unknown: 'This run has not reported a state yet.',
+      queued: 'Waiting for a free slot. Nothing has started yet.',
+      queuedNext: 'Nothing to do — it starts by itself.',
+      initializing: 'Starting up: fetching the workflow and its inputs.',
+      running: 'Running now. The log below updates as it goes.',
+      paused: 'Paused. It keeps its place and can go on.',
+      complete: 'Finished. The results are below.',
+      completeNext: 'Open Results, or re-run with changed inputs.',
+      executorError: 'The workflow itself stopped with an error. The platform is fine.',
+      executorErrorNext: 'Read the last lines of the log: they usually name the step and the input that failed.',
+      systemError: 'This platform could not finish the run. That is our fault, not your workflow\u2019s.',
+      systemErrorNext: 'Try again. If it happens twice, send the report below.',
+      canceled: 'Cancelled before it finished.',
+      canceledNext: 'Start it again from the beginning, or resume from the last checkpoint.',
+      canceling: 'Stopping now.',
+      preempted: 'The machine was taken away mid-run.',
+      preemptedNext: 'Resume from the last checkpoint.',
+    },
     noId: 'No run ID.',
     notFound: 'Run not found.',
     log: 'Log',
