@@ -4,12 +4,13 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { apiPost } from '@/api/client';
-import { Search, Loader2, CheckCircle2, XCircle } from 'lucide-react';
+import { Search, Loader2, CheckCircle2, XCircle, BookOpen } from 'lucide-react';
 import { ErrorWithReport } from '@/components/ErrorWithReport';
 import { useI18n } from '@/i18n/I18nProvider';
 import { useAdminConfig } from '@/hooks/useAdminConfig';
 import { isFlyPilot } from '@/lib/pilotContext';
 import { PathogenSearchCard } from '@/components/PathogenSearchCard';
+import { assistantQueryUrl, resolveAssistantUrl, variantQuestion } from '@/lib/assistantUrl';
 
 interface VariantQueryResponse {
   meta: Record<string, unknown>;
@@ -65,6 +66,20 @@ export function BeaconExplorer() {
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState<VariantQueryResponse | null>(null);
   const [lastQuery, setLastQuery] = useState<BeaconQuerySnapshot | null>(null);
+  // The question a researcher has right after a Beacon answer is about this variant.
+  // A link in the sidebar would make them retype it, which is how the context they
+  // built up is dropped at the door.
+  const assistantFor = lastQuery
+    ? assistantQueryUrl(
+        resolveAssistantUrl(config?.assistant_url, import.meta.env.VITE_ASSISTANT_URL),
+        variantQuestion(
+          lastQuery.referenceName,
+          lastQuery.start,
+          lastQuery.referenceBases,
+          lastQuery.alternateBases,
+        ),
+      )
+    : '';
   const [error, setError] = useState<string | null>(null);
 
   function applyPreset(preset: (typeof DEMO_PRESETS)[number]) {
@@ -249,6 +264,20 @@ export function BeaconExplorer() {
                 )}
                 {formChanged && (
                   <p className="text-muted-foreground mt-1 text-xs italic">{t('beacon.formChanged')}</p>
+                )}
+                {assistantFor && (
+                  <p className="mt-2">
+                    <a
+                      className="text-primary underline inline-flex items-center gap-1.5"
+                      href={assistantFor}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      data-testid="beacon-ask-assistant"
+                    >
+                      <BookOpen className="h-3.5 w-3.5" />
+                      {t('beacon.askAssistant')}
+                    </a>
+                  </p>
                 )}
               </div>
             </div>

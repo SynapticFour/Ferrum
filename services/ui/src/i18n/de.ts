@@ -438,6 +438,7 @@ const deOverlay = {
     goRunAnalysisNow: 'Zu Analysen',
   },
   beacon: {
+    askAssistant: 'Zu dieser Variante im Assistenten nachlesen',
     title: 'Beacon',
     subtitle: 'Abfragen, ob eine Variante in indizierten Datensätzen vorkommt.',
     queryTitle: 'Variantenabfrage',
