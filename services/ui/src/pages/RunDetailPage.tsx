@@ -14,6 +14,7 @@ import { NoopExecutorBanner } from '@/components/NoopExecutorBanner';
 import { useLiveRunLogs } from '@/hooks/useIngestJobs';
 import { ProblemReportPanel } from '@/components/ProblemReportPanel';
 import { useI18n } from '@/i18n/I18nProvider';
+import { runNarrative } from '@/lib/runNarrative';
 import {
   Dialog,
   DialogContent,
@@ -161,9 +162,10 @@ export function RunDetailPage() {
           </Dialog>
         )}
       </div>
+      <RunStory state={run.state} />
       {failedRun && (
         <ProblemReportPanel
-          errorMessage={`WES run ${run.state}`}
+          errorMessage={t(runNarrative(run.state).key)}
           context="wes-run"
           lastApi={{ method: 'GET', path: `/ga4gh/wes/v1/runs/${id}/status` }}
           extra={{
@@ -210,5 +212,31 @@ export function RunDetailPage() {
         </TabsContent>
       </Tabs>
     </div>
+  );
+}
+
+/**
+ * One line saying what the run is doing, under the badge.
+ *
+ * The badge carries the WES state, which is the right word for a log or a bug report and
+ * the wrong one for someone waiting. This says what that state means for them, and what
+ * they can do about it where there is anything to do.
+ */
+function RunStory({ state }: { state: string }) {
+  const { t } = useI18n();
+  const narrative = runNarrative(state);
+  const toneClass =
+    narrative.tone === 'failed'
+      ? 'text-destructive'
+      : narrative.tone === 'done'
+        ? 'text-foreground'
+        : 'text-muted-foreground';
+  return (
+    <p className="text-sm" data-testid="run-story">
+      <span className={toneClass}>{t(narrative.key)}</span>
+      {narrative.nextKey && (
+        <span className="text-muted-foreground"> {t(narrative.nextKey)}</span>
+      )}
+    </p>
   );
 }
