@@ -1,6 +1,7 @@
-import { lazy, Suspense } from 'react';
+import { lazy, Suspense, useState } from 'react';
 import { Link, useNavigate, useParams } from '@tanstack/react-router';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { runReference } from '@/lib/runReference';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { apiGet, apiGetText, apiPost } from '@/api/client';
@@ -8,7 +9,7 @@ import { RunLineageTab } from '@/components/RunLineageTab';
 import { RunResultsTab } from '@/components/RunResultsTab';
 import { LiveLogViewer } from '@/components/LiveLogViewer';
 import { Button } from '@/components/ui/button';
-import { ArrowLeft, RotateCw, Users } from 'lucide-react';
+import { ArrowLeft, RotateCw, Users, Share2, Check } from 'lucide-react';
 import { WorkflowStateBadge } from '@/components/WorkflowStateBadge';
 import { NoopExecutorBanner } from '@/components/NoopExecutorBanner';
 import { useLiveRunLogs } from '@/hooks/useIngestJobs';
@@ -116,6 +117,7 @@ export function RunDetailPage() {
         </Button>
         <h1 className="text-2xl font-bold">Run {run.run_id}</h1>
         <WorkflowStateBadge state={run.state as 'RUNNING' | 'COMPLETE' | 'QUEUED'} />
+        <ShareRun run={run} />
         {run.resumed_from_run_id && (
           <span className="text-sm text-muted-foreground">
             {t('run.resumedFrom')}{' '}
@@ -222,6 +224,47 @@ export function RunDetailPage() {
  * the wrong one for someone waiting. This says what that state means for them, and what
  * they can do about it where there is anything to do.
  */
+/**
+ * What to send a colleague who asks which run a result came from.
+ *
+ * A run id alone does not say what was run or whether it finished; this copies the whole
+ * reference, built only from what the page actually knows.
+ */
+function ShareRun({ run }: { run: RunLog }) {
+  const { t } = useI18n();
+  const [copied, setCopied] = useState(false);
+  const reference = runReference({
+    runId: run.run_id,
+    workflowName: run.request?.workflow_type,
+    workflowUrl: run.request?.workflow_url,
+    state: run.state,
+    origin: typeof window === 'undefined' ? '' : window.location.origin,
+  });
+  if (!reference) return null;
+  return (
+    <Button
+      type="button"
+      variant="outline"
+      size="sm"
+      className="gap-1.5"
+      data-testid="share-run"
+      title={reference}
+      onClick={() => {
+        void navigator.clipboard
+          .writeText(reference)
+          .then(() => {
+            setCopied(true);
+            window.setTimeout(() => setCopied(false), 2000);
+          })
+          .catch(() => setCopied(false));
+      }}
+    >
+      {copied ? <Check className="h-3.5 w-3.5" /> : <Share2 className="h-3.5 w-3.5" />}
+      {copied ? t('run.shareCopied') : t('run.share')}
+    </Button>
+  );
+}
+
 function RunStory({ state }: { state: string }) {
   const { t } = useI18n();
   const narrative = runNarrative(state);

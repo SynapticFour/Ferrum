@@ -558,6 +558,8 @@ export const en = {
     noWdlInputs: 'No workflow-level inputs found in WDL.',
   },
   run: {
+    share: 'Share this run',
+    shareCopied: 'Copied',
     // What the run is doing, for the person waiting. The WES state names stay in the
     // badge; these are what the state means and what to do about it.
     story: {
