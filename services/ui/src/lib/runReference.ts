@@ -41,7 +41,11 @@ export function runReferenceUrl(runId: string, origin?: string | null): string {
     if (url.protocol !== 'http:' && url.protocol !== 'https:') return '';
     url.hash = '';
     url.search = '';
-    url.pathname = url.pathname.replace(/\/+$/, '') + '/runs/' + encodeURIComponent(id);
+    // The route is /workflows/runs/$runId (src/router.tsx). The first version of this built
+  // /runs/<id>, which is not a route here: every reference anyone copied carried a link
+  // that resolved to "Not Found". Found by opening the built page, not by a test -- the
+  // tests agreed with the code because both had the path wrong.
+  url.pathname = url.pathname.replace(/\/+$/, '') + '/workflows/runs/' + encodeURIComponent(id);
     return url.toString();
   } catch {
     return '';

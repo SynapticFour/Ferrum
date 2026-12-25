@@ -10,19 +10,23 @@
     --foreground: 210 20% 96%;
     --card: 220 18% 11%;
     --card-foreground: 210 20% 96%;
-    --primary: 199 89% 48%;
-    --primary-foreground: 0 0% 100%;
+    /* The data path's teal, from the Synaptic Four design system's console theme
+       (#4fc1b8). It was a sky blue, which is not the brand -- and white on that sky blue
+       read 2.86:1 on the primary button, the most prominent action in the product,
+       against the 4.5:1 text needs. Ink on the teal reads 7.97:1. */
+    --primary: 175 48% 53%;
+    --primary-foreground: 213 47% 11%;
     --secondary: 220 14% 18%;
     --secondary-foreground: 210 20% 96%;
     --muted: 220 14% 16%;
     --muted-foreground: 215 16% 57%;
-    --accent: 199 89% 48% / 0.2;
-    --accent-foreground: 199 89% 58%;
+    --accent: 175 48% 53% / 0.2;
+    --accent-foreground: 175 48% 60%;
     --destructive: 0 84% 60%;
     --destructive-foreground: 0 0% 100%;
     --border: 220 14% 22%;
     --input: 220 14% 22%;
-    --ring: 199 89% 48%;
+    --ring: 175 48% 53%;
     --radius: 0.5rem;
   }
   .light {
@@ -30,19 +34,21 @@
     --foreground: 220 18% 12%;
     --card: 0 0% 100%;
     --card-foreground: 220 18% 12%;
-    --primary: 199 89% 42%;
+    /* The same teal at the paper theme's value (#0b6e6b): white on it reads 6.07:1,
+       where white on the sky blue it replaces read 3.66:1. */
+    --primary: 178 82% 24%;
     --primary-foreground: 0 0% 100%;
     --secondary: 220 14% 96%;
     --secondary-foreground: 220 18% 12%;
     --muted: 220 14% 96%;
     --muted-foreground: 220 12% 45%;
-    --accent: 199 89% 48% / 0.15;
-    --accent-foreground: 199 89% 38%;
+    --accent: 178 82% 24% / 0.15;
+    --accent-foreground: 178 82% 22%;
     --destructive: 0 84% 60%;
     --destructive-foreground: 0 0% 100%;
     --border: 220 14% 90%;
     --input: 220 14% 90%;
-    --ring: 199 89% 42%;
+    --ring: 178 82% 24%;
   }
 }
 

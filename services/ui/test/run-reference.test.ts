@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { isSettled, runReference, runReferenceUrl } from '../src/lib/runReference';
 
@@ -23,7 +24,7 @@ describe('the reference says which run produced a result', () => {
       'started: 2026-12-01T09:14:00Z',
       'ended: 2026-12-01T10:02:00Z',
       'exit-code: 0',
-      'link: https://ui.example.org/runs/run-7f3a',
+      'link: https://ui.example.org/workflows/runs/run-7f3a',
     ]);
   });
 
@@ -57,16 +58,16 @@ describe('the reference says which run produced a result', () => {
 
   it('builds a link that resolves, from wherever the interface is served', () => {
     expect(runReferenceUrl('run-7f3a', 'https://ui.example.org')).toBe(
-      'https://ui.example.org/runs/run-7f3a',
+      'https://ui.example.org/workflows/runs/run-7f3a',
     );
     expect(runReferenceUrl('run-7f3a', 'https://example.org/ferrum/')).toBe(
-      'https://example.org/ferrum/runs/run-7f3a',
+      'https://example.org/ferrum/workflows/runs/run-7f3a',
     );
     expect(runReferenceUrl('a b/c', 'https://ui.example.org')).toBe(
-      'https://ui.example.org/runs/a%20b%2Fc',
+      'https://ui.example.org/workflows/runs/a%20b%2Fc',
     );
     expect(runReferenceUrl('run-7f3a', 'https://ui.example.org/runs/other?tab=log#x')).toBe(
-      'https://ui.example.org/runs/other/runs/run-7f3a',
+      'https://ui.example.org/runs/other/workflows/runs/run-7f3a',
     );
   });
 
@@ -79,5 +80,17 @@ describe('the reference says which run produced a result', () => {
 
   it('has nothing to say without a run', () => {
     expect(runReference({ runId: '   ' })).toBe('');
+  });
+});
+
+describe('the link in a reference is a route this interface actually has', () => {
+  it('matches the path the router registers, read from the router itself', () => {
+    const router = readFileSync(new URL('../src/router.tsx', import.meta.url), 'utf8');
+    const match = router.match(/path:\s*'(\/[^']*runs\/\$runId)'/);
+    expect(match, 'the run detail route was not found in router.tsx').toBeTruthy();
+    const route = match![1].replace('$runId', '');
+    expect(runReferenceUrl('abc', 'https://ui.example.org')).toBe(
+      `https://ui.example.org${route}abc`,
+    );
   });
 });
