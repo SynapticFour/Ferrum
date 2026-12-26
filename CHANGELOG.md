@@ -1,5 +1,7 @@
 ## [Unreleased]
 
+## [0.5.14] - 2026-12-26
+
 ### Fixed
 - **The UI image builds again.** A symlink to a build machine's own path had been
   committed under `services/ui/node_modules`, where the Docker context copied it over the
