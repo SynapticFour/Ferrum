@@ -1,10 +1,66 @@
-# Changelog
-
-All notable changes to this project will be documented in this file. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
-
 ## [Unreleased]
 
 ### Added
+- **Each part of the interface points at the page that explains it.** A small "What is
+  this?" link next to the Beacon explorer, a run and the access list, resolving to the
+  documentation site named by the gateway's `docs_url`. Ten subjects, one page each.
+  Without a `docs_url` configured the links are simply not rendered, so a deployment that
+  publishes no documentation does not grow dead ends.
+- **The gateway can name where the explanations live.** `GET /admin/config` gained
+  `docs_url`, read from `FERRUM_UI_DOCS_URL`, alongside `assistant_url`. Omitted entirely
+  when unset rather than sent as null.
+- **Say which run a result came from.** A run page can produce a reference -- id, state,
+  and a link -- once the run has settled, so a figure in a report can be traced back to
+  the execution that produced it. Unsettled runs offer nothing, because a reference to a
+  result that may still change is worse than none.
+- **The assistant opens on the variant you just asked about.** The link from a Beacon
+  result carries the query into the research assistant instead of opening it empty.
+- **Which of the genes I watch are here.** The pathogen search takes a list of genes and
+  answers as a table: found with a count, found nowhere, and -- separately -- not asked
+  anywhere that could answer. A zero where a node stayed silent reads "none where we
+  could look", not "none".
+- **Read up on a workflow without losing the run.** A link from a run to the literature
+  on its workflow. Deliberately a link and not a panel: the assistant's search endpoint
+  requires a session, so an inline panel needs either a framed session or a gateway
+  proxy, and that is a deployment decision rather than interface work.
+
+- A separate access route for pathogen data, decided by DUO codes (F2). A human genome is
+  reached through a DAC grant; an isolate cannot be, because nobody consents on its behalf
+  and the conditions arrive published beside the data. `[pathogen_access]` records a
+  dataset's DUO codes, and that dataset is decided by them while every other dataset keeps
+  the grant route unchanged — the grant policy is told which datasets are not its to decide
+  and abstains, so a pathogen dataset is never refused for lacking a grant it never had.
+  The node decides DUO:0000004, 0000006, 0000025, 0000026 and 0000027, records 0000019 and
+  0000029 as obligations it cannot check, and **refuses any code it does not decide**,
+  naming it. A dataset on this route with no recorded code is refused as well. A project is
+  proved by a `project:<id>` scope from the reader's broker, never by what the reader says.
+  See docs/PATHOGEN-ACCESS.md.
+
+### Fixed
+- **A federated count says how much of the network it covers.** A count across nodes
+  where some did not answer was shown as a plain number. It now states how many nodes
+  answered, and says "in the nodes that answered" when the coverage is partial. A number
+  that quietly omits a silent node is the kind of wrong that reads as right.
+- **The request form asks for what the service requires.** The justification field was
+  optional in the form and mandatory at the service, so a request could only fail after
+  being sent. It is marked required, counts the characters still needed, and the submit
+  button stays disabled until the text would be accepted.
+- **What the interface actually shows.** Five defects found by rendering the built UI and
+  looking at it rather than reading its source: a share link pointed at `/runs/<id>` when
+  the route is `/workflows/runs/$runId` (a test now reads the path out of the router, so
+  the two cannot drift); the primary button's sky blue gave white text 2.86:1 in dark and
+  3.66:1 in light and is now brand teal; the footer's hard-coded year; the footer's grey
+  utility classes in place of theme tokens; and the run badge printing the raw WES state,
+  which now uses the translated label -- with `EXECUTOR_ERROR` reading "workflow error"
+  and `SYSTEM_ERROR` "platform error", because a user can act on the difference.
+- **The brand tokens are the brand.** The token stylesheet carried approximations of the
+  Synaptic Four palette rather than its values. Measured values now, with the focus ring
+  per theme (8.54:1 on the dark default, 17.35:1 in light), and the fonts shipped with
+  their licence instead of fetched.
+- **A reference page typed without its trailing slash.** `/ga4gh/<service>/<version>/swagger-ui`
+  redirected to `/swagger-ui/` at the host root and 404ed, for all nine mounted services:
+  the redirect was built by the inner router, which does not know its mount prefix.
+  `mount_service` now re-adds the prefix to root-relative `Location` headers.
 - **F7: `ena-sample`, the step before the reads.** A profile that writes the XML registering
   an isolate as a sample at ENA. `ena-reads` needs a SAMPLE that already exists there and
   says so in its own notes, so a lab following Ferrum had the manifest for step two and
@@ -27,7 +83,6 @@ All notable changes to this project will be documented in this file. The format 
   overlay with the base compose file. Signed visas and a DAC browser still need the full
   stack, and the profile says so rather than failing obscurely.
 
-### Fixed
 - **A GISAID package no longer carries bases nobody sequenced.** Both callers of
   `GisaidEntry::from_package_row` passed the literal `NNNNATCGATCG`, so every package
   Ferrum built wrote twelve invented bases into `sequences.fasta` under the isolate's own
@@ -39,7 +94,6 @@ All notable changes to this project will be documented in this file. The format 
   line saying Ferrum invented nothing. `ferrum outbreak package` prints, per entry, what is
   missing. Four tests unpack a built archive and hold each of these.
 
-### Fixed
 - The userinfo visa cache tests no longer fail each other. The cache is one static map for
   the whole process and every one of those tests begins by emptying it, so one test's
   `clear` could land between another's write and its read. It showed up on 23 Dec 2026 as
@@ -47,19 +101,6 @@ All notable changes to this project will be documented in this file. The format 
   that sends someone looking in the wrong place. Reproduced at 1 run in 40 on `main` and 0
   in 60 with the fix: the tests that use the cache now take a lock first (a tokio lock,
   since they await while holding it).
-
-### Added
-- A separate access route for pathogen data, decided by DUO codes (F2). A human genome is
-  reached through a DAC grant; an isolate cannot be, because nobody consents on its behalf
-  and the conditions arrive published beside the data. `[pathogen_access]` records a
-  dataset's DUO codes, and that dataset is decided by them while every other dataset keeps
-  the grant route unchanged — the grant policy is told which datasets are not its to decide
-  and abstains, so a pathogen dataset is never refused for lacking a grant it never had.
-  The node decides DUO:0000004, 0000006, 0000025, 0000026 and 0000027, records 0000019 and
-  0000029 as obligations it cannot check, and **refuses any code it does not decide**,
-  naming it. A dataset on this route with no recorded code is refused as well. A project is
-  proved by a `project:<id>` scope from the reader's broker, never by what the reader says.
-  See docs/PATHOGEN-ACCESS.md.
 
 ## [0.5.12] - 2026-12-23
 
