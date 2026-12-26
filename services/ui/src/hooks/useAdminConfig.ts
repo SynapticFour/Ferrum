@@ -41,6 +41,8 @@ export interface SanitizedConfig {
   auth?: SanitizedAuth;
   /** `FERRUM_UI_ASSISTANT_URL`. Omitted when unset. Not a secret. */
   assistant_url?: string;
+  /** `FERRUM_UI_HOME_URL`. Where this interface was opened from; omitted when unset. */
+  home_url?: string;
   deployment_mode?: string;
   message?: string;
 }

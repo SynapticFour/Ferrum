@@ -46,6 +46,7 @@ export const frOverlay = {
     tryAgain: 'Réessayer la connexion',
   },
   nav: {
+    backToDemo: 'Retour à la démo',
     dashboard: 'Tableau de bord',
     studySetup: 'Configuration guidée',
     workspaces: 'Espaces de travail',

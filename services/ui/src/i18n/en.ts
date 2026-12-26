@@ -45,6 +45,7 @@ export const en = {
     tryAgain: 'Try sign-in again',
   },
     nav: {
+    backToDemo: 'Back to the demo',
     dashboard: 'Dashboard',
     studySetup: 'Pilot guide',
     workspaces: 'Workspaces',

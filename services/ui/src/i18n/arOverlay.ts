@@ -45,6 +45,7 @@ export const arOverlay = {
     tryAgain: 'إعادة محاولة تسجيل الدخول',
   },
   nav: {
+    backToDemo: 'العودة إلى العرض التوضيحي',
     dashboard: 'لوحة التحكم',
     studySetup: 'إعداد موجّه',
     workspaces: 'مساحات العمل',
