@@ -1,5 +1,6 @@
 export const en = {
   common: {
+    loadFailed: 'This could not be loaded, so what is shown may be incomplete.',
     whatIsThis: 'What is this?',
     loading: 'Loading…',
     cancel: 'Cancel',

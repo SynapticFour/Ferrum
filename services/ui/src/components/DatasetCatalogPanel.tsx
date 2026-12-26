@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { LoadFailedNote } from '@/components/LoadFailedNote';
 import { Link } from '@tanstack/react-router';
 import { useQuery } from '@tanstack/react-query';
 import { Card, CardContent } from '@/components/ui/card';
@@ -63,14 +64,22 @@ export function DatasetCatalogPanel({ compact }: { compact?: boolean }) {
 
   const adsAvailable = status?.ads_available ?? false;
 
-  const { data: instituteCatalog = [], isLoading: instituteLoading } = useQuery({
+  const {
+    data: instituteCatalog = [],
+    isLoading: instituteLoading,
+    isError: instituteFailed,
+  } = useQuery({
     queryKey: ['access', 'catalog', 'datasets', 'data-browser'],
     queryFn: async () => (await listCatalogDatasets('dataset')).datasets,
     enabled: adsAvailable && catalogKind === 'institute',
     retry: false,
   });
 
-  const { data: computeCatalog = [], isLoading: computeLoading } = useQuery({
+  const {
+    data: computeCatalog = [],
+    isLoading: computeLoading,
+    isError: computeFailed,
+  } = useQuery({
     queryKey: ['access', 'catalog', 'compute', 'data-browser'],
     queryFn: async () => (await listCatalogDatasets('compute_pool')).datasets,
     enabled: adsAvailable && catalogKind === 'compute',
@@ -148,6 +157,7 @@ export function DatasetCatalogPanel({ compact }: { compact?: boolean }) {
   return (
     <div className="space-y-4">
       <p className="text-sm text-muted-foreground">{t('data.catalogHint')}</p>
+      <LoadFailedNote failed={instituteFailed || computeFailed} />
 
       <div className="flex flex-wrap gap-2">
         <Button

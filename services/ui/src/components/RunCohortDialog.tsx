@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { LoadFailedNote } from '@/components/LoadFailedNote';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Dialog,
@@ -88,7 +89,7 @@ export function RunCohortDialog({
     setWorkflowType,
   });
 
-  const { data: samplesResp } = useQuery({
+  const { data: samplesResp, isError: samplesFailed } = useQuery({
     queryKey: ['cohort-samples', cohortId, 'run'],
     queryFn: () =>
       apiGet<{ samples: CohortSample[] }>(
@@ -98,7 +99,7 @@ export function RunCohortDialog({
   });
   const samples = samplesResp?.samples ?? [];
 
-  const { data: drsObjects } = useQuery({
+  const { data: drsObjects, isError: drsFailed } = useQuery({
     queryKey: ['drs', 'objects', 'cohort-run'],
     queryFn: () => apiGet<DrsObject[]>('/api/v1/drs/objects'),
     enabled: open,
@@ -109,7 +110,7 @@ export function RunCohortDialog({
     return m;
   }, [drsObjects]);
 
-  const { data: workspaceObjects } = useQuery({
+  const { data: workspaceObjects, isError: wsObjectsFailed } = useQuery({
     queryKey: ['drs', 'workspace', workspaceId, 'cohort-run'],
     queryFn: () =>
       apiGet<DrsObject[]>(
@@ -355,6 +356,7 @@ export function RunCohortDialog({
         )}
 
         {progress && <p className="text-sm text-muted-foreground">{progress}</p>}
+        <LoadFailedNote failed={samplesFailed || drsFailed || wsObjectsFailed} />
         {error && <p className="text-sm text-destructive">{error}</p>}
         {samples.length === 0 && (
           <p className="text-sm text-amber-700 dark:text-amber-300 border rounded-md p-3 bg-amber-500/10">

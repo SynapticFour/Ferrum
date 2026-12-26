@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
+import { LoadFailedNote } from '@/components/LoadFailedNote';
 import { useMemo, useState } from 'react';
 import {
   Dialog,
@@ -29,7 +30,7 @@ export function DRSObjectPicker({
   const { t } = useI18n();
   const [query, setQuery] = useState('');
 
-  const { data: objects, isLoading } = useQuery({
+  const { data: objects, isLoading, isError: objectsFailed } = useQuery({
     queryKey: ['drs', 'objects', 'picker'],
     queryFn: () => apiGet<DrsObject[]>('/api/v1/drs/objects'),
     enabled: open,
@@ -55,6 +56,7 @@ export function DRSObjectPicker({
       <DialogContent className="max-h-[80vh] overflow-hidden flex flex-col">
         <DialogHeader>
           <DialogTitle>{t('picker.title')}</DialogTitle>
+          <LoadFailedNote failed={objectsFailed} />
           {multiSelect && (
             <p className="text-sm text-muted-foreground">{t('picker.multiHint')}</p>
           )}

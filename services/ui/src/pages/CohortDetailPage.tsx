@@ -1,4 +1,5 @@
 import { Link, useParams } from '@tanstack/react-router';
+import { LoadFailedNote } from '@/components/LoadFailedNote';
 import { useQuery } from '@tanstack/react-query';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -104,6 +105,7 @@ export function CohortDetailPage() {
 
   return (
     <div className="space-y-6">
+      <LoadFailedNote failed={cohortQuery.isError || samplesQuery.isError || statsQuery.isError} />
       <div className="flex items-center gap-4">
         <Button variant="ghost" size="icon" asChild>
           <Link to={"/cohorts" as any}>

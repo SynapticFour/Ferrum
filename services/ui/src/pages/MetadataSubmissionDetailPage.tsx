@@ -1,4 +1,5 @@
 import { Link, useParams } from '@tanstack/react-router';
+import { LoadFailedNote } from '@/components/LoadFailedNote';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useMemo, useState } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -87,6 +88,7 @@ export function MetadataSubmissionDetailPage() {
 
   return (
     <div className="space-y-6">
+      <LoadFailedNote failed={submission.isError || versions.isError} />
       <div>
         <Button asChild variant="ghost" size="sm" className="-ml-2 mb-2">
           <Link to={'/metadata' as any}>{t('metadataDetail.back')}</Link>

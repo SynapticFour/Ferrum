@@ -1,5 +1,6 @@
 export const arOverlay = {
   common: {
+    loadFailed: 'تعذّر تحميل هذا، وقد يكون المعروض غير مكتمل.',
     whatIsThis: 'ما هذا؟',
     loading: 'جارٍ التحميل…',
     cancel: 'إلغاء',

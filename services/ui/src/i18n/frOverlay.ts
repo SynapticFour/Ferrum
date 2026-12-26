@@ -1,5 +1,6 @@
 export const frOverlay = {
   common: {
+    loadFailed: 'Ceci n’a pas pu être chargé ; ce qui s’affiche peut être incomplet.',
     whatIsThis: 'Qu’est-ce que c’est ?',
     loading: 'Chargement…',
     cancel: 'Annuler',

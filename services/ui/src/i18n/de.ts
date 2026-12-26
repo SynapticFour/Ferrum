@@ -3,6 +3,7 @@ import { en, type Messages } from './en';
 
 const deOverlay = {
   common: {
+    loadFailed: 'Das konnte nicht geladen werden; was hier steht, ist möglicherweise unvollständig.',
     whatIsThis: 'Was ist das?',
     loading: 'Laden…',
     cancel: 'Abbrechen',

@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { LoadFailedNote } from '@/components/LoadFailedNote';
 import { useQuery } from '@tanstack/react-query';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -127,6 +128,7 @@ export function PathogenSearchCard() {
 
   return (
     <Card>
+      <LoadFailedNote failed={terms.isError} />
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
           <Bug className="h-5 w-5" />
