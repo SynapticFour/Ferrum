@@ -48,6 +48,7 @@ const deOverlay = {
     tryAgain: 'Erneut anmelden',
   },
   nav: {
+    backToDemo: 'Zurück zur Demo',
     dashboard: 'Übersicht',
     studySetup: 'Pilot-Übersicht',
     workspaces: 'Arbeitsbereiche',
