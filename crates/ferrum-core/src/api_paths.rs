@@ -57,7 +57,50 @@ pub fn mount_service(
     routers: ServiceRouters,
 ) -> Router {
     let ServiceRouters { spec, ext, .. } = routers;
-    app.nest(ga4gh_prefix, spec).nest(api_prefix, ext)
+    app.nest(ga4gh_prefix, with_prefixed_redirects(spec, ga4gh_prefix))
+        .nest(api_prefix, with_prefixed_redirects(ext, api_prefix))
+}
+
+/// Repair a redirect a nested router built without knowing where it is mounted.
+///
+/// utoipa-swagger-ui registers its own route for the path without a trailing slash and
+/// answers 303 to the path it was constructed with -- "/swagger-ui/". Inside a nested
+/// router that path is relative, but the Location header is not: a visitor who typed
+/// /ga4gh/trs/v2/swagger-ui was sent to /swagger-ui/ at the host root, which is a 404.
+/// Every published GA4GH reference page of this gateway had that hole.
+///
+/// The route itself cannot simply be overridden -- two routes on one path make axum panic
+/// at startup -- and the nested router genuinely does not know its prefix. This function
+/// does, because mounting is the one place that knows both, so it puts the prefix back on
+/// a Location that points inside this service.
+fn with_prefixed_redirects(router: Router, prefix: &'static str) -> Router {
+    router.layer(axum::middleware::map_response(
+        move |mut response: axum::response::Response| async move {
+            let Some(location) = response.headers().get(axum::http::header::LOCATION) else {
+                return response;
+            };
+            let Ok(target) = location.to_str() else {
+                return response;
+            };
+            // Only a root-relative target can have lost a prefix. An absolute URL was
+            // chosen deliberately, and a relative one already resolves against the
+            // request, so neither is ours to touch.
+            if !target.starts_with('/') || target.starts_with("//") {
+                return response;
+            }
+            // Already prefixed: either the handler knew, or this ran twice.
+            if target == prefix || target.starts_with(&format!("{prefix}/")) {
+                return response;
+            }
+            let fixed = format!("{prefix}{target}");
+            if let Ok(value) = axum::http::HeaderValue::from_str(&fixed) {
+                response
+                    .headers_mut()
+                    .insert(axum::http::header::LOCATION, value);
+            }
+            response
+        },
+    ))
 }
 
 #[cfg(test)]
@@ -129,6 +172,123 @@ mod tests {
         );
         assert_eq!(
             call(&app, Method::DELETE, "/api/v1/x/objects/1").await,
+            StatusCode::OK
+        );
+    }
+
+    /// The Location header of a GET, if there is one.
+    async fn location(app: &Router, path: &str) -> Option<String> {
+        let response = app
+            .clone()
+            .oneshot(
+                axum::http::Request::builder()
+                    .method(Method::GET)
+                    .uri(path)
+                    .body(Body::empty())
+                    .expect("request"),
+            )
+            .await
+            .expect("response");
+        response
+            .headers()
+            .get(axum::http::header::LOCATION)
+            .map(|v| v.to_str().expect("ascii location").to_string())
+    }
+
+    /// What a visitor meets when they leave the trailing slash off a reference page.
+    ///
+    /// On the public demo, /ga4gh/trs/v2/swagger-ui answered 303 to /swagger-ui/ at the
+    /// host root, which is a 404. Six published GA4GH reference pages, all the same.
+    #[tokio::test]
+    async fn a_redirect_from_inside_a_service_keeps_the_service_prefix() {
+        let inner = Router::new().route(
+            "/swagger-ui",
+            get(|| async { axum::response::Redirect::temporary("/swagger-ui/") }),
+        );
+        let app = mount_service(
+            Router::new(),
+            "/ga4gh/trs/v2",
+            "/api/v1/trs",
+            ServiceRouters::new(inner, Router::new()),
+        );
+        assert_eq!(
+            location(&app, "/ga4gh/trs/v2/swagger-ui").await.as_deref(),
+            Some("/ga4gh/trs/v2/swagger-ui/")
+        );
+    }
+
+    #[tokio::test]
+    async fn a_redirect_that_already_knows_the_prefix_is_left_alone() {
+        for target in ["/ga4gh/trs/v2/elsewhere", "/ga4gh/trs/v2"] {
+            let inner = Router::new().route(
+                "/go",
+                get(move || async move { axum::response::Redirect::temporary(target) }),
+            );
+            let app = mount_service(
+                Router::new(),
+                "/ga4gh/trs/v2",
+                "/api/v1/trs",
+                ServiceRouters::new(inner, Router::new()),
+            );
+            assert_eq!(
+                location(&app, "/ga4gh/trs/v2/go").await.as_deref(),
+                Some(target)
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn an_address_somewhere_else_is_not_rewritten() {
+        // An absolute URL was chosen deliberately; a protocol-relative one leaves the
+        // host entirely. Neither is a prefix that went missing.
+        for target in ["https://example.org/elsewhere", "//example.org/elsewhere"] {
+            let inner = Router::new().route(
+                "/go",
+                get(move || async move { axum::response::Redirect::temporary(target) }),
+            );
+            let app = mount_service(
+                Router::new(),
+                "/ga4gh/trs/v2",
+                "/api/v1/trs",
+                ServiceRouters::new(inner, Router::new()),
+            );
+            assert_eq!(
+                location(&app, "/ga4gh/trs/v2/go").await.as_deref(),
+                Some(target)
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn the_other_prefix_is_repaired_too() {
+        let ext = Router::new().route(
+            "/go",
+            get(|| async { axum::response::Redirect::temporary("/landing") }),
+        );
+        let app = mount_service(
+            Router::new(),
+            "/ga4gh/trs/v2",
+            "/api/v1/trs",
+            ServiceRouters::new(Router::new(), ext),
+        );
+        assert_eq!(
+            location(&app, "/api/v1/trs/go").await.as_deref(),
+            Some("/api/v1/trs/landing")
+        );
+    }
+
+    #[tokio::test]
+    async fn a_response_without_a_redirect_is_untouched() {
+        let inner = Router::new().route("/plain", get(|| async { "hello" }));
+        let app = mount_service(
+            Router::new(),
+            "/ga4gh/trs/v2",
+            "/api/v1/trs",
+            ServiceRouters::new(inner, Router::new()),
+        );
+        assert_eq!(location(&app, "/ga4gh/trs/v2/plain").await, None);
+        assert_eq!(
+            call(&app, Method::GET, "/ga4gh/trs/v2/plain").await,
             StatusCode::OK
         );
     }
