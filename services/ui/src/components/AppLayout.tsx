@@ -5,6 +5,7 @@ import { useAuthStore } from '@/stores/auth';
 import { useAuthConfig } from '@/hooks/useAuthConfig';
 import { useAdminConfig } from '@/hooks/useAdminConfig';
 import { AssistantNavLink } from '@/components/AssistantNavLink';
+import { HomeNavLink } from '@/components/HomeNavLink';
 import { resolveAssistantUrl } from '@/lib/assistantUrl';
 import {
   buildBrokerLoginUrl,
@@ -175,6 +176,7 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
             </Link>
           ))}
           <AssistantNavLink url={assistantUrl} />
+          <HomeNavLink url={adminConfig?.home_url ?? ''} />
         </nav>
         <div
           className={cn(
