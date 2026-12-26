@@ -1,4 +1,5 @@
 import { Link } from '@tanstack/react-router';
+import { LoadFailedNote } from '@/components/LoadFailedNote';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { ServiceHealthPanel } from '@/components/ServiceHealthPanel';
@@ -87,7 +88,7 @@ export function Dashboard() {
   const { t } = useI18n();
   const labelRunState = useRunStateLabel();
   const { data: adminConfig } = useAdminConfig();
-  const { data: runsData, isLoading: runsLoading } = useQuery({
+  const { data: runsData, isLoading: runsLoading, isError: runsFailed } = useQuery({
     queryKey: ['wes', 'runs', 'recent'],
     queryFn: () => apiGet<RunListResponse>('/ga4gh/wes/v1/runs?page_size=20'),
   });
@@ -133,6 +134,7 @@ export function Dashboard() {
     <div className="space-y-10">
       <DeploymentModeBanner />
       <NoopExecutorBanner />
+      <LoadFailedNote failed={runsFailed} />
 
       {/* Hero + Quick actions */}
       <section className="relative rounded-2xl border border-border/60 bg-gradient-to-br from-card via-card to-primary/5 p-8">

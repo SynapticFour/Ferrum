@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
+import { LoadFailedNote } from '@/components/LoadFailedNote';
 import { Link } from '@tanstack/react-router';
 import { useState } from 'react';
 import { apiGet } from '@/api/client';
@@ -233,12 +234,12 @@ export function RunResultsTab({ runId }: { runId: string }) {
   const { t } = useI18n();
   const [previewFile, setPreviewFile] = useState<ListedFile | null>(null);
 
-  const { data: run } = useQuery({
+  const { data: run, isError: runFailed } = useQuery({
     queryKey: ['wes', 'run', runId, 'outputs'],
     queryFn: () => apiGet<RunDetail>(`/ga4gh/wes/v1/runs/${encodeURIComponent(runId)}`),
   });
 
-  const { data: prov } = useQuery({
+  const { data: prov, isError: provFailed } = useQuery({
     queryKey: ['wes', 'provenance', runId, 'results'],
     queryFn: () =>
       apiGet<ProvenanceGraphResponse>(`/api/v1/wes/runs/${encodeURIComponent(runId)}/provenance`),
@@ -296,6 +297,7 @@ export function RunResultsTab({ runId }: { runId: string }) {
 
   return (
     <div className="space-y-4">
+      <LoadFailedNote failed={runFailed || provFailed} />
       <Card>
         <CardHeader className="flex flex-row items-center justify-between gap-4">
           <div>

@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import { LoadFailedNote } from '@/components/LoadFailedNote';
 import { Link } from '@tanstack/react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Loader2 } from 'lucide-react';
@@ -54,7 +55,7 @@ export function IngestJobsBanner({
   const updateJob = useIngestJobsStore((s) => s.updateJob);
   const removeJob = useIngestJobsStore((s) => s.removeJob);
 
-  const { data: remoteJobs } = useQuery({
+  const { data: remoteJobs, isError: jobsFailed } = useQuery({
     queryKey: ['ingest', 'jobs'],
     queryFn: async () => (await listIngestJobs()).jobs,
     refetchInterval: (query) => {
@@ -128,6 +129,7 @@ export function IngestJobsBanner({
   return (
     <div className="rounded-md border border-primary/30 bg-primary/5 px-3 py-2 text-sm space-y-2">
       <p className="font-medium">{t('data.jobsTitle')}</p>
+      <LoadFailedNote failed={jobsFailed} />
       <ul className="space-y-1">
         {jobs.map((job) => {
           const running = !TERMINAL.has(job.status);

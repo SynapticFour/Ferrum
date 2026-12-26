@@ -1,5 +1,6 @@
 import { Badge } from '@/components/ui/badge';
 import { useI18n } from '@/i18n/I18nProvider';
+import { listState } from '@/lib/listState';
 import { formatExpiresDay, type RequestAccessRow } from '@/lib/myRequests';
 
 function statusVariant(status: string): 'default' | 'secondary' | 'destructive' {
@@ -12,12 +13,15 @@ export function MyRequestsList({
   adsConfigured,
   signedIn,
   loading = false,
+  failed = false,
   rows,
 }: {
   /** `null` while access status is still loading. */
   adsConfigured: boolean | null;
   signedIn: boolean;
   loading?: boolean;
+  /** The request did not come back. Without this, a failure renders as "none". */
+  failed?: boolean;
   rows: RequestAccessRow[];
 }) {
   const { t } = useI18n();
@@ -39,10 +43,18 @@ export function MyRequestsList({
       </p>
     );
   }
-  if (loading) {
+  const state = listState({ pending: loading, failed, count: rows.length });
+  if (state === 'loading') {
     return <p className="text-sm text-muted-foreground">{t('common.loading')}</p>;
   }
-  if (!rows.length) {
+  if (state === 'failed') {
+    return (
+      <p className="text-sm text-muted-foreground" data-testid="requests-failed" role="status">
+        {t('common.loadFailed')}
+      </p>
+    );
+  }
+  if (state === 'empty') {
     return (
       <p className="text-sm text-muted-foreground" data-testid="requests-empty">
         {t('access.noRequests')}

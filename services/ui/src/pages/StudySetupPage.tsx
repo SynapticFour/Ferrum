@@ -1,4 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
+import { LoadFailedNote } from '@/components/LoadFailedNote';
 import { Link } from '@tanstack/react-router';
 import { useQuery } from '@tanstack/react-query';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -107,14 +108,14 @@ export function StudySetupPage() {
     saveState(state);
   }, [state]);
 
-  const { data: workspaces } = useQuery({
+  const { data: workspaces, isError: workspacesFailed } = useQuery({
     queryKey: ['workspaces', 'mine'],
     queryFn: () => apiGet<Array<{ id: string; name: string }>>('/workspaces/v1/workspaces'),
     enabled: signedIn,
     retry: false,
   });
 
-  const { data: runs } = useQuery({
+  const { data: runs, isError: runsFailed } = useQuery({
     queryKey: ['wes', 'runs', 'study', state.workspaceId],
     queryFn: () =>
       apiGet<{ runs: Array<{ run_id: string; state?: string }> }>(
@@ -152,6 +153,7 @@ export function StudySetupPage() {
 
   return (
     <div className="space-y-6 max-w-3xl" data-testid="study-setup-wizard">
+      <LoadFailedNote failed={workspacesFailed || runsFailed} />
       <div>
         <h1 className="text-3xl font-bold tracking-tight">{t('study.title')}</h1>
         <p className="text-muted-foreground">{t('study.subtitle')}</p>

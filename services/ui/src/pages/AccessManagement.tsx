@@ -80,7 +80,11 @@ export function AccessManagement() {
 
   const adsConfigured = status === undefined ? null : Boolean(status.ads_available);
 
-  const { data: requestRows = [], isLoading: requestsLoading } = useQuery({
+  const {
+    data: requestRows = [],
+    isLoading: requestsLoading,
+    isError: requestsFailed,
+  } = useQuery({
     queryKey: ['access', 'my-requests'],
     queryFn: loadMyRequestRows,
     enabled: adsAvailable && !!researcherId,
@@ -115,6 +119,7 @@ export function AccessManagement() {
             adsConfigured={adsConfigured}
             signedIn={!!researcherId}
             loading={adsAvailable && !!researcherId && requestsLoading}
+            failed={requestsFailed}
             rows={requestRows}
           />
         </CardContent>
