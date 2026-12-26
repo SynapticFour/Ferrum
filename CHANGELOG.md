@@ -1,5 +1,14 @@
 ## [Unreleased]
 
+### Fixed
+- **The UI image builds again.** A symlink to a build machine's own path had been
+  committed under `services/ui/node_modules`, where the Docker context copied it over the
+  directory `npm ci` had just created, and the image build failed outright. The link is
+  gone, `.gitignore` now matches a `node_modules` of either kind (a trailing slash matches
+  only directories, and a symlink is a file, which is how this got in), the UI build
+  context excludes it through a new `.dockerignore`, and CI fails on any tracked symlink
+  that points outside the repository.
+
 ## [0.5.13] - 2026-12-26
 
 ### Added
