@@ -1,5 +1,7 @@
 ## [Unreleased]
 
+## [0.5.13] - 2026-12-26
+
 ### Added
 - **Each part of the interface points at the page that explains it.** A small "What is
   this?" link next to the Beacon explorer, a run and the access list, resolving to the
