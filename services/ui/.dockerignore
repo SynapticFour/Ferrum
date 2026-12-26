@@ -1,0 +1,7 @@
+# The build context must not carry a node_modules of its own: the builder stage
+# makes one with npm ci, and a COPY over it fails the build outright
+# ("cannot replace to directory /app/node_modules with file").
+node_modules
+dist
+.git
+*.log
