@@ -1,5 +1,17 @@
 ## [Unreleased]
 
+## [0.5.15] - 2026-12-26
+
+### Added
+- **A way back out of the interface.** Opening Ferrum from a site that launched it left a
+  reader with no route back: the interface fills the window, carries its own navigation,
+  and names nothing outside itself. The browser's back button still worked, but a person
+  who had followed two links inside no longer trusted it to land anywhere useful. The
+  gateway now reports `home_url` in `GET /admin/config`, read from `FERRUM_UI_HOME_URL`,
+  and the interface renders a link back to it. Unset means no link at all, which is the
+  right answer for a customer deployment: it was not launched from anywhere, and a button
+  promising a return that does not exist would be a lie.
+
 ## [0.5.14] - 2026-12-26
 
 ### Fixed
