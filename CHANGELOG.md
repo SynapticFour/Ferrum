@@ -44,6 +44,20 @@
   could read it and nothing expired it.
 
 ### Changed
+- **Nothing is published for a commit CI has not passed.** CI here runs on
+  `workflow_dispatch` only, which is a defensible trade on a private repository with one
+  author -- but it leaves "green" meaning "someone remembered to click". `release.yml`
+  and `ghcr.yml` now both start with a job that refuses the release unless a successful
+  CI run exists for that exact commit, and every publishing job waits on it. `ghcr.yml`
+  matters more than `release.yml` here: the images a deployment pins are built there, so
+  gating only the binaries would have left the path to a server open. A dispatched image
+  build is not blocked -- building one variant by hand is how a problem gets
+  investigated -- but it says in the run summary that the commit is unproven, because a
+  hand-built image can still end up pinned. `deploy/scripts/pre-tag-gate.sh` asks the
+  same question before the tag is pushed, so the version number is not spent finding
+  out. `ci-publishing-waits-for-the-gate.py` holds the arrangement: a job added later
+  without `needs:` would publish exactly as before while the gate reported success
+  beside it, which is the kind of gap that shows up as silence.
 - **The Passport lives for the tab.** A GA4GH Passport is a bearer credential for
   controlled-access genomic data, and it was written to `localStorage` as well as
   `sessionStorage`, unconditionally, with no way to ask for less: it outlived the
