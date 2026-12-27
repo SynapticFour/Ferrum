@@ -25,11 +25,31 @@ repo="${FERRUM_REPO:-SynapticFour/Ferrum}"
 dispatch_branch=""
 target=""
 
+# Refuse what is not understood, rather than taking the last word for a commit.
+#
+# On 2026-12-27 this was pasted into a macOS zsh as
+#
+#   deploy/scripts/pre-tag-gate.sh          # must say "safe to tag"
+#
+# An interactive zsh does not treat `#` as a comment unless interactive_comments is
+# set, so every word of that note arrived as an argument -- and the old loop quietly
+# kept the last one, leaving `git rev-parse sagen` to fail with something about an
+# ambiguous argument. The gate never ran. The release was fine only because the same
+# check runs again inside release.yml and ghcr.yml, which is what defence in depth is
+# for; but a gate that can be silently skipped is a gate whose green means nothing.
 while [ $# -gt 0 ]; do
   case "$1" in
     --run) dispatch_branch="${2:?--run needs a branch}"; shift 2 ;;
     -h|--help) sed -n '3,20p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
-    *) target="$1"; shift ;;
+    -*) echo "pre-tag-gate: unknown option $1" >&2; exit 2 ;;
+    *)
+      if [ -n "$target" ]; then
+        echo "pre-tag-gate: more than one commit given ($target, $1)." >&2
+        echo "pre-tag-gate: if you pasted a trailing '# comment', note that an" >&2
+        echo "              interactive zsh passes it along as arguments." >&2
+        exit 2
+      fi
+      target="$1"; shift ;;
   esac
 done
 
