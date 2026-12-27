@@ -555,12 +555,24 @@ jobs:
           grep -q 'FERRUM_ENCRYPTION__GENERATE_NODE_KEY: "false"' /tmp/prod.yaml
           helm template ferrum deploy/helm --set config.storage.backend=s3 --set config.encryption.defaultEncryptUpload=false \
             | grep -q 'FERRUM_INGEST__DEFAULT_ENCRYPT_UPLOAD: "false"'
-          # Chart, values and .env.example name the same published release.
-          app="$(sed -n 's/^appVersion: "\(.*\)"$/\1/p' deploy/helm/Chart.yaml)"
+          # Chart, values, .env.example and VERSIONS.lock name the version the crates
+          # are built as -- one number, not four.
+          #
+          # Before 2026-12-27 this held Chart, values and .env.example to each other and
+          # nothing else, so they sat together at 0.5.10 while VERSIONS.lock said v0.5.12,
+          # the crates said 0.5.12, and the released tag was v0.5.16. Four numbers, no two
+          # agreeing, and each wrong in a way someone reads: the crate version is what every
+          # GA4GH service-info announces, VERSIONS.lock is what CI tags local images, and
+          # Chart/values/.env are what a customer deploys. The tag itself is checked against
+          # the crate version by the release gate.
+          app="$(sed -n '/^\[workspace.package\]/,/^\[/p' Cargo.toml \
+                 | sed -n 's/^version = "\(.*\)"$/\1/p' | head -1)"
           test -n "$app"
           grep -q "^version: ${app}$" deploy/helm/Chart.yaml
+          grep -q "^appVersion: \"${app}\"$" deploy/helm/Chart.yaml
           grep -q "tag: \"v${app}-full-infra\"" deploy/helm/values.yaml
           grep -q "FERRUM_VERSION=v${app}$" deploy/.env.example
+          grep -q "^FERRUM_VERSION=v${app}$" VERSIONS.lock
           # Demo images are pinned by digest; the digests of a tag exist only after it is
           # published, so the demo moves to a new tag in a follow-up commit.
           grep -Eq 'ghcr.io/synapticfour/ferrum:v[0-9]+\.[0-9]+\.[0-9]+-full-infra@sha256:' demo/docker-compose.demo.yml

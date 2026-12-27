@@ -14,6 +14,14 @@
   whole workspace, and both release workflows plus `pre-tag-gate.sh` refuse a tag whose
   version disagrees with it, so bookkeeping nothing reads cannot drift away from the
   number every peer reads.
+- **Four version numbers, none of them the release.** The crate version was not the only
+  one adrift. `deploy/helm/Chart.yaml`, `deploy/helm/values.yaml` and `deploy/.env.example`
+  sat together at 0.5.10 -- what a customer deploys -- while `VERSIONS.lock` said v0.5.12,
+  which is what CI tags local images, and the released tag was v0.5.16. The CI check that
+  existed held three of them to *each other* and to nothing outside, so they could all be
+  wrong together, and were. They now all derive from `[workspace.package].version`, and CI
+  compares each against it. Found by the suite coherence checker, which reported Ferrum's
+  own `VERSIONS.lock` as drifted from the published join.
 
 
 ## [0.5.16] - 2026-12-27
