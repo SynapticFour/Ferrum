@@ -1,8 +1,33 @@
 const STORAGE_KEY = 'ferrum.passport';
 
+// The Passport lives for the tab, and no longer.
+//
+// It used to be written to sessionStorage *and* localStorage, unconditionally, with no
+// way to ask for less. A GA4GH Passport is a bearer credential for controlled-access
+// genomic data: in localStorage it outlives the browser being closed, it is there the
+// next morning for whoever opens the laptop, and anything that can run script on this
+// origin can read it. Nothing expires it but a sign-out the reader may never perform.
+//
+// sessionStorage keeps a reload and a navigation working, which is what the interface
+// actually needs, and is gone when the tab closes. Where a session should survive
+// longer than that, the answer is the silent-renew path below, which re-acquires a
+// Passport from the identity provider -- not a copy of the old one lying in the
+// browser.
+//
+// loadStoredPassport still reads the old localStorage key once, so that anyone signed
+// in before this change is not left holding a token the app can no longer see, and
+// clears it on the way past.
 export function loadStoredPassport(): string | null {
   try {
-    return sessionStorage.getItem(STORAGE_KEY) ?? localStorage.getItem(STORAGE_KEY);
+    const current = sessionStorage.getItem(STORAGE_KEY);
+    if (current) return current;
+    const carriedOver = localStorage.getItem(STORAGE_KEY);
+    if (carriedOver) {
+      localStorage.removeItem(STORAGE_KEY);
+      sessionStorage.setItem(STORAGE_KEY, carriedOver);
+      return carriedOver;
+    }
+    return null;
   } catch {
     return null;
   }
@@ -12,11 +37,12 @@ export function storePassport(jwt: string | null) {
   try {
     if (jwt) {
       sessionStorage.setItem(STORAGE_KEY, jwt);
-      localStorage.setItem(STORAGE_KEY, jwt);
     } else {
       sessionStorage.removeItem(STORAGE_KEY);
-      localStorage.removeItem(STORAGE_KEY);
     }
+    // Always cleared, never written: a sign-out must also take away whatever an
+    // older build of this interface left behind.
+    localStorage.removeItem(STORAGE_KEY);
   } catch {
     /* private browsing */
   }

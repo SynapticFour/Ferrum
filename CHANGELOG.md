@@ -40,8 +40,19 @@
   `true` (ADR-041), as COMPLIANCE.md and CRYPT4GH.md both say. The sentence now names
   the key and not a value, so there is one fewer copy of the fact to go stale.
   `services/ui/README.md` said the Passport JWT is "kept in memory only"; `auth.ts`
-  mirrors it into `sessionStorage` *and* `localStorage`, where any script on the origin
-  can read it and nothing expires it. The README says that now.
+  mirrored it into `sessionStorage` *and* `localStorage`, where any script on the origin
+  could read it and nothing expired it.
+
+### Changed
+- **The Passport lives for the tab.** A GA4GH Passport is a bearer credential for
+  controlled-access genomic data, and it was written to `localStorage` as well as
+  `sessionStorage`, unconditionally, with no way to ask for less: it outlived the
+  browser being closed and was there the next morning for whoever opened the laptop.
+  It is now kept in `sessionStorage` only, so a reload and in-app navigation keep the
+  session and closing the tab ends it; a session meant to last longer is re-acquired
+  through the silent-renew path rather than from a copy left in the browser. A token
+  written by an earlier build is read from `localStorage` once, moved, and cleared, so
+  nobody signed in before this change is stranded -- and a sign-out now clears both.
 
 ## [0.5.15] - 2026-12-26
 
