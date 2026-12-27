@@ -46,4 +46,9 @@ Output in `dist/`. Serve with the gateway under `/ui` or any static host.
 
 ## Auth
 
-GA4GH Passport JWT is kept in memory only (Zustand store); set via `useAuthStore.getState().setPassport(jwt)`. The API client sends `Authorization: Bearer <jwt>` when present.
+GA4GH Passport JWT is held in the Zustand store and mirrored into both
+`sessionStorage` and `localStorage` under `ferrum.passport` (`src/lib/auth.ts`), so a
+signed-in session survives a reload and a browser restart. It is a bearer credential for
+controlled-access data: anything that can run script on this origin can read it, and
+`localStorage` keeps it until something clears it. Set via
+`useAuthStore.getState().setPassport(jwt)`. The API client sends `Authorization: Bearer <jwt>` when present.

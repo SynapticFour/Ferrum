@@ -154,11 +154,49 @@ async fn get_json(app: &axum::Router, uri: &str) -> (StatusCode, serde_json::Val
     (status, json)
 }
 
+/// The database this suite needs, or a visible reason there is none.
+///
+/// Every test here used to begin `match std::env::var("DATABASE_URL") { Ok(v) => v,
+/// Err(_) => return }`. A `return` from a Rust test is a **pass**: without the
+/// variable, all nine reported green while touching nothing. CI does run them --
+/// `make prove` is `cargo test --workspace --all-targets` -- but no workflow sets
+/// `DATABASE_URL`, and CI's own Postgres services export `PROFILE_DATABASE_URL`.
+/// So every CI run has invoked these nine, and every one of them returned on the
+/// first line: the suite has been reporting a result it never measured.
+///
+/// Skipping is still right for a laptop with no Postgres. Skipping *silently* is
+/// not. What this actually buys, stated plainly because the first version of this
+/// comment claimed more: the harness captures stderr for a passing test, so
+/// `cargo test` still prints `ok` and the SKIPPED lines show only under
+/// `--nocapture`. The guarantee is narrower and is the one that matters -- where
+/// the caller declares a database will be there (`FERRUM_REQUIRE_DB_TESTS=1`,
+/// which CI sets whenever it starts a Postgres), a missing one is a failure. CI
+/// can no longer report these nine as passed without having run them.
+fn database_url_or_skip(test: &str) -> Option<String> {
+    match std::env::var("DATABASE_URL") {
+        Ok(v) if !v.is_empty() => Some(v),
+        _ => {
+            if std::env::var("FERRUM_REQUIRE_DB_TESTS").as_deref() == Ok("1") {
+                panic!(
+                    "{test}: DATABASE_URL is unset while FERRUM_REQUIRE_DB_TESTS=1. The \
+                     caller said a database would be there; running this as a pass would \
+                     report a result nobody measured."
+                );
+            }
+            eprintln!(
+                "SKIPPED {test}: DATABASE_URL is unset, so this test measured nothing. \
+                 Set it to a Postgres instance to run it."
+            );
+            None
+        }
+    }
+}
+
 #[tokio::test]
 async fn beacon_variants_exists_positive_and_negative() {
-    let database_url = match std::env::var("DATABASE_URL") {
-        Ok(v) => v,
-        Err(_) => return,
+    let Some(database_url) = database_url_or_skip("beacon_variants_exists_positive_and_negative")
+    else {
+        return;
     };
     let pool = PgPool::connect(&database_url).await.expect("connect pool");
 
@@ -210,9 +248,8 @@ async fn beacon_variants_exists_positive_and_negative() {
 
 #[tokio::test]
 async fn beacon_rejects_invalid_inputs() {
-    let database_url = match std::env::var("DATABASE_URL") {
-        Ok(v) => v,
-        Err(_) => return,
+    let Some(database_url) = database_url_or_skip("beacon_rejects_invalid_inputs") else {
+        return;
     };
     let pool = PgPool::connect(&database_url).await.expect("connect pool");
 
@@ -258,9 +295,9 @@ async fn beacon_rejects_invalid_inputs() {
 
 #[tokio::test]
 async fn beacon_variants_count_and_end_defaulting() {
-    let database_url = match std::env::var("DATABASE_URL") {
-        Ok(v) => v,
-        Err(_) => return,
+    let Some(database_url) = database_url_or_skip("beacon_variants_count_and_end_defaulting")
+    else {
+        return;
     };
     let pool = PgPool::connect(&database_url).await.expect("connect pool");
     seed_fixtures(&pool).await;
@@ -321,9 +358,10 @@ async fn beacon_variants_count_and_end_defaulting() {
 
 #[tokio::test]
 async fn beacon_sanitizes_and_rejects_record_granularity() {
-    let database_url = match std::env::var("DATABASE_URL") {
-        Ok(v) => v,
-        Err(_) => return,
+    let Some(database_url) =
+        database_url_or_skip("beacon_sanitizes_and_rejects_record_granularity")
+    else {
+        return;
     };
     let pool = PgPool::connect(&database_url).await.expect("connect pool");
     seed_fixtures(&pool).await;
@@ -353,9 +391,8 @@ async fn beacon_sanitizes_and_rejects_record_granularity() {
 
 #[tokio::test]
 async fn beacon_routes_and_shapes() {
-    let database_url = match std::env::var("DATABASE_URL") {
-        Ok(v) => v,
-        Err(_) => return,
+    let Some(database_url) = database_url_or_skip("beacon_routes_and_shapes") else {
+        return;
     };
     let pool = PgPool::connect(&database_url).await.expect("connect pool");
     seed_fixtures(&pool).await;
@@ -415,9 +452,10 @@ async fn beacon_routes_and_shapes() {
 
 #[tokio::test]
 async fn beacon_fixture_bulk_positive_and_negative_queries() {
-    let database_url = match std::env::var("DATABASE_URL") {
-        Ok(v) => v,
-        Err(_) => return,
+    let Some(database_url) =
+        database_url_or_skip("beacon_fixture_bulk_positive_and_negative_queries")
+    else {
+        return;
     };
     let pool = PgPool::connect(&database_url).await.expect("connect pool");
     seed_fixtures(&pool).await;
@@ -468,9 +506,8 @@ async fn beacon_fixture_bulk_positive_and_negative_queries() {
 
 #[tokio::test]
 async fn beacon_integration_matrix_min_20_checks() {
-    let database_url = match std::env::var("DATABASE_URL") {
-        Ok(v) => v,
-        Err(_) => return,
+    let Some(database_url) = database_url_or_skip("beacon_integration_matrix_min_20_checks") else {
+        return;
     };
     let pool = PgPool::connect(&database_url).await.expect("connect pool");
     seed_fixtures(&pool).await;
@@ -782,9 +819,10 @@ async fn beacon_integration_matrix_min_20_checks() {
 
 #[tokio::test]
 async fn beacon_or_filter_boolean_and_count_semantics_minimal() {
-    let database_url = match std::env::var("DATABASE_URL") {
-        Ok(v) => v,
-        Err(_) => return,
+    let Some(database_url) =
+        database_url_or_skip("beacon_or_filter_boolean_and_count_semantics_minimal")
+    else {
+        return;
     };
     let pool = PgPool::connect(&database_url).await.expect("connect pool");
     seed_fixtures(&pool).await;
@@ -902,9 +940,8 @@ fn assert_beacon_meta_schema(json: &serde_json::Value) {
 
 #[tokio::test]
 async fn test_beacon_schema_field() {
-    let database_url = match std::env::var("DATABASE_URL") {
-        Ok(v) => v,
-        Err(_) => return,
+    let Some(database_url) = database_url_or_skip("test_beacon_schema_field") else {
+        return;
     };
     let pool = PgPool::connect(&database_url).await.expect("connect pool");
     seed_fixtures(&pool).await;

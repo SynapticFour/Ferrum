@@ -26,6 +26,23 @@
   five now share one predicate, because a second rule for one surface is how two doors
   come to disagree.
 
+### Fixed
+- **Nine Beacon tests can now fail.** Each began `match std::env::var("DATABASE_URL")
+  { Ok(v) => v, Err(_) => return }`, and a `return` from a Rust test is a pass: without
+  the variable all nine reported green while touching nothing. CI runs them -- `make
+  prove` is `cargo test --workspace --all-targets` -- but no workflow sets
+  `DATABASE_URL`, and CI's own Postgres services export `PROFILE_DATABASE_URL`, so
+  every CI run has invoked these nine and every one of them returned on the first
+  line. They now say they skipped, and where the caller declares a database will be
+  there (`FERRUM_REQUIRE_DB_TESTS=1`) a missing one is a failure instead of a shrug.
+- **Two documents now describe what the code does.** `SECURITY.md` said ingest
+  encryption is off by default and named `default_encrypt_upload=false`; the default is
+  `true` (ADR-041), as COMPLIANCE.md and CRYPT4GH.md both say. The sentence now names
+  the key and not a value, so there is one fewer copy of the fact to go stale.
+  `services/ui/README.md` said the Passport JWT is "kept in memory only"; `auth.ts`
+  mirrors it into `sessionStorage` *and* `localStorage`, where any script on the origin
+  can read it and nothing expires it. The README says that now.
+
 ## [0.5.15] - 2026-12-26
 
 ### Added
