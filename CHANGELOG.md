@@ -1,5 +1,31 @@
 ## [Unreleased]
 
+### Security
+- **One byte-access policy, at both doors.** An htsget ticket carries object bytes --
+  inline `data:` URLs for encrypted objects, DRS `/stream` URLs with Range headers for
+  plain ones -- so it answers the same question `/stream` and `/access/*` answer. It
+  used to answer it on its own, and differently, in three ways. It never read
+  `require_passport_for_bytes`, although ADR-030 defines that switch as applying "even
+  for unbound objects". It treated an object as access-controlled when it carried a
+  `dataset_id`, where DRS counts a `workspace_id` too, so a workspace object with no
+  dataset was refused at one door and served at the other. And because the bytes are
+  inlined into the ticket, a reverse proxy gating the DRS byte paths never saw them.
+  Measured against a host with the switch on: `/api/v1/drs/objects/<id>/stream` refused
+  an anonymous caller while the htsget ticket for the same object returned real BGZF.
+  The decision now comes from one implementation, reached through a new
+  `ferrum_core::ObjectByteAccess` so the byte-serving crates need no dependency on DRS,
+  and the gateway composes them as it already did for the catalog and the storage.
+  An unbound object stays readable without a Passport when the switch is off, which is
+  what a public reference file is for; what changed is that the host's own switch now
+  reaches this door, and that "bound" means the same thing at both.
+- **The sync queue answers operators, not strangers.** `/api/v1/sync/push`, `/export`
+  and `/import` each refuse a caller without `ferrum:sync_operator` or `ferrum:admin`.
+  `/status` and `/enqueue` took no claims at all: an anonymous `GET
+  /api/v1/sync/status` answered 200 with the queue -- the object ids and the nodes they
+  are bound for -- and `/enqueue` would have let a stranger schedule a transfer. All
+  five now share one predicate, because a second rule for one surface is how two doors
+  come to disagree.
+
 ## [0.5.15] - 2026-12-26
 
 ### Added

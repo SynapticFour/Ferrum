@@ -95,6 +95,9 @@ async fn fixture() -> Fixture {
         object_events: Default::default(),
         access_policies: Default::default(),
     };
+    // One state, handed to both: the gateway composes them the same way, so the byte
+    // decision htsget asks is the same object the DRS routes below answer with.
+    let drs = Arc::new(drs);
     let htsget = Arc::new(HtsgetState {
         repo: repo.clone(),
         public_base_url: BASE.into(),
@@ -102,13 +105,14 @@ async fn fixture() -> Fixture {
         crypt4gh_key_dir: Some(key_dir.clone()),
         crypt4gh_master_key_id: "node".into(),
         crypt4gh_decrypt_stream: true,
+        byte_access: drs.clone() as Arc<dyn ferrum_core::ObjectByteAccess>,
     });
     let app = axum::Router::new()
         .route(
             "/api/v1/drs/objects/:object_id/stream",
             axum::routing::get(get_object_stream),
         )
-        .with_state(Arc::new(drs))
+        .with_state(drs)
         .nest("/ga4gh/htsget/v1", ferrum_htsget::router(htsget));
     Fixture {
         app,

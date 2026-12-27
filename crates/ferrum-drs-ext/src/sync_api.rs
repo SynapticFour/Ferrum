@@ -57,9 +57,36 @@ fn resolve_target(target: Option<String>) -> Result<String, (StatusCode, String)
         ))
 }
 
+/// The queue is operator surface, not public surface.
+///
+/// `/push`, `/export` and `/import` on this very router each take `AuthClaims` and
+/// refuse a caller without `ferrum:sync_operator` or `ferrum:admin`. `/status` and
+/// `/enqueue` took no claims at all, so on 2026-12-27 an anonymous
+/// `GET /api/v1/sync/status` against the public demo answered 200 with the queue:
+/// object ids and the nodes they are bound for. The queue was empty, so nothing
+/// was disclosed -- but nothing stopped it either, and `/enqueue` would have let a
+/// stranger schedule a transfer. `/api/v1/sync` is in none of the gateway's
+/// proxy gates, so there was no second door holding it.
+///
+/// Same predicate as the siblings, deliberately: a second rule for the same
+/// surface is how two doors come to disagree.
+fn require_sync_operator(
+    claims: Option<&ferrum_core::AuthClaims>,
+) -> Result<(), (StatusCode, String)> {
+    if claims.is_some_and(|c| c.can_sync()) {
+        return Ok(());
+    }
+    Err((
+        StatusCode::FORBIDDEN,
+        "reading or changing the sync queue requires ferrum:sync_operator or ferrum:admin".into(),
+    ))
+}
+
 pub async fn get_sync_status(
     State(state): State<Arc<AppState>>,
+    auth: Option<axum::Extension<ferrum_core::AuthClaims>>,
 ) -> Result<Json<SyncStatusResponse>, (StatusCode, String)> {
+    require_sync_operator(auth.as_ref().map(|e| &e.0))?;
     let items = list_queue_items(state.repo.pool(), None)
         .await
         .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
@@ -69,8 +96,10 @@ pub async fn get_sync_status(
 
 pub async fn post_sync_enqueue(
     State(state): State<Arc<AppState>>,
+    auth: Option<axum::Extension<ferrum_core::AuthClaims>>,
     Query(q): Query<EnqueueQuery>,
 ) -> Result<Json<EnqueueResponse>, (StatusCode, String)> {
+    require_sync_operator(auth.as_ref().map(|e| &e.0))?;
     let target = resolve_target(q.target)?;
     let policy = sync_policy_from_env();
     let pool = state.repo.pool();
