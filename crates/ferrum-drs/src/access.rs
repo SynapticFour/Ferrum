@@ -264,3 +264,26 @@ pub async fn record_owner(
         .set_owner(object_id, Some(sub), team.as_deref())
         .await
 }
+/// One object's byte decision, for anything outside DRS that serves bytes (htsget).
+///
+/// The same `check_object_byte_access` the DRS handlers call, so there is one rule
+/// and not a copy. The error is translated into the shape `ferrum-core` defines,
+/// which keeps 401 ("bring a Passport") apart from 403 ("this Passport is not
+/// enough") -- a caller that cannot tell those apart cannot act on either.
+#[async_trait::async_trait]
+impl ferrum_core::ObjectByteAccess for AppState {
+    async fn check_object_bytes(
+        &self,
+        canonical_object_id: &str,
+        auth: Option<&AuthClaims>,
+    ) -> std::result::Result<(), ferrum_core::AccessDenied> {
+        match check_object_byte_access(self, canonical_object_id, auth, None).await {
+            Ok(()) => Ok(()),
+            Err(DrsError::Unauthorized(m)) => Err(ferrum_core::AccessDenied::MissingBearer(m)),
+            Err(DrsError::Forbidden(m)) => Err(ferrum_core::AccessDenied::forbidden(m)),
+            Err(e) => Err(ferrum_core::AccessDenied::Internal(anyhow::anyhow!(
+                e.to_string()
+            ))),
+        }
+    }
+}

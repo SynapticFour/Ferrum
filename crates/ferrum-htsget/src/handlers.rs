@@ -293,6 +293,22 @@ async fn ticket_for_object(
         )
     })?;
 
+    // One byte-access policy, the same one DRS applies. A ticket from here carries
+    // object bytes -- inline for encrypted objects, DRS Range URLs for plain ones --
+    // so it answers the same question `/stream` and `/access/*` answer, and it must
+    // answer it the same way. Before 2026-12-27 it did not: the check below ran only
+    // when the object had a `dataset_id`, so an object bound to a workspace alone was
+    // refused by DRS and served here, `require_passport_for_bytes` was never read at
+    // all although ADR-030 defines it as covering unbound objects, and the inline
+    // bytes never passed the proxy gate that holds the DRS byte paths.
+    state
+        .byte_access
+        .check_object_bytes(&canonical, auth)
+        .await
+        .map_err(map_byte_access_err)?;
+
+    // The dataset grant on top of it: a Passport that may read bytes here still needs
+    // this dataset. Kept as it was, because it is htsget's own question and correct.
     if let Some(dataset_id) = state
         .repo
         .dataset_id(&canonical)
@@ -702,6 +718,29 @@ async fn node_keys_for(
                 "Crypt4GH server key for this object is missing",
             )
         })
+}
+
+/// A refusal from the shared byte-access policy, in htsget's error shape.
+///
+/// The status is carried over rather than flattened: 401 means "bring a Passport"
+/// and 403 means "this Passport is not enough", and a client that cannot tell them
+/// apart cannot act on either. htsget's error schema has no separate code for the
+/// first, so both carry PermissionDenied with the policy's own message.
+fn map_byte_access_err(e: ferrum_core::AccessDenied) -> Response {
+    use ferrum_core::AccessDenied as D;
+    match e {
+        D::MissingBearer(m) => {
+            htsget_error_response(StatusCode::UNAUTHORIZED, "PermissionDenied", m)
+        }
+        D::Forbidden { message, .. } => {
+            htsget_error_response(StatusCode::FORBIDDEN, "PermissionDenied", message)
+        }
+        D::Internal(_) => htsget_error_response(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "InvalidInput",
+            "internal server error",
+        ),
+    }
 }
 
 fn map_catalog_err(e: ferrum_core::FerrumError) -> Response {

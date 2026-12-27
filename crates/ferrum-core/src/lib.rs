@@ -65,10 +65,10 @@ pub use health::{health_router, set_health_clock_config, set_health_data_path};
 pub use hooks::{
     AccessDenied, AccessPolicies, AccessPolicy, AuditSink, BackgroundWork, BeaconFederation,
     BeaconQueryParams, CatalogObject, CatalogStorageRef, CreateRequest, DeniedAccessSink,
-    DeniedReason, EmergencyAccess, FederatedBeaconAnswer, HubRewrap, ObjectAccess, ObjectCatalog,
-    ObjectCreated, ObjectEventHooks, ObjectEvents, PlaintextOpener, Provenance, ReadRequest,
-    RecipientIdentity, ReferenceLookup, RunAccessPolicy, RunHooks, RunSubmission, RunSubmitAccess,
-    RunSubmitHooks, RunWarning,
+    DeniedReason, EmergencyAccess, FederatedBeaconAnswer, HubRewrap, ObjectAccess,
+    ObjectByteAccess, ObjectCatalog, ObjectCreated, ObjectEventHooks, ObjectEvents,
+    PlaintextOpener, Provenance, ReadRequest, RecipientIdentity, ReferenceLookup, RunAccessPolicy,
+    RunHooks, RunSubmission, RunSubmitAccess, RunSubmitHooks, RunWarning,
 };
 pub use organism::{
     format_collection_date, normalize_country, normalize_organism, normalize_sample_type,

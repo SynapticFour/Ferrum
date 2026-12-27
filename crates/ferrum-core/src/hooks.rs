@@ -146,6 +146,24 @@ pub trait AccessPolicy: Send + Sync {
     }
 }
 
+/// The byte-access decision for one object, as the DRS layer makes it.
+///
+/// Anything that hands out object bytes asks this, so that the answer is one answer.
+/// htsget used to decide for itself and decided differently from DRS in three ways
+/// (ADR-030's passport rule for unbound objects, what counts as bound, and the proxy
+/// gate it sidestepped by inlining bytes); this trait exists so there is one
+/// implementation to disagree with rather than two to keep in step. Implemented by
+/// the DRS state and injected where it is needed, which keeps the byte-serving
+/// crates free of a dependency on DRS itself.
+#[async_trait]
+pub trait ObjectByteAccess: Send + Sync {
+    async fn check_object_bytes(
+        &self,
+        canonical_object_id: &str,
+        auth: Option<&crate::AuthClaims>,
+    ) -> Result<(), AccessDenied>;
+}
+
 /// Registered access policies, checked in order; the first refusal wins.
 #[derive(Clone, Default)]
 pub struct AccessPolicies(Vec<Arc<dyn AccessPolicy>>);

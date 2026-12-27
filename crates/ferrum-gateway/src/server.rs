@@ -659,6 +659,8 @@ pub async fn run_gateway_server() -> Result<(), Box<dyn std::error::Error + Send
             crypt4gh_key_dir: s.crypt4gh_key_dir.clone(),
             crypt4gh_master_key_id: s.crypt4gh_master_key_id.clone(),
             crypt4gh_decrypt_stream: s.crypt4gh_decrypt_stream,
+            byte_access: std::sync::Arc::new(s.clone())
+                as std::sync::Arc<dyn ferrum_core::ObjectByteAccess>,
         })
     });
     #[cfg(not(feature = "htsget"))]

@@ -39,6 +39,21 @@ pub struct HtsgetState {
     /// which decrypts only the segments a range touches (ADR-041). Same switch as
     /// `encryption.crypt4gh_decrypt_stream`. When false, such clients get an error.
     pub crypt4gh_decrypt_stream: bool,
+    /// The one byte-access policy, injected.
+    ///
+    /// htsget hands out object bytes: inline `data:` URLs for encrypted objects,
+    /// DRS `/stream` URLs with Range headers for plain ones. Until 2026-12-27 it
+    /// decided that on its own, and decided differently from DRS in three ways: it
+    /// never read `require_passport_for_bytes`, which ADR-030 defines as applying
+    /// "even for unbound objects"; it treated an object as bound when it had a
+    /// `dataset_id`, where DRS counts a `workspace_id` too, so a workspace object
+    /// with no dataset was closed at one door and open at the other; and because the
+    /// bytes are inlined, the proxy gate that holds the DRS byte paths never saw
+    /// them. Taking the decision as a trait rather than copying the flag is the
+    /// point: a second copy is how two doors come to disagree. It arrives as a
+    /// trait object so this crate still needs no dependency on DRS -- the gateway
+    /// composes them, as it already did for the catalog and the storage.
+    pub byte_access: std::sync::Arc<dyn ferrum_core::ObjectByteAccess>,
 }
 
 #[derive(OpenApi)]
