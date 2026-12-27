@@ -41,6 +41,20 @@ members = [
     "crates/ferrum-bench",
 ]
 
+[workspace.package]
+# One version for the product, inherited by every crate below.
+#
+# Each crate used to carry its own, and all 34 of them sat at 0.5.12 while the
+# product was released four times past it. That would be harmless bookkeeping if
+# nothing read it -- but every GA4GH service-info answers with
+# env!("CARGO_PKG_VERSION"), so a public host running v0.5.16 announced itself to
+# federation peers and conformance tools as 0.5.12. Measured on the demo, which is
+# how it was found.
+#
+# Bump this line and the whole workspace follows. deploy/scripts/pre-tag-gate.sh
+# refuses a tag whose version does not match it, so the two cannot drift again.
+version = "0.5.17"
+
 [workspace.dependencies]
 # chrono replacement (#142, ADR-040); see docs/TIME-MIGRATION.md.
 time = { version = "0.3.55", features = ["formatting", "parsing", "serde", "macros"] }

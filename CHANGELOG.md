@@ -1,5 +1,21 @@
 ## [Unreleased]
 
+## [0.5.17] - 2026-12-27
+
+### Fixed
+- **The services announced the wrong version.** Every GA4GH `service-info` answers with
+  `env!("CARGO_PKG_VERSION")`, and all 34 crates carried their own `version`, each stuck
+  at `0.5.12` while the product was released four times past it. A public host running
+  v0.5.16 therefore told federation peers and conformance tools that it was 0.5.12 --
+  measured on the demo, which is how it was found. For a product whose argument is
+  standards conformance, that is the one field a peer actually reads.
+  There is one version now, in `[workspace.package]`, inherited by all 34 (
+  `ferrum-meta-connect` keeps its own 0.1.0 on purpose). Bumping one line moves the
+  whole workspace, and both release workflows plus `pre-tag-gate.sh` refuse a tag whose
+  version disagrees with it, so bookkeeping nothing reads cannot drift away from the
+  number every peer reads.
+
+
 ## [0.5.16] - 2026-12-27
 
 ### Security
