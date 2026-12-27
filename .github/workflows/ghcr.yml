@@ -48,6 +48,28 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
+      - name: The workspace version is the version being tagged
+        if: github.ref_type == 'tag'
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          # Every GA4GH service-info answers with env!("CARGO_PKG_VERSION"). Until
+          # 2026-12-27 the crates sat at 0.5.12 while the product was released four times
+          # past it, so a host running v0.5.16 announced itself to federation peers as
+          # 0.5.12 -- measured on the public demo, which is how it was found. There is one
+          # version now, in [workspace.package], and this refuses a tag that disagrees
+          # with it. Bookkeeping that nothing reads can drift; this is read by every peer.
+          want="${TAG#v}"
+          got=$(sed -n '/^\[workspace.package\]/,/^\[/p' Cargo.toml \
+                | sed -n 's/^version = "\(.*\)"$/\1/p' | head -1)
+          echo "tag=${TAG} workspace=${got}"
+          if [ "$got" != "$want" ]; then
+            echo "::error::Tag ${TAG} wants version ${want}, [workspace.package] says ${got}." \
+                 " Every service-info would announce ${got}. Bump Cargo.toml or fix the tag."
+            exit 1
+          fi
+          echo "ok: the services will announce ${got}"
       - name: The tagged commit has a successful CI run
         env:
           GH_TOKEN: ${{ github.token }}

@@ -24,6 +24,7 @@ cd "$(dirname "$0")/../.."
 repo="${FERRUM_REPO:-SynapticFour/Ferrum}"
 dispatch_branch=""
 target=""
+tag=""
 
 # Refuse what is not understood, rather than taking the last word for a commit.
 #
@@ -40,6 +41,7 @@ target=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --run) dispatch_branch="${2:?--run needs a branch}"; shift 2 ;;
+    --tag) tag="${2:?--tag needs a tag name}"; shift 2 ;;
     -h|--help) sed -n '3,20p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     -*) echo "pre-tag-gate: unknown option $1" >&2; exit 2 ;;
     *)
@@ -61,6 +63,24 @@ fi
 
 short="${target:0:12}"
 echo "pre-tag-gate: commit $short"
+
+# The version every service-info will announce. One place says it; a tag that
+# disagrees with it ships a host that tells federation peers the wrong version, which
+# is what v0.5.13 through v0.5.16 did. Pass the tag to have it checked here too; the
+# release workflows check it regardless.
+workspace_version() {
+  sed -n '/^\[workspace.package\]/,/^\[/p' Cargo.toml \
+    | sed -n 's/^version = "\(.*\)"$/\1/p' | head -1
+}
+if [ -n "${tag:-}" ]; then
+  want="${tag#v}" got="$(workspace_version)"
+  if [ "$got" != "$want" ]; then
+    echo "pre-tag-gate: tag $tag wants version $want, [workspace.package] says $got." >&2
+    echo "              Every service-info would announce $got. Bump Cargo.toml first." >&2
+    exit 1
+  fi
+  echo "pre-tag-gate: the services will announce $got"
+fi
 
 conclusions() {
   gh api "repos/$repo/actions/workflows/ci.yml/runs?head_sha=$target&per_page=50" \
