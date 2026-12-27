@@ -1,5 +1,7 @@
 ## [Unreleased]
 
+## [0.5.16] - 2026-12-27
+
 ### Security
 - **One byte-access policy, at both doors.** An htsget ticket carries object bytes --
   inline `data:` URLs for encrypted objects, DRS `/stream` URLs with Range headers for

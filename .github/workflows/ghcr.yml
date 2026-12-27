@@ -45,6 +45,9 @@ jobs:
     permissions:
       actions: read
     steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
       - name: The tagged commit has a successful CI run
         env:
           GH_TOKEN: ${{ github.token }}
@@ -59,6 +62,30 @@ jobs:
             echo "ok: CI passed for this commit"
             exit 0
           fi
+          # A proof on an ancestor still holds when nothing since it is code.
+          #
+          # RELEASING.md asks for the changelog heading before the tag, and the gate asks
+          # for CI on the tagged commit -- so rolling the heading invalidates the run that
+          # was just paid for, and a release costs two full runs for a markdown edit. That
+          # happened on v0.5.16, by my own ordering.
+          #
+          # CI tests code. If every file changed between a proven ancestor and this commit
+          # is documentation, the proof covers this commit too. The diff is the evidence,
+          # read here rather than asserted: one non-doc path and this falls through to the
+          # refusal below.
+          for anc in $(git rev-list --max-count=20 "${SHA}~1" 2>/dev/null); do
+            anc_runs=$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/ci.yml/runs?head_sha=${anc}&per_page=20" \
+              --jq '[.workflow_runs[] | select(.conclusion != null) | .conclusion]' 2>/dev/null || echo '[]')
+            echo "$anc_runs" | grep -q '"success"' || continue
+            changed=$(git diff --name-only "${anc}" "${SHA}")
+            if [ -z "$(printf '%s\n' "$changed" | grep -vE '(^|/)[^/]*\.(md|txt)$' || true)" ]; then
+              echo "ok: CI passed for ${anc}, and only documentation changed since:"
+              printf '  %s\n' $changed
+              exit 0
+            fi
+            echo "nearest proven ancestor ${anc} differs by more than documentation"
+            break
+          done
           if [ "${REF_TYPE}" != "tag" ]; then
             echo "::warning::No successful CI run for ${SHA}. This is a dispatched build," \
                  " so it goes ahead -- but an image built from an unproven commit can still" \
