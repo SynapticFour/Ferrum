@@ -1,5 +1,22 @@
 ## [Unreleased]
 
+## [0.5.18] - 2026-12-27
+
+### Changed
+- **The image carries ga4gh-infra 0.2.18.** `GA4GH_INFRA_REF` is a Docker build argument:
+  the gateway images clone the clearinghouse at that ref and compile it in, so the pin is
+  part of the image rather than a note beside it. The bump to `ga4gh-infra-v0.2.18` landed
+  two commits after the v0.5.17 tag was cut, which left every v0.5.17 image embedding
+  0.2.17 while the repository said 0.2.18 -- a pin that is true of `main` and not of what
+  anyone runs. This release is that pin reaching an image, and nothing else.
+  Nothing in 0.2.18 that a Ferrum image uses is known to have changed: its entries describe
+  the DAC review queue, the admin interface and audit event types, which live in the
+  ga4gh-infra services and not in the `ga4gh-clearinghouse` crate Ferrum links for
+  `external-auth`. The release exists because "the image contains the pin we publish" is a
+  property worth holding even when no behaviour depends on it today, and because a reader
+  comparing `VERSIONS.lock` against a running container should not find them disagreeing.
+
+
 ## [0.5.17] - 2026-12-27
 
 ### Fixed
