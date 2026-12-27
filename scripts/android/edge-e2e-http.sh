@@ -47,5 +47,9 @@ round_trip "default, crypt4gh" ""
 size="$(curl -sf "$BASE/ga4gh/drs/v1/objects/$id" | sed -n 's/.*"size" *: *\([0-9]*\).*/\1/p')"
 [ "$size" = "$((MB * 1000000))" ] || { echo "FAIL: DRS size $size, expected the plaintext size"; exit 1; }
 need "/ga4gh/drs/v1/objects/$id" 200
-need /api/v1/sync/status 200
+# 403, not 200: the queue is operator surface as of 2026-12-27, and this call carries
+# no claims. What it proves here is that the route is wired into the edge build at all
+# -- a 404 would mean it is not -- and that the gate is on, which for an edge node
+# sitting in a field deployment is the part worth proving.
+need /api/v1/sync/status 403
 echo "EDGE_E2E_OK"
