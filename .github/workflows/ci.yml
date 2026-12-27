@@ -47,6 +47,10 @@ jobs:
         run: bash deploy/scripts/ci-pure-crates.sh
       - name: No tracked symlink leaves the repository
         run: bash deploy/scripts/ci-no-workspace-paths.sh
+      - name: Everything that publishes waits for the release gate
+        run: |
+          python3 -c 'import yaml' 2>/dev/null || pip install --quiet pyyaml
+          python3 -I deploy/scripts/ci-publishing-waits-for-the-gate.py
       - name: Migrations per crate after the frozen baseline (ADR-043)
         run: bash deploy/scripts/ci-migrations.sh
       - name: Prove (offline)

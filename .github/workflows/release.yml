@@ -23,7 +23,44 @@ env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: 'true'
 
 jobs:
+  # Nothing is built or published for a commit CI has not passed.
+  #
+  # CI is workflow_dispatch-only, by the owner's decision and his CI budget: running it
+  # on every pull request would spend a run per push. The gap that leaves is that
+  # "green" means someone remembered to click. This closes it at the one boundary that
+  # matters -- a release leaving for a server -- for the price of one run per release
+  # rather than one per pull request.
+  #
+  # It reads the CI conclusion for THIS tag's commit, not for the branch: a CI run on
+  # main yesterday says nothing about the commit being tagged today. Dispatch CI on the
+  # release candidate before tagging, which is also what deploy/scripts/pre-tag-gate.sh
+  # does locally so the version number is not spent finding this out.
+  ci-was-green-for-this-commit:
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+    steps:
+      - name: The tagged commit has a successful CI run
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          runs=$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/ci.yml/runs?head_sha=${SHA}&per_page=50" \
+            --jq '[.workflow_runs[] | select(.conclusion != null) | .conclusion]')
+          echo "CI conclusions for ${SHA}: ${runs}"
+          if echo "$runs" | grep -q '"success"'; then
+            echo "ok: CI passed for this commit"
+            exit 0
+          fi
+          echo "::error::No successful CI run for ${SHA}. CI is dispatch-only, so run it" \
+               " on this commit before tagging: gh api -X POST" \
+               " repos/${GITHUB_REPOSITORY}/actions/workflows/ci.yml/dispatches -f ref=<branch>."
+          echo "::error::Nothing is published for a commit CI has not passed."
+          exit 1
+
   build-binaries:
+    needs: ci-was-green-for-this-commit
     strategy:
       fail-fast: false
       matrix:
