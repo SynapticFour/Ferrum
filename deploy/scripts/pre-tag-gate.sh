@@ -1,0 +1,86 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: Apache-2.0
+#
+# Has CI passed for the commit you are about to tag?
+#
+# CI here is workflow_dispatch-only, by the owner's decision and his CI budget. That is
+# a defensible trade -- a run per pull request costs more than it returns on a private
+# repository with one author -- but it leaves "green" meaning "someone remembered to
+# click". release.yml and ghcr.yml now refuse to publish anything for a tagged commit
+# without a successful CI run, which closes it at the boundary that matters.
+#
+# Those gates fire after the tag exists, though. A tag is meant to be permanent, and
+# finding out at that point means deleting one or skipping a version, which is exactly
+# the sort of thing that confuses whoever reads the history later. So: ask first, here,
+# before the tag is pushed. Same single CI run, asked at the point where the answer is
+# still free.
+#
+#   deploy/scripts/pre-tag-gate.sh                 # HEAD of the current branch
+#   deploy/scripts/pre-tag-gate.sh <sha-or-ref>
+#   deploy/scripts/pre-tag-gate.sh --run <branch>  # dispatch CI and wait for it
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+
+repo="${FERRUM_REPO:-SynapticFour/Ferrum}"
+dispatch_branch=""
+target=""
+
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --run) dispatch_branch="${2:?--run needs a branch}"; shift 2 ;;
+    -h|--help) sed -n '3,20p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    *) target="$1"; shift ;;
+  esac
+done
+
+if [ -n "$dispatch_branch" ]; then
+  target="$(git rev-parse "origin/$dispatch_branch" 2>/dev/null || git rev-parse "$dispatch_branch")"
+else
+  target="$(git rev-parse "${target:-HEAD}")"
+fi
+
+short="${target:0:12}"
+echo "pre-tag-gate: commit $short"
+
+conclusions() {
+  gh api "repos/$repo/actions/workflows/ci.yml/runs?head_sha=$target&per_page=50" \
+    --jq '[.workflow_runs[] | select(.conclusion != null) | .conclusion] | join(" ")' 2>/dev/null || true
+}
+
+got="$(conclusions)"
+if printf '%s' "$got" | grep -qw success; then
+  echo "pre-tag-gate: CI passed for $short -- safe to tag"
+  exit 0
+fi
+
+if [ -z "$dispatch_branch" ]; then
+  echo "pre-tag-gate: no successful CI run for $short${got:+ (conclusions so far: $got)}" >&2
+  echo "pre-tag-gate: run it before tagging --" >&2
+  echo "  deploy/scripts/pre-tag-gate.sh --run <branch>" >&2
+  echo "pre-tag-gate: tagging now would spend the version number on an unproven commit;" >&2
+  echo "              release.yml and ghcr.yml would refuse to publish it anyway." >&2
+  exit 1
+fi
+
+echo "pre-tag-gate: dispatching CI on $dispatch_branch for $short"
+gh api -X POST "repos/$repo/actions/workflows/ci.yml/dispatches" -f "ref=$dispatch_branch" >/dev/null
+
+# Ferrum's CI is a long one. Poll rather than guess, and say what it is doing, so an
+# unattended run leaves a record of how far it got.
+deadline=$(( $(date +%s) + ${PRE_TAG_GATE_TIMEOUT:-5400} ))
+while [ "$(date +%s)" -lt "$deadline" ]; do
+  sleep 60
+  status="$(gh api "repos/$repo/actions/workflows/ci.yml/runs?head_sha=$target&per_page=10" \
+    --jq '[.workflow_runs[] | "\(.status):\(.conclusion // "-")"] | join(" ")' 2>/dev/null || true)"
+  echo "pre-tag-gate: $(date -u +%H:%M:%S)Z  $status"
+  case "$status" in
+    *success*) echo "pre-tag-gate: CI passed for $short -- safe to tag"; exit 0 ;;
+    *failure*|*cancelled*|*timed_out*)
+      echo "pre-tag-gate: CI did not pass for $short -- do not tag this commit" >&2
+      exit 1 ;;
+  esac
+done
+
+echo "pre-tag-gate: gave up waiting for CI on $short after ${PRE_TAG_GATE_TIMEOUT:-5400}s." >&2
+echo "pre-tag-gate: this says nothing about whether it passed -- check and run again." >&2
+exit 1

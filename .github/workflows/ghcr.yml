@@ -24,10 +24,60 @@ env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: 'true'
 
 jobs:
+  # Nothing is published to ghcr for a tagged commit CI has not passed.
+  #
+  # This workflow, not release.yml, is the path to a server: the images a deployment
+  # pins are built here. release.yml carries the same gate for the binaries, but gating
+  # only there would have left the one that matters open.
+  #
+  # CI is workflow_dispatch-only, by the owner's decision and his CI budget, so "green"
+  # otherwise means someone remembered to click. This closes that at the release
+  # boundary for one run per release rather than one per pull request, and reads the
+  # conclusion for THIS tag's commit: a run on main yesterday says nothing about the
+  # commit being tagged today.
+  #
+  # A dispatched run is not blocked. Building one variant by hand is how a problem gets
+  # investigated, and refusing that would make the gate something to work around. It
+  # says so in the run summary instead, because a hand-built image can still end up
+  # pinned.
+  ci-was-green-for-this-commit:
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+    steps:
+      - name: The tagged commit has a successful CI run
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ github.sha }}
+          REF_TYPE: ${{ github.ref_type }}
+        run: |
+          set -euo pipefail
+          runs=$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/ci.yml/runs?head_sha=${SHA}&per_page=50" \
+            --jq '[.workflow_runs[] | select(.conclusion != null) | .conclusion]')
+          echo "CI conclusions for ${SHA}: ${runs}"
+          if echo "$runs" | grep -q '"success"'; then
+            echo "ok: CI passed for this commit"
+            exit 0
+          fi
+          if [ "${REF_TYPE}" != "tag" ]; then
+            echo "::warning::No successful CI run for ${SHA}. This is a dispatched build," \
+                 " so it goes ahead -- but an image built from an unproven commit can still" \
+                 " be pinned by a deployment. Dispatch CI on this commit if you intend to pin it."
+            echo "### No CI run for this commit" >> "$GITHUB_STEP_SUMMARY"
+            echo "Dispatched build from \`${SHA}\`, which has no successful CI run." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          echo "::error::No successful CI run for ${SHA}. CI is dispatch-only, so run it on" \
+               " the release candidate before tagging: gh api -X POST" \
+               " repos/${GITHUB_REPOSITORY}/actions/workflows/ci.yml/dispatches -f ref=<branch>."
+          echo "::error::Nothing is published to ghcr for a commit CI has not passed."
+          exit 1
+
   # Gateway images are published for linux/amd64 and linux/arm64. Each architecture
   # builds natively (arm64 on ubuntu-24.04-arm; Rust under QEMU takes hours), pushes
   # by digest, and docker-gateway-merge joins both under the usual tags.
   docker-gateway:
+    needs: ci-was-green-for-this-commit
     name: gateway ${{ matrix.variant }} (${{ matrix.arch }})
     runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-latest' }}
     strategy:
@@ -141,6 +191,7 @@ jobs:
   # each built natively; deploy/Dockerfile.checks. ci.yml builds it on every change, so a
   # broken Dockerfile does not wait for a tag to show up.
   docker-checks:
+    needs: ci-was-green-for-this-commit
     name: checks (${{ matrix.arch }})
     runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-latest' }}
     strategy:
@@ -223,6 +274,7 @@ jobs:
           docker buildx imagetools inspect "ghcr.io/synapticfour/ferrum-checks:${{ github.sha }}"
 
   docker-ui:
+    needs: ci-was-green-for-this-commit
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7

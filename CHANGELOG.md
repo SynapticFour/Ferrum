@@ -26,6 +26,48 @@
   five now share one predicate, because a second rule for one surface is how two doors
   come to disagree.
 
+### Fixed
+- **Nine Beacon tests can now fail.** Each began `match std::env::var("DATABASE_URL")
+  { Ok(v) => v, Err(_) => return }`, and a `return` from a Rust test is a pass: without
+  the variable all nine reported green while touching nothing. CI runs them -- `make
+  prove` is `cargo test --workspace --all-targets` -- but no workflow sets
+  `DATABASE_URL`, and CI's own Postgres services export `PROFILE_DATABASE_URL`, so
+  every CI run has invoked these nine and every one of them returned on the first
+  line. They now say they skipped, and where the caller declares a database will be
+  there (`FERRUM_REQUIRE_DB_TESTS=1`) a missing one is a failure instead of a shrug.
+- **Two documents now describe what the code does.** `SECURITY.md` said ingest
+  encryption is off by default and named `default_encrypt_upload=false`; the default is
+  `true` (ADR-041), as COMPLIANCE.md and CRYPT4GH.md both say. The sentence now names
+  the key and not a value, so there is one fewer copy of the fact to go stale.
+  `services/ui/README.md` said the Passport JWT is "kept in memory only"; `auth.ts`
+  mirrored it into `sessionStorage` *and* `localStorage`, where any script on the origin
+  could read it and nothing expired it.
+
+### Changed
+- **Nothing is published for a commit CI has not passed.** CI here runs on
+  `workflow_dispatch` only, which is a defensible trade on a private repository with one
+  author -- but it leaves "green" meaning "someone remembered to click". `release.yml`
+  and `ghcr.yml` now both start with a job that refuses the release unless a successful
+  CI run exists for that exact commit, and every publishing job waits on it. `ghcr.yml`
+  matters more than `release.yml` here: the images a deployment pins are built there, so
+  gating only the binaries would have left the path to a server open. A dispatched image
+  build is not blocked -- building one variant by hand is how a problem gets
+  investigated -- but it says in the run summary that the commit is unproven, because a
+  hand-built image can still end up pinned. `deploy/scripts/pre-tag-gate.sh` asks the
+  same question before the tag is pushed, so the version number is not spent finding
+  out. `ci-publishing-waits-for-the-gate.py` holds the arrangement: a job added later
+  without `needs:` would publish exactly as before while the gate reported success
+  beside it, which is the kind of gap that shows up as silence.
+- **The Passport lives for the tab.** A GA4GH Passport is a bearer credential for
+  controlled-access genomic data, and it was written to `localStorage` as well as
+  `sessionStorage`, unconditionally, with no way to ask for less: it outlived the
+  browser being closed and was there the next morning for whoever opened the laptop.
+  It is now kept in `sessionStorage` only, so a reload and in-app navigation keep the
+  session and closing the tab ends it; a session meant to last longer is re-acquired
+  through the silent-renew path rather than from a copy left in the browser. A token
+  written by an earlier build is read from `localStorage` once, moved, and cleared, so
+  nobody signed in before this change is stranded -- and a sign-out now clears both.
+
 ## [0.5.15] - 2026-12-26
 
 ### Added

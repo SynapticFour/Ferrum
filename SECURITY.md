@@ -27,7 +27,7 @@ We take security seriously. Please report vulnerabilities **privately** to avoid
 - **Threat model (adversaries, assets, residual risk):** [docs/THREAT_MODEL.md](docs/THREAT_MODEL.md)
 - **Incident response (product runbook):** [docs/INCIDENT_RESPONSE.md](docs/INCIDENT_RESPONSE.md)
 - **Authentication:** JWT and/or GA4GH Passports; JWKS, optional issuer and **audience**. Code default `require_auth=true`. See [OPERATOR-TRUST.md](docs/OPERATOR-TRUST.md), [INSTALLATION.md](docs/INSTALLATION.md) and [GA4GH.md](docs/GA4GH.md).
-- **Encryption:** Crypt4GH uses **ChaCha20-Poly1305** when at-rest encryption is enabled. TLS is the operator reverse-proxy’s responsibility. Default ingest encryption is off (`default_encrypt_upload=false`).
+- **Encryption:** Crypt4GH uses **ChaCha20-Poly1305** when at-rest encryption is enabled. TLS is the operator reverse-proxy’s responsibility. Multipart ingest encrypts to the node key by default (`[ingest].default_encrypt_upload`, ADR-041); an operator who turns it off is warned at start. Objects registered by URL and batch path imports are stored as they are.
 - **Authorization:** Exact Passport visa matches (not substring); admin routes stay gated. Client `X-ADS-Base-URL` is ignored.
 - **Compute:** TES Docker request volumes are prefix-allowlisted. WES LSF is not implemented. Slurm interpolates POSIX-quoted paths only.
 - **Supply chain:** `cargo deny check` in CI (`deny.toml`); SBOM on release.
