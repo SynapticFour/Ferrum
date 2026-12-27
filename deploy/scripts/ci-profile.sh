@@ -331,9 +331,26 @@ start_gateway
 # --- 2. routes ------------------------------------------------------------------------
 log "2/4 routes"
 status() { curl -s -o /dev/null -w '%{http_code}' "$@"; }
+# What a wired-in route answers to an anonymous caller. 200 unless the route is gated,
+# and then the gate's own code: a 403 proves it is routed just as well as a 200 does,
+# while 404 still means it is not there. Listing the exception rather than relaxing the
+# assertion to "not 404" keeps the proof exact -- and names, here in the file, which
+# routes are expected to refuse, so the next person does not read a 403 as a regression.
+#
+# /api/v1/sync/status is gated as of 2026-12-27: it used to answer any caller with the
+# queue -- object ids and the nodes they are bound for -- while /push, /export and
+# /import on the same router each required ferrum:sync_operator. This table said 200,
+# so the release gate caught the change here before a tag was cut.
+anonymous_expects() {
+  case "$1" in
+    /api/v1/sync/status) echo 403 ;;
+    *) echo 200 ;;
+  esac
+}
 for path in "${ROUTES_200[@]}"; do
   code="$(status "$BASE$path")"
-  [ "$code" = "200" ] || fail "$path answered $code, expected 200"
+  want="$(anonymous_expects "$path")"
+  [ "$code" = "$want" ] || fail "$path answered $code, expected $want"
 done
 for path in "${ROUTES_404[@]}"; do
   code="$(status "$BASE$path")"
