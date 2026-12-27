@@ -2,11 +2,11 @@
 
 Each product versions independently. This table is the **last combination we claim works together**. Consumers that import another repo must pin these refs — not `main`.
 
-| Product | Role | Pin (Ferrum v0.5.17, 27 Dec 2026) |
+| Product | Role | Pin (Ferrum v0.5.18, 27 Dec 2026) |
 |---------|------|-------------------|
-| Ferrum | Data/compute | tag **v0.5.17** (`VERSIONS.lock` `FERRUM_VERSION`); image `:v0.5.17-compute` for BRA standalone (DRS and WES; `:v0.5.17-drs` for DRS only); one image per GA4GH standard since v0.5.5 (`:v0.5.17-trs`, `-beacon`, `-htsget`, `-wes`, `-tes`; ADR-044). BRA `main` pins `:v0.5.17-compute` |
+| Ferrum | Data/compute | tag **v0.5.18** (`VERSIONS.lock` `FERRUM_VERSION`); image `:v0.5.18-compute` for BRA standalone (DRS and WES; `:v0.5.18-drs` for DRS only); one image per GA4GH standard since v0.5.5 (`:v0.5.18-trs`, `-beacon`, `-htsget`, `-wes`, `-tes`; ADR-044). BRA `main` pins `:v0.5.18-compute`. v0.5.18 changes no code against v0.5.17: it is the rebuild that put `ga4gh-infra-v0.2.18` into the images, because `GA4GH_INFRA_REF` is a build argument and the bump landed two commits after the v0.5.17 tag |
 | ga4gh-infra | Identity | tag **ga4gh-infra-v0.2.18** (`043e91c`); Compose/GHCR stack images **`:0.2.18`** (crate version 0.2.18; `ga4gh-clearinghouse` for `external-auth` from the same tag) |
-| Solum | Clinical library | tag **v0.1.7**; consumes ferrum-core from Ferrum **v0.5.16** (Solum `config/ci/ferrum-revision.txt`). v0.5.17 changes no code Solum links -- it is the release that made the four version numbers one -- so the join holds across that step |
+| Solum | Clinical library | tag **v0.1.7**; consumes ferrum-core from Ferrum **v0.5.16** (Solum `config/ci/ferrum-revision.txt`). Neither v0.5.17 nor v0.5.18 changes code Solum links -- the first made the four version numbers one, the second only rebuilt the images -- so the join holds across both steps |
 | Solum-Demo | Runnable clinical demo | Solum **v0.1.7** (`PINNED_VERSIONS.txt` `Solum-ref`) |
 | HelixTest | Conformance (GA4GH only; Ferrum-only checks are `tools/ferrum-checks`) | tag **v0.2.3** (Ferrum `HELIXTEST_SHA`) |
 | ferrum-meta | Schema plane | tag **v0.1.0** / SHA **e34fce4** (`FERRUM_META_SHA`; vendored into Ferrum `profiles/meta/schema/`). Do not vendor `main`. |
