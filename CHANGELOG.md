@@ -1,39 +1,17 @@
 ## [Unreleased]
 
-### Added
-- WES resolves `drs://` URIs in `workflow_params` to URLs a workflow engine fetches itself,
-  under the submitter's own read access (ADR-047). The documentation had promised this for
-  Nextflow, CWL, Snakemake and WDL; no code did it, so a workflow could not read the objects
-  stored beside it. Crypt4GH objects (the default, ADR-041) go through `/stream`, which
-  decrypts server-side; a plaintext object on S3 or MinIO gets a presigned URL so Ferrum
-  stays out of the data path.
-- `drs.workflow_input_secret` signs the short-lived per-object capability a workflow engine
-  carries. It must not be `auth.jwt_secret`: a token signed with the secret this node
-  validates incoming Passports with would be accepted as a Passport. Unset, `drs://` inputs
-  are refused and the refusal names the setting.
+## [0.5.19] - 2026-12-28
 
-### Fixed
-- **A stream that ends early no longer looks like a complete object.** `/stream` sends its
-  status before the body and ran its producer in a detached task whose failure was only
-  logged, so a decryption error, a storage read error or a read timeout ended the response
-  cleanly with HTTP 200. One flipped bit in a stored Crypt4GH object delivered 131,072 of
-  324,003 bytes and reported success; a workflow would have analysed that truncated genome.
-  The failure now travels the body's own channel, so the response is aborted and a client
-  sees a truncated message. All three streaming paths were affected.
-- A workflow input link is built from `FERRUM_PUBLIC_BASE_URL` (falling back to
-  `https://<drs hostname>`) instead of an assumed `https://`, so a node served over plain
-  HTTP or behind a proxy hands the engine a URL that resolves.
-- A workflow input link ends in the object's file name, so a step that keys on `.fastq.gz`
-  or `.bam` sees it; every input used to be called `stream`.
-- A Crypt4GH decryption failure no longer writes about 290 kB of decimal numbers to the
-  log: the upstream error prints the offending block with `{:?}`, and that rendering is now
-  capped.
-- A `drs://` input that cannot be resolved now refuses the run, naming the URI and the
-  reason, instead of reaching the engine as a string it cannot open and failing there with a
-  message about a file name.
-- Standalone `ferrum-wes` builds again: `main.rs` passed one argument too many to
-  `routers()`, so `cargo build -p ferrum-wes` failed on `main` while the gateway was fine.
+A fix release. Two of the holes below were described in this repository while still open
+in v0.5.18, and the third hands a caller part of an object and calls it whole -- on the
+path Crypt4GH objects take, which is the default (ADR-041). Operators running v0.5.18
+should move.
 
+The `drs://` resolution in **Added** is new and proved by unit tests only: no real
+workflow has run against a real engine with it. Slurm, a real TES server and Cromwell 93
+are unexercised, and TheiaProk/TheiaCoV have not been run with their real containers.
+Without `drs.workflow_input_secret` the feature does not start at all and a `drs://` input
+is refused with a message naming the setting, so it fails closed rather than halfway.
 
 ### Security
 - **An attachment can no longer become the workflow engine.** Local and Slurm WDL runs
@@ -44,20 +22,45 @@
 - **An attached `nextflow.config` no longer gets around the allowlist.** Nextflow runs
   that file as code when it starts. With `allowed_workflow_sources` set, a caller could
   attach one to an allowed workflow and run code of their own on the host. Such a request
-  is now answered with 400. Without an allowlist nothing changes: a caller may run any
-  workflow there. Affects runs WES starts itself (local or Slurm), not TES.
-
-### Added
-- **miniwdl as a WDL engine** for local and Slurm runs: `FERRUM_WES_WDL_ENGINE=miniwdl`.
+  is now answered with 400, other spellings included. Without an allowlist nothing changes:
+  a caller may run any workflow there. Affects runs WES starts itself (local or Slurm),
+  not TES.
 
 ### Fixed
+- **A stream that ends early no longer looks like a complete object.** `/stream` sends its
+  status before the body and ran its producer in a detached task whose failure was only
+  logged, so a decryption error, a storage read error or a read timeout ended the response
+  cleanly with HTTP 200. One flipped bit in a stored Crypt4GH object delivered 131,072 of
+  324,003 bytes and reported success; a workflow would have analysed that truncated genome.
+  The failure now travels the body's own channel, so the response is aborted and a client
+  sees a truncated message. All three streaming paths were affected, not only the
+  encrypted one: the plaintext path broke its read loop on a storage error or a read
+  timeout just as quietly.
 - **WDL workflows made of several files run.** A relative import such as
   `import "../../tasks/x.wdl"` failed over TES, because only the one file was downloaded.
   The engine now gets the original URL or path (ADR-046).
 - **WDL inputs reach Slurm.** `workflow_params` were not passed to Cromwell there.
 - **Local Cromwell runs without a network.** It no longer asks a registry for the digest
   of images that are already on the node.
-- `docs/WORKFLOWS.md` said WES resolves `drs://` values in WDL inputs. It does not.
+- A Crypt4GH decryption failure no longer writes about 290 kB of decimal numbers to the
+  log: the upstream error prints the offending block with `{:?}`, and that rendering is now
+  capped.
+- Standalone `ferrum-wes` builds again: `main.rs` passed one argument too many to
+  `routers()`, so `cargo build -p ferrum-wes` failed on `main` while the gateway was fine.
+
+### Added
+- **WES resolves `drs://` URIs in `workflow_params`** to URLs a workflow engine fetches
+  itself, under the submitter's own read access (ADR-047). The documentation had promised
+  this for Nextflow, CWL, Snakemake and WDL; no code did it, so a workflow could not read
+  the objects stored beside it. Crypt4GH objects go through `/stream`, which decrypts
+  server-side; a plaintext object on S3 or MinIO gets a presigned URL so Ferrum stays out
+  of the data path. The link is built from `FERRUM_PUBLIC_BASE_URL` and ends in the
+  object's file name, so an engine keying on `.fastq.gz` sees it. An input that cannot be
+  resolved refuses the run, naming the URI and the reason.
+- `drs.workflow_input_secret` signs the short-lived per-object capability a workflow engine
+  carries. It must not be `auth.jwt_secret`: a token signed with the secret this node
+  validates incoming Passports with would be accepted as a Passport.
+- **miniwdl as a WDL engine** for local and Slurm runs: `FERRUM_WES_WDL_ENGINE=miniwdl`.
 
 ### Changed
 - Local and Slurm WDL runs need `FERRUM_WES_CROMWELL_JAR` or
