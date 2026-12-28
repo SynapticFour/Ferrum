@@ -147,6 +147,14 @@ If the same `client_request_id` was already processed, Ferrum returns the **exis
 ```
 
 - **`url`:** SSRF-checked; creates a DRS object with `storage_backend: url` (no blob copy).
+### Registering does not copy; running a workflow still does
+
+Registration itself writes no bytes -- a 20 GB file is registered in hundredths of a second.
+A workflow run is a different matter: the engine fetches the input URL and writes it into its
+own working directory, so the bytes land once per run (see
+[WORKFLOWS.md](WORKFLOWS.md)). Measured 2026-12-28. For a large registered input that is the
+cost to plan for, and it is not avoided by registering instead of ingesting.
+
 ### What a registered object is checked against
 
 A registered object is not copied, so its file can change afterwards. `/stream` takes the size
