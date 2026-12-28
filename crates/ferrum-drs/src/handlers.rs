@@ -925,10 +925,44 @@ pub async fn get_object_stream(
     } else {
         None
     };
+    // The size that bounds this response must come from the storage, not from the catalogue.
+    // A registered object (`POST /ingest/register`, kind `existing_object`) is never copied, so
+    // the file can change under us: when it grew, bounding the stream by the recorded size sent
+    // a prefix and ended the response cleanly, and the caller had no way to tell. That is the
+    // failure v0.5.19 closed for a corrupted Crypt4GH object, with the opposite behaviour.
+    // Found 2026-12-28 by extending a registered file: the download was cut to the old size.
+    // An encrypted object already asks the plaintext view, which reads the real size.
     let object_size = match plaintext_view {
         Some(ref view) => view.size(&key).await.map_err(map_storage_err)?,
-        None if obj.size > 0 => obj.size as u64,
-        None => 0,
+        None => {
+            let recorded = if obj.size > 0 { obj.size as u64 } else { 0 };
+            match storage.size(&key).await {
+                Ok(actual) => {
+                    if recorded > 0 && actual != recorded {
+                        return Err(DrsError::Other(anyhow::anyhow!(
+                            "stored object does not match the catalogue: {canonical} is {actual} \
+                             bytes in storage, the catalogue records {recorded}. A registered \
+                             object is not copied, so the file may have changed since it was \
+                             registered."
+                        )));
+                    }
+                    actual
+                }
+                Err(e) => {
+                    // Some backends cannot report a size. Then the recorded size is all there is,
+                    // and this response is unverified: say so rather than failing a download that
+                    // worked before.
+                    tracing::warn!(
+                        target: "ferrum_drs::stream",
+                        object_id = %canonical,
+                        error = %e,
+                        recorded_size = recorded,
+                        "storage cannot report a size; streaming on the catalogue's size unverified"
+                    );
+                    recorded
+                }
+            }
+        }
     };
     let http_range = parse_range_header(headers.get("range"), object_size);
     if is_encrypted && http_range.is_some() && plaintext_view.is_none() {

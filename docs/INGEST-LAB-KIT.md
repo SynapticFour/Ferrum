@@ -147,6 +147,19 @@ If the same `client_request_id` was already processed, Ferrum returns the **exis
 ```
 
 - **`url`:** SSRF-checked; creates a DRS object with `storage_backend: url` (no blob copy).
+### What a registered object is checked against
+
+A registered object is not copied, so its file can change afterwards. `/stream` takes the size
+from the storage, not from the catalogue, and **refuses the download if the two disagree** --
+before this (v0.5.19 and earlier) a file that had grown was cut back to the recorded size and
+the response ended cleanly, so the caller kept a prefix believing it was the object.
+
+Size catches a file that grew or shrank. It does not catch a change that keeps the length. Pass
+`checksums` with the registration to catch that too; without them a registered object is trusted
+by its size alone, and nothing else about its content is verified. Computing a checksum is not
+done for you, because registering a 20 GB file in hundredths of a second is the point of this
+endpoint.
+
 - **`existing_object`:** **Register / index only** — creates DRS metadata pointing at the given `storage_backend` + `storage_key`. Ferrum does **not** verify that credentials or cluster visibility allow access; operators must align IAM/network with their deployment. Use `kind: "url"` for HTTPS references, not `existing_object` with `storage_backend: url`.
 - **`ferrum_meta` (optional):** Inline ferrum-meta submission (YAML-equivalent JSON). Validated via `ferrum-meta-connect`; stored in `metadata_submissions`; all registered objects get `metadata_ref` (dataset alias).
 - **`metadata_ref` (optional):** Link an existing stored submission by alias without inline bundle.
