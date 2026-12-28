@@ -293,6 +293,18 @@ async fn each_object_opens_with_the_server_key_stored_on_that_object() {
         .body(axum::body::Body::empty())
         .unwrap();
     let resp = app(state).oneshot(req).await.unwrap();
-    let body = to_bytes(resp.into_body(), 1024 * 1024).await.unwrap();
-    assert_ne!(&body[..], b"payload-a");
+    // The object records key "b" but its bytes are encrypted to key "a", so decryption
+    // must fail -- and since 2026-12-28 a failed decryption aborts the response body
+    // instead of ending it cleanly with a short or empty payload. Either way the point
+    // stands: the bytes of object "a" are not served from a record naming another key.
+    // This used to read the body and compare it, which only worked because a failure was
+    // invisible to the caller; see a_truncated_stream_is_not_a_success.rs.
+    match to_bytes(resp.into_body(), 1024 * 1024).await {
+        Err(_) => {}
+        Ok(body) => assert_ne!(
+            &body[..],
+            b"payload-a",
+            "an object opened with a key it was not encrypted to"
+        ),
+    }
 }
