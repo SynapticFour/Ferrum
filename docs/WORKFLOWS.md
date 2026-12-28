@@ -35,8 +35,15 @@ Use the **Workflows** tab: paste workflow URL (or upload), set params, optional 
 ### DRS inputs
 
 Use `drs://` URIs in `workflow_params`. On submission Ferrum WES replaces each one with a
-URL the engine fetches itself (ADR-047). Nothing is pre-downloaded, so this works the same
-for a local engine, Slurm and TES.
+URL the engine fetches itself (ADR-047). **Ferrum** stages nothing and copies nothing, and a
+submission does not wait for a transfer -- which is why this works the same for a local engine,
+Slurm and TES.
+
+The **engine** does fetch that URL, and writes the bytes into its own working directory for the
+run. So a registered 200 GB input is read out of Ferrum once per run and lands a second time
+under the engine's work directory: "the data stays where it is" describes registration and
+Ferrum, not the run. Where Ferrum and the engine see the same disk, handing over the path
+instead would avoid that copy; that is not built yet.
 
 What the engine gets depends on how the object is stored:
 
