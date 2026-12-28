@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! WDL executor via Cromwell (Java JAR).
+//! WDL executor: Cromwell (Java JAR) or miniwdl, see [`super::wdl`].
 
 use crate::error::Result;
 use crate::executor::{ProcessHandle, WesRun, WorkflowExecutor};
@@ -42,28 +42,18 @@ impl WorkflowExecutor for CromwellExecutor {
         log_sink: Option<Arc<log_stream::LogSink>>,
     ) -> Result<ProcessHandle> {
         let run_id = run.run_id.clone();
-        let workflow_url = run.workflow_url.clone();
-        let params_path = work_dir.join("inputs.json");
-        let _ = std::fs::write(
-            &params_path,
-            serde_json::to_string_pretty(&run.workflow_params).unwrap_or_else(|_| "{}".to_string()),
-        );
-        let mut cmd = tokio::process::Command::new("java");
-        cmd.args([
-            "-jar",
-            "cromwell.jar",
-            "run",
-            &workflow_url,
-            "--inputs",
-            params_path.to_str().unwrap_or("inputs.json"),
-        ])
-        .current_dir(work_dir)
-        .stdout(std::process::Stdio::piped())
-        .stderr(std::process::Stdio::piped())
-        .kill_on_drop(true);
+        let inputs = super::wdl::write_inputs(work_dir, &run.workflow_params)?;
+        let argv =
+            super::wdl::WdlEngine::from_env()?.command(&run.workflow_url, &inputs, work_dir)?;
+        let mut cmd = tokio::process::Command::new(&argv[0]);
+        cmd.args(&argv[1..])
+            .current_dir(work_dir)
+            .stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::piped())
+            .kill_on_drop(true);
         let mut child = cmd
             .spawn()
-            .map_err(|e| crate::error::WesError::Executor(e.to_string()))?;
+            .map_err(|e| crate::error::WesError::Executor(format!("start {}: {}", argv[0], e)))?;
         if let Some(ref sink) = log_sink {
             log_stream::pipe_child_logs(child.stdout.take(), child.stderr.take(), Arc::clone(sink));
         }

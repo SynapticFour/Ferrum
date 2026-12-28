@@ -121,6 +121,14 @@ impl SlurmExecutor {
         Ok(format!("'{}'", s.replace('\'', "'\\''")))
     }
 
+    /// The WDL line of the job script, every argument quoted.
+    fn wdl_line(engine: &super::wdl::WdlEngine, run: &WesRun, work_dir: &Path) -> Result<String> {
+        let inputs = super::wdl::write_inputs(work_dir, &run.workflow_params)?;
+        let argv = engine.command(&run.workflow_url, &inputs, work_dir)?;
+        let quoted: Result<Vec<_>> = argv.iter().map(|a| Self::posix_quote(a)).collect();
+        Ok(format!("{} 2>&1", quoted?.join(" ")))
+    }
+
     fn write_run_script(work_dir: &Path, run: &WesRun) -> Result<std::path::PathBuf> {
         let script_path = work_dir.join("slurm_run.sh");
         let workflow = Self::posix_quote(&run.workflow_url)?;
@@ -133,9 +141,7 @@ impl SlurmExecutor {
                 let outdir = Self::posix_quote(&work_dir.join("out").display().to_string())?;
                 format!("cwltool --outdir {outdir} {workflow} 2>&1")
             }
-            "wdl" => {
-                format!("java -jar cromwell.jar run {workflow} 2>&1")
-            }
+            "wdl" => Self::wdl_line(&super::wdl::WdlEngine::from_env()?, run, work_dir)?,
             "snakemake" => {
                 format!("snakemake --snakefile {workflow} --cores 1 2>&1")
             }
@@ -325,6 +331,29 @@ mod tests {
     fn posix_quote_wraps_and_escapes() {
         assert_eq!(SlurmExecutor::posix_quote("ok").unwrap(), "'ok'");
         assert_eq!(SlurmExecutor::posix_quote("it's").unwrap(), "'it'\\''s'");
+    }
+
+    #[test]
+    fn a_wdl_job_gets_its_inputs_and_quoted_arguments() {
+        let dir = tempfile::tempdir().unwrap();
+        let run = crate::executor::WesRun {
+            run_id: "r1".into(),
+            workflow_url: "file:///opt/wf/it's.wdl".into(),
+            workflow_type: "WDL".into(),
+            workflow_type_version: "1.0".into(),
+            workflow_params: serde_json::json!({ "w.name": "s1" }),
+            workflow_engine_params: serde_json::Value::Null,
+            work_dir: None,
+            auth_bearer: None,
+        };
+        let engine = crate::executors::wdl::WdlEngine::Miniwdl;
+        let line = SlurmExecutor::wdl_line(&engine, &run, dir.path()).unwrap();
+        assert!(
+            line.starts_with(r"'miniwdl' 'run' '/opt/wf/it'\''s.wdl' '--input' "),
+            "{line}"
+        );
+        let inputs = std::fs::read_to_string(dir.path().join("inputs.json")).unwrap();
+        assert!(inputs.contains("w.name"));
     }
 
     #[test]

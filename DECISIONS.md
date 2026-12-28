@@ -12,6 +12,18 @@ Track important architectural and operational decisions here.
 
 ---
 
+### 2026-12-28 - ADR-046: WDL runs from its original location, with an engine the operator names
+
+- **Status:** Proposed 2026-12-28.
+- **Context:** WES could not run a WDL that imports other files by relative path. The TES launcher downloaded the one file named in `workflow_url` and started Cromwell on the copy, so `../../tasks/x.wdl` pointed nowhere. Published collections are built this way: 81 of the 84 workflows in Theiagen's PHB v5.0.0 use relative imports. The local and Slurm paths had a second problem. They started `java -jar cromwell.jar` inside the run directory, where nothing puts a JAR except a caller's `workflow_attachment`.
+- **Decision:**
+  1. **The engine gets the original URL or path** and follows imports itself. Over TES this applies only to files with a relative import; every other WDL starts exactly as before.
+  2. **The operator names the engine** for local and Slurm runs: `FERRUM_WES_WDL_ENGINE` (`cromwell` or `miniwdl`) and `FERRUM_WES_CROMWELL_JAR`. A run request cannot choose either.
+  3. **The JAR path has to be absolute.** An attachment named `cromwell.jar` can no longer be started as code.
+  4. **Local Cromwell does not ask a registry for image digests.** The TES launcher already did this, and without a network the lookup fails even when the image is present.
+- **Consequences:** Collections run from a URL, or offline from a checkout. Imported files are not covered by `allowed_workflow_sources`; that was already true for `https://` imports. Local WDL runs without `FERRUM_WES_CROMWELL_JAR` are now refused with a clear message. They failed before as well, unless the caller attached a JAR.
+- **Alternatives considered:** **Ferrum resolves imports and builds a bundle** (rejected: a second WDL parser to maintain, and both engines already do this correctly). **Accept a ZIP of the workflow as an attachment** (deferred: useful for clients that cannot publish their files, but it adds archive handling to a public endpoint, and nobody has asked for it). **Switch the default to miniwdl** (rejected: it would change running installations).
+
 ### 2026-12-24 - ADR-045: Quality control in the field is read, not computed
 
 - **Status:** Accepted 2026-12-24. No code change; it fixes what the lean node is for and what a customer who needs more has to ask for.

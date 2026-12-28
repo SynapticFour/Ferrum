@@ -1,5 +1,29 @@
 ## [Unreleased]
 
+### Security
+- **An attachment can no longer become the workflow engine.** Local and Slurm WDL runs
+  started `java -jar cromwell.jar` in the run directory, which is also where a caller's
+  `workflow_attachment` files are written. A file attached as `cromwell.jar` was run as
+  code on the host, past `allowed_workflow_sources`. The JAR now comes from
+  `FERRUM_WES_CROMWELL_JAR` and has to be an absolute path.
+
+### Added
+- **miniwdl as a WDL engine** for local and Slurm runs: `FERRUM_WES_WDL_ENGINE=miniwdl`.
+
+### Fixed
+- **WDL workflows made of several files run.** A relative import such as
+  `import "../../tasks/x.wdl"` failed over TES, because only the one file was downloaded.
+  The engine now gets the original URL or path (ADR-046).
+- **WDL inputs reach Slurm.** `workflow_params` were not passed to Cromwell there.
+- **Local Cromwell runs without a network.** It no longer asks a registry for the digest
+  of images that are already on the node.
+- `docs/WORKFLOWS.md` said WES resolves `drs://` values in WDL inputs. It does not.
+
+### Changed
+- Local and Slurm WDL runs need `FERRUM_WES_CROMWELL_JAR` or
+  `FERRUM_WES_WDL_ENGINE=miniwdl`. Without either the run is refused with a message that
+  names the setting.
+
 ## [0.5.18] - 2026-12-27
 
 ### Changed

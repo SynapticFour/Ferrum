@@ -96,7 +96,9 @@ Ferrum uses **cwltool** (or configured CWL runner). Set `workflow_engine_params`
 
 ---
 
-## WDL (Cromwell)
+## WDL (Cromwell or miniwdl)
+
+Workflows that import other files by relative path work when `workflow_url` points at the original file, over `https://` or as `file:///`. Engine settings, Cromwell versions and an example: [WES-WORKFLOW-ENGINES.md](WES-WORKFLOW-ENGINES.md#wdl-imports-and-engine).
 
 ### Submit via WES API
 
@@ -115,7 +117,7 @@ curl -X POST "https://ferrum.example.com/ga4gh/wes/v1/runs" \
 
 ### DRS inputs
 
-Reference DRS objects in the WDL inputs JSON, e.g. `"input_bam": "drs://host/ga4gh/drs/v1/objects/xyz"`. WES resolves before invoking Cromwell.
+WES passes `drs://` values to the WDL engine unchanged, and Cromwell and miniwdl cannot open them. Give the engine a path or an `https://` URL instead.
 
 ---
 
