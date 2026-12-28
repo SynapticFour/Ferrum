@@ -44,6 +44,7 @@ What the engine gets depends on how the object is stored:
 |---|---|---|
 | Crypt4GH at rest (the default, ADR-041) | `<public base>/api/v1/drs/objects/<id>/stream/<file name>?input_token=…` | `/stream` decrypts server-side. A presigned bucket URL would be node-key ciphertext, which no workflow can read. |
 | Plaintext on S3 or MinIO | a presigned bucket URL | Ferrum stays out of the data path. |
+| Registered as an external URL (`register` with kind `url`) | that URL, unchanged | This node stores none of its bytes, so there is nothing to presign and nothing to stream. Registration keeps no headers for such an object, so nothing of ours is handed over. The URL is re-checked against the same SSRF policy registration used, because here the **engine** does the fetching: a submitter must not be able to point it at an internal address. |
 
 The `input_token` is a capability for **that one object**, and it expires. It is minted only
 after the submitter's own read access has been checked -- the same check DRS `/stream` and an
