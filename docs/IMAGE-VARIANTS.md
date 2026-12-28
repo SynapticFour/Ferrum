@@ -25,6 +25,20 @@ htsget is part of **edge** at compile time; Lab Kit `field-edge` still sets `FER
 
 **Profile `edge` (ADR-043 phase 2):** the **edge** image. `--features edge` is the same build as `--features profile-edge`: DRS, the Ferrum DRS API, Beacon v2 (Outbreak Mode, residency audit, reference data, DRS × Beacon VCF indexing), htsget and Crypt4GH on SQLite. WES, TES, TRS, Passports, cohorts, workspaces and `/admin` answer 404. CI proof: job `profile-edge` in `ci.yml` (`deploy/scripts/ci-profile.sh edge`), with HelixTest `--profile edge` on the fixtures in `profiles/edge/fixtures/`.
 
+## Which images can run a workflow
+
+Serving the WES API and being able to run a workflow are different things. Only **compute** and
+**wes** are built on `runtime-compute`: Debian with an OpenJDK 17 JRE and Nextflow, so
+`FERRUM_WES_EXECUTOR=local` can run a Nextflow workflow inside the container. Every other
+variant, **`full` and `full-infra` included**, is distroless static: no shell, no JRE, no
+Nextflow, no Python. WES there can only hand runs to TES.
+
+No published image contains a WDL engine. `FERRUM_WES_WDL_ENGINE=miniwdl` needs miniwdl on the
+`PATH`, and `cromwell` needs a JAR at `FERRUM_WES_CROMWELL_JAR`; neither is in any image, so a
+WDL run needs one mounted in or an image of your own. Found on 2026-12-28 by building from the
+tag because `full-infra` had no miniwdl
+([evidence](evidence/2026-12-28-theiagen-workflows-on-v0.5.19/README.md)).
+
 **Single-standard images (ADR-044):** `trs`, `beacon`, `htsget`, `wes` and `tes`, built with `--no-default-features --features profile-<name>`, tags `:<tag>-<name>`. Each serves one GA4GH standard and answers 404 on the others; trs, beacon, wes and tes contain no DRS, htsget contains DRS as its object store. `wes` uses the `runtime-compute` stage (JRE and Nextflow) like `compute`. Configuration, Compose examples and `ferrum beacon-index`: [BUILDING-BLOCKS.md](BUILDING-BLOCKS.md). CI proof: matrix job `profile-standard` in `ci.yml`.
 
 ## Local / custom architecture

@@ -32,7 +32,7 @@ Consult local counsel. Common themes:
 - Append-only **residency audit** (`GET /api/v1/audit/residency`)
 - **Crypt4GH** encryption at rest (optional on ingest)
 - **Edge operator accounts** with role-scoped visas (collector / analyst / sync)
-- **Offline-first** operation without mandatory cloud dependency
+- **Offline-first** operation without mandatory cloud dependency -- shape-specific and **not verified end to end**; see [DEPLOYMENT-SHAPES.md](DEPLOYMENT-SHAPES.md)
 - **Backup/restore** CLI for disaster recovery ([FIELD-OPS.md](FIELD-OPS.md))
 
 ## What Ferrum does not provide
