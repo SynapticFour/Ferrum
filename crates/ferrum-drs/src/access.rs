@@ -279,6 +279,31 @@ fn object_id_from_uri_path(path: &str) -> &str {
     path.rsplit('/').next().unwrap_or(path)
 }
 
+/// A file name reduced to something safe as the last segment of a URL path.
+///
+/// Names come from uploads, so they can hold slashes, `..`, spaces, control characters or
+/// anything else a filesystem allowed. Only the final component is kept, and only
+/// characters that need no escaping; everything else becomes `_`. An empty result means
+/// no segment is added at all rather than an empty one.
+fn safe_last_segment(name: &str) -> String {
+    let last = name.rsplit(['/', '\\']).next().unwrap_or(name);
+    if last == "." || last == ".." {
+        return String::new();
+    }
+    last.chars()
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_') {
+                c
+            } else {
+                '_'
+            }
+        })
+        .take(128)
+        .collect::<String>()
+        .trim_matches('_')
+        .to_string()
+}
+
 /// A `drs://` workflow input, turned into a URL the engine fetches itself.
 ///
 /// Reuses `check_object_byte_access` -- the check DRS `/stream` and an htsget ticket
@@ -327,6 +352,14 @@ impl ferrum_core::WorkflowInputResolver for AppState {
             .await
             .map_err(|e| internal(anyhow::anyhow!(e.to_string())))?
             .ok_or_else(|| E::NoShareableUrl(format!("object {canonical} has no stored bytes")))?;
+        // Only for the file name the engine will see; a missing name is not an error.
+        let object_name = self
+            .repo
+            .get_object(&canonical, false)
+            .await
+            .ok()
+            .flatten()
+            .and_then(|o| o.name);
 
         let expires_at =
             OffsetDateTime::now_utc() + time::Duration::seconds(WORKFLOW_INPUT_URL_TTL_SECS);
@@ -369,10 +402,26 @@ impl ferrum_core::WorkflowInputResolver for AppState {
             expires_at.unix_timestamp(),
         )
         .map_err(|e| E::NoShareableUrl(e.to_string()))?;
+        // The address this node is actually reached at, not an assumed https:// one. A
+        // node served over plain HTTP, or behind a proxy on another host or port, used to
+        // get a link no engine could open.
+        let base = self
+            .public_base_url
+            .clone()
+            .unwrap_or_else(|| format!("https://{}", self.repo.hostname()));
+        let base = base.trim_end_matches('/');
+        // The last path segment becomes the engine's file name, and a step that keys on
+        // ".fastq.gz" or ".bam" needs to see it. `/stream` alone named every input
+        // "stream". The handler ignores this segment; it exists for the name.
+        let name_segment = object_name
+            .as_deref()
+            .map(safe_last_segment)
+            .filter(|n| !n.is_empty())
+            .map(|n| format!("/{n}"))
+            .unwrap_or_default();
         Ok(ferrum_core::ResolvedWorkflowInput {
             url: format!(
-                "https://{}/api/v1/drs/objects/{canonical}/stream?{}={token}",
-                self.repo.hostname(),
+                "{base}/api/v1/drs/objects/{canonical}/stream{name_segment}?{}={token}",
                 crate::input_token::QUERY_PARAM
             ),
             expires_at: Some(expires_at.wire_rfc3339()),
@@ -401,5 +450,59 @@ impl ferrum_core::ObjectByteAccess for AppState {
                 e.to_string()
             ))),
         }
+    }
+}
+
+#[cfg(test)]
+mod workflow_input_url_tests {
+    use super::{object_id_from_uri_path, safe_last_segment};
+
+    #[test]
+    fn the_file_name_keeps_the_extension_a_workflow_step_looks_for() {
+        assert_eq!(safe_last_segment("sample01.fastq.gz"), "sample01.fastq.gz");
+        assert_eq!(safe_last_segment("reads.bam"), "reads.bam");
+    }
+
+    #[test]
+    fn a_name_cannot_add_path_segments_or_climb_out() {
+        // Names come from uploads. Only the last component survives, and a bare
+        // dot-segment yields nothing rather than something that walks the path.
+        assert_eq!(safe_last_segment("a/b/c.vcf"), "c.vcf");
+        assert_eq!(safe_last_segment("../../etc/passwd"), "passwd");
+        assert_eq!(safe_last_segment(".."), "");
+        assert_eq!(safe_last_segment("."), "");
+        assert_eq!(safe_last_segment("dir/"), "");
+    }
+
+    #[test]
+    fn anything_that_would_need_escaping_becomes_an_underscore() {
+        assert_eq!(safe_last_segment("my sample (1).bam"), "my_sample__1_.bam");
+        assert_eq!(safe_last_segment("a?b=c#d.vcf"), "a_b_c_d.vcf");
+        assert_eq!(safe_last_segment("tab\there.txt"), "tab_here.txt");
+    }
+
+    #[test]
+    fn an_empty_or_unusable_name_adds_no_segment() {
+        // The caller drops an empty segment rather than appending a bare slash.
+        assert_eq!(safe_last_segment(""), "");
+        assert_eq!(safe_last_segment("???"), "");
+    }
+
+    #[test]
+    fn a_very_long_name_is_bounded() {
+        let long = format!("{}.bam", "x".repeat(500));
+        assert!(safe_last_segment(&long).len() <= 128);
+    }
+
+    #[test]
+    fn both_documented_uri_shapes_name_the_same_object() {
+        // docs/WORKFLOWS.md shows the long form; the provenance extractor has always
+        // taken the last segment, so a resolver that accepted only one would disagree
+        // with the provenance edges written for the same run.
+        assert_eq!(object_id_from_uri_path("sample01"), "sample01");
+        assert_eq!(
+            object_id_from_uri_path("ga4gh/drs/v1/objects/sample01"),
+            "sample01"
+        );
     }
 }

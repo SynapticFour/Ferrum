@@ -13,6 +13,21 @@
   are refused and the refusal names the setting.
 
 ### Fixed
+- **A stream that ends early no longer looks like a complete object.** `/stream` sends its
+  status before the body and ran its producer in a detached task whose failure was only
+  logged, so a decryption error, a storage read error or a read timeout ended the response
+  cleanly with HTTP 200. One flipped bit in a stored Crypt4GH object delivered 131,072 of
+  324,003 bytes and reported success; a workflow would have analysed that truncated genome.
+  The failure now travels the body's own channel, so the response is aborted and a client
+  sees a truncated message. All three streaming paths were affected.
+- A workflow input link is built from `FERRUM_PUBLIC_BASE_URL` (falling back to
+  `https://<drs hostname>`) instead of an assumed `https://`, so a node served over plain
+  HTTP or behind a proxy hands the engine a URL that resolves.
+- A workflow input link ends in the object's file name, so a step that keys on `.fastq.gz`
+  or `.bam` sees it; every input used to be called `stream`.
+- A Crypt4GH decryption failure no longer writes about 290 kB of decimal numbers to the
+  log: the upstream error prints the offending block with `{:?}`, and that rendering is now
+  capped.
 - A `drs://` input that cannot be resolved now refuses the run, naming the URI and the
   reason, instead of reaching the engine as a string it cannot open and failing there with a
   message about a file name.

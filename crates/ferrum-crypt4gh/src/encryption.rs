@@ -435,6 +435,21 @@ impl DecryptingReader {
     }
 }
 
+/// The upstream error, rendered short enough to log.
+///
+/// `crypt4gh`'s own Display prints the offending block with `{:?}` -- `#[error("Could not
+/// decrypt block: {0:?}, {1:?}")]` -- so one failed 64 KiB segment rendered about 290 kB
+/// of decimal numbers, and every decryption failure wrote that to the log. The bytes say
+/// nothing a reader can act on: which segment failed and why is in the variant name.
+/// Found 2026-12-28 while flipping a bit in a stored object.
+fn brief_error(full: &str) -> String {
+    const MAX: usize = 200;
+    match full.char_indices().nth(MAX) {
+        None => full.to_string(),
+        Some((cut, _)) => format!("{}… ({} more characters)", &full[..cut], full.len() - cut),
+    }
+}
+
 impl std::io::Read for DecryptingReader {
     fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
         let n = std::io::Read::read(&mut self.pipe, buf)?;
@@ -442,7 +457,10 @@ impl std::io::Read for DecryptingReader {
             if let Some(worker) = self.worker.take() {
                 return match worker.join() {
                     Ok(Ok(())) => Ok(0),
-                    Ok(Err(e)) => Err(std::io::Error::other(format!("crypt4gh decrypt: {e}"))),
+                    Ok(Err(e)) => Err(std::io::Error::other(format!(
+                        "crypt4gh decrypt: {}",
+                        brief_error(&e)
+                    ))),
                     Err(_) => Err(std::io::Error::other("crypt4gh decrypt thread panicked")),
                 };
             }
@@ -578,4 +596,42 @@ pub fn parse_hub_public_key(value: &str) -> Result<Vec<u8>> {
     let tmp = tempfile::NamedTempFile::new().map_err(Crypt4GHError::Io)?;
     std::fs::write(tmp.path(), &raw).map_err(Crypt4GHError::Io)?;
     get_public_key(tmp.path().to_path_buf()).map_err(Crypt4GHError::Crypto)
+}
+
+#[cfg(test)]
+mod brief_error_tests {
+    use super::brief_error;
+
+    #[test]
+    fn a_long_upstream_error_is_cut_and_says_so() {
+        // What the upstream Display produces for a failed 64 KiB segment: the block as
+        // decimal numbers. Roughly 290 kB reached the log for every decryption failure.
+        let block = (0..65_536u32)
+            .map(|i| (i % 251).to_string())
+            .collect::<Vec<_>>()
+            .join(", ");
+        let full = format!("Could not decrypt block: [{block}], [1, 2, 3]");
+        assert!(full.len() > 200_000, "the fixture must be the big one");
+        let short = brief_error(&full);
+        assert!(short.len() < 400, "still {} characters", short.len());
+        assert!(
+            short.contains("Could not decrypt block"),
+            "the cause survives"
+        );
+        assert!(short.contains("more characters"), "and the cut is stated");
+    }
+
+    #[test]
+    fn a_short_error_is_passed_through_unchanged() {
+        // Cutting everything would hide the errors worth reading.
+        let full = "No header packet could be decrypted";
+        assert_eq!(brief_error(full), full);
+    }
+
+    #[test]
+    fn it_does_not_split_a_character_in_half() {
+        let full = "ä".repeat(500);
+        let short = brief_error(&full);
+        assert!(short.starts_with(&"ä".repeat(200)));
+    }
 }

@@ -42,7 +42,7 @@ What the engine gets depends on how the object is stored:
 
 | Stored | The engine receives | Why |
 |---|---|---|
-| Crypt4GH at rest (the default, ADR-041) | `https://<host>/api/v1/drs/objects/<id>/stream?input_token=…` | `/stream` decrypts server-side. A presigned bucket URL would be node-key ciphertext, which no workflow can read. |
+| Crypt4GH at rest (the default, ADR-041) | `<public base>/api/v1/drs/objects/<id>/stream/<file name>?input_token=…` | `/stream` decrypts server-side. A presigned bucket URL would be node-key ciphertext, which no workflow can read. |
 | Plaintext on S3 or MinIO | a presigned bucket URL | Ferrum stays out of the data path. |
 
 The `input_token` is a capability for **that one object**, and it expires. It is minted only
@@ -53,6 +53,18 @@ not a Passport and cannot be used as one.
 Two things follow. A URL carrying a capability reaches logs like any URL, so treat run logs
 accordingly. And a `drs://` that cannot be resolved **refuses the run**, naming the URI and
 the reason, rather than reaching the engine as a string it cannot open.
+
+The base is `FERRUM_PUBLIC_BASE_URL`, falling back to `https://<drs hostname>` -- so a
+node served over plain HTTP, or behind a proxy on another host or port, hands out a URL
+that actually resolves. The last path segment is the object's own file name, because an
+engine takes the file name from the URL and a step that keys on `.fastq.gz` or `.bam`
+would otherwise see every input called `stream`. The name is sanitised to one path
+segment; `/stream` without it still works.
+
+A stream that ends early is visible as a failure rather than a short success: a
+decryption error, a storage read error or a read timeout aborts the response body, so a
+client sees a truncated message. Before 2026-12-28 these ended the body cleanly with
+HTTP 200 and a caller kept a prefix believing it was the object.
 
 **Setup.** Set `drs.workflow_input_secret` (env `FERRUM_DRS__WORKFLOW_INPUT_SECRET`, or
 `file:///path` for a Docker or Kubernetes secret). Do **not** reuse `auth.jwt_secret`: a

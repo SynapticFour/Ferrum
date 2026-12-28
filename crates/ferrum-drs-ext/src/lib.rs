@@ -244,6 +244,27 @@ pub fn routers(state: AppState) -> ferrum_core::ServiceRouters {
                 StreamResult(get_object_stream(s, p, q, h, auth).await)
             }),
         )
+        // The same stream, with the object's file name as the last path segment. A
+        // workflow engine takes the file name from the URL, and `/stream` alone named
+        // every input "stream" -- a step that keys on ".fastq.gz" or ".bam" sees the
+        // wrong thing. The segment is ignored here; it exists so the name is in the URL.
+        .route(
+            "/objects/:object_id/stream/:file_name",
+            get(
+                |s,
+                 axum::extract::Path((object_id, _file_name)): axum::extract::Path<(
+                    String,
+                    String,
+                )>,
+                 q,
+                 h,
+                 auth| async move {
+                    StreamResult(
+                        get_object_stream(s, axum::extract::Path(object_id), q, h, auth).await,
+                    )
+                },
+            ),
+        )
         .route(
             "/objects/:object_id/contents",
             get(|s, p, q, h, auth| async move {

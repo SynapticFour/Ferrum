@@ -53,6 +53,7 @@ impl AppState {
             background_gate: None,
             ingest_require_auth: false,
             require_passport_for_bytes: false,
+            public_base_url: None,
             workflow_input_secret: None,
             metadata_store_enabled: false,
             pipeline: PipelineConfig::default(),
@@ -93,6 +94,11 @@ pub struct AppState {
     pub ingest_require_auth: bool,
     /// When true, `/stream` and `/access/*` require a Passport even for unbound objects (ADR-030).
     pub require_passport_for_bytes: bool,
+    /// Base URL this node is reached at from outside, without a trailing slash
+    /// (`FERRUM_PUBLIC_BASE_URL`, else `https://<drs hostname>`). A workflow input link
+    /// is built from this: a node served over plain HTTP, or behind a proxy on another
+    /// host or port, would otherwise hand the engine an `https://` URL it cannot open.
+    pub public_base_url: Option<String>,
     /// Signs and checks the short-lived per-object capability a workflow engine carries
     /// for a `drs://` input (ADR-047, `drs.workflow_input_secret`). Unset, `drs://`
     /// inputs are refused; a capability is never accepted without it.

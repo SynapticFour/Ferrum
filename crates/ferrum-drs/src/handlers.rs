@@ -20,7 +20,6 @@ use ferrum_crypt4gh::{
     recipient_keys_from_pubkey, stream_decrypt, stream_reencrypt, KeyStore, LocalKeyStore,
 };
 use ferrum_storage::{ObjectStorage, TransferDirection};
-use futures_util::stream::StreamExt;
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
 use std::collections::HashSet;
@@ -642,12 +641,30 @@ pub async fn get_object_view(
     Ok(res)
 }
 
+/// One piece of a response body, or the failure that ended it.
+///
+/// An `Err` reaches hyper, which abandons the body without writing the terminating chunk,
+/// so the client sees a truncated message instead of a complete one. That distinction is
+/// the whole reason this is a `Result`: all three streaming paths used to map every item
+/// to `Ok`, run the producer in a detached task, and merely log its failure -- so a
+/// decryption error, a storage read error and a read timeout each ended the response with
+/// a clean HTTP 200. A caller received a prefix of the object and no way to tell. On
+/// 2026-12-28 a single flipped bit in an encrypted object delivered 131,072 of 324,003
+/// bytes and reported success; a workflow would have analysed that truncated genome.
+type StreamItem = std::result::Result<Bytes, std::io::Error>;
+
+/// The failure a client must be able to see. Nothing about the cause: a caller learns
+/// that the object did not arrive whole, and the server logs why.
+fn truncated(reason: &'static str) -> std::io::Error {
+    std::io::Error::other(format!("object stream ended early: {reason}"))
+}
+
 /// AsyncWrite adapter: decrypted Crypt4GH bytes into a bounded channel for HTTP streaming.
 ///
 /// Lesson 4: bounded channels provide backpressure and prevent OOM on slow/dead clients.
 /// Source: production postmortems (OOM due to unbounded buffering) + Tokio mpsc bounded design.
 struct BoundedBodyWriter {
-    tx: mpsc::Sender<Bytes>,
+    tx: mpsc::Sender<StreamItem>,
     pending_send: Option<PendingSendFut>,
     pending_timeout: Option<Pin<Box<tokio::time::Sleep>>>,
     pending_len: usize,
@@ -658,7 +675,7 @@ struct BoundedBodyWriter {
 
 type PendingSendFut = Pin<
     Box<
-        dyn Future<Output = std::result::Result<(), mpsc::error::SendError<Bytes>>>
+        dyn Future<Output = std::result::Result<(), mpsc::error::SendError<StreamItem>>>
             + Send
             + 'static,
     >,
@@ -682,7 +699,7 @@ impl AsyncWrite for BoundedBodyWriter {
             let chunk = Bytes::copy_from_slice(buf);
             this.pending_len = buf.len();
             let tx = this.tx.clone();
-            this.pending_send = Some(Box::pin(async move { tx.send(chunk).await }));
+            this.pending_send = Some(Box::pin(async move { tx.send(Ok(chunk)).await }));
             this.pending_timeout = Some(Box::pin(tokio::time::sleep(this.send_timeout)));
         }
 
@@ -1113,7 +1130,7 @@ pub async fn get_object_stream(
         const READ_CHUNK: usize = 64 * 1024;
         const STORAGE_READ_TIMEOUT: Duration = Duration::from_secs(120);
 
-        let (tx, rx) = mpsc::channel::<Bytes>(STORAGE_TO_HTTP_CAP);
+        let (tx, rx) = mpsc::channel::<StreamItem>(STORAGE_TO_HTTP_CAP);
         let bytes_from_storage = Arc::new(AtomicU64::new(0));
         let bytes_counter = bytes_from_storage.clone();
         let oid_plain = canonical.clone();
@@ -1153,10 +1170,14 @@ pub async fn get_object_stream(
                     Ok(Ok(n)) => n,
                     Ok(Err(e)) => {
                         tracing::error!(error = %e, "plaintext stream read from storage failed");
+                        // Tell the client, do not just stop: a bare break ends the body
+                        // cleanly and the caller keeps a prefix believing it is the object.
+                        let _ = tx.send(Err(truncated("read from storage failed"))).await;
                         break;
                     }
                     Err(_) => {
                         tracing::error!("plaintext stream read from storage timed out");
+                        let _ = tx.send(Err(truncated("read from storage timed out"))).await;
                         break;
                     }
                 };
@@ -1166,7 +1187,12 @@ pub async fn get_object_stream(
                 }
                 sent += take as u64;
                 bytes_counter.fetch_add(take as u64, Ordering::Relaxed);
-                if tx.send(Bytes::copy_from_slice(&buf[..take])).await.is_err() {
+                if tx
+                    .send(Ok(Bytes::copy_from_slice(&buf[..take])))
+                    .await
+                    .is_err()
+                {
+                    // The receiver is gone: the client hung up. Nothing to report to.
                     break;
                 }
             }
@@ -1189,7 +1215,7 @@ pub async fn get_object_stream(
             );
         });
 
-        let stream = ReceiverStream::new(rx).map(Ok::<_, std::io::Error>);
+        let stream = ReceiverStream::new(rx);
         let body = Body::from_stream(stream);
         let mut builder = Response::builder().status(if is_partial {
             StatusCode::PARTIAL_CONTENT
@@ -1273,7 +1299,11 @@ pub async fn get_object_stream(
     const CLIENT_SEND_TIMEOUT: Duration = Duration::from_secs(30);
     const DECRYPT_TO_HTTP_CHANNEL_CAPACITY: usize = 4;
 
-    let (tx, rx) = mpsc::channel::<Bytes>(DECRYPT_TO_HTTP_CHANNEL_CAPACITY);
+    let (tx, rx) = mpsc::channel::<StreamItem>(DECRYPT_TO_HTTP_CHANNEL_CAPACITY);
+    // The writer's own sender is dropped inside stream_decrypt, so the task keeps a clone:
+    // a failure then travels the same channel, in order, behind the bytes already sent.
+    // A flag set after the fact would race the receiver reaching end-of-stream.
+    let tx_fail = tx.clone();
     let bytes_to_client = Arc::new(AtomicU64::new(0));
     let bytes_counter = bytes_to_client.clone();
     let writer = BoundedBodyWriter {
@@ -1298,10 +1328,11 @@ pub async fn get_object_stream(
         );
         if let Err(e) = r {
             tracing::error!(object_id = %oid_for_log, error = %e, "Crypt4GH stream_decrypt failed");
+            let _ = tx_fail.send(Err(truncated("decryption failed"))).await;
         }
     });
 
-    let stream = ReceiverStream::new(rx).map(Ok::<_, std::io::Error>);
+    let stream = ReceiverStream::new(rx);
     let body = Body::from_stream(stream);
     Response::builder()
         .status(StatusCode::OK)
@@ -1378,7 +1409,9 @@ async fn stream_crypt4gh_rewrap(
 
     const CLIENT_SEND_TIMEOUT: Duration = Duration::from_secs(30);
     const DECRYPT_TO_HTTP_CHANNEL_CAPACITY: usize = 4;
-    let (tx, rx) = mpsc::channel::<Bytes>(DECRYPT_TO_HTTP_CHANNEL_CAPACITY);
+    let (tx, rx) = mpsc::channel::<StreamItem>(DECRYPT_TO_HTTP_CHANNEL_CAPACITY);
+    // As on the decrypt path: the task's own sender carries the failure after the bytes.
+    let tx_fail = tx.clone();
     let bytes_to_client = Arc::new(AtomicU64::new(0));
     let bytes_counter = bytes_to_client.clone();
     let writer = BoundedBodyWriter {
@@ -1403,9 +1436,10 @@ async fn stream_crypt4gh_rewrap(
         );
         if let Err(e) = r {
             tracing::error!(object_id = %oid_for_log, error = %e, "Crypt4GH rewrap failed");
+            let _ = tx_fail.send(Err(truncated("re-encryption failed"))).await;
         }
     });
-    let stream = ReceiverStream::new(rx).map(Ok::<_, std::io::Error>);
+    let stream = ReceiverStream::new(rx);
     let body = Body::from_stream(stream);
     Response::builder()
         .status(StatusCode::OK)

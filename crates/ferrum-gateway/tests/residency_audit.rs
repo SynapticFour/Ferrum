@@ -73,32 +73,15 @@ async fn test_upload_writes_data_uploaded_event() {
     let tmp = tempfile::tempdir().unwrap();
     let storage = Arc::new(LocalStorage::new(tmp.path()).unwrap());
     let state = AppState {
-        repo: Arc::new(DrsRepo::new(fp.clone(), "localhost".into())),
         storage: Some(storage as Arc<dyn ObjectStorage>),
-        s3_presigner: None,
-        provenance_store: None,
         // ADR-041 default: uploads are encrypted to the node key.
         crypt4gh_key_dir: Some({
             let dir = tmp.path().join(".crypt4gh-keys");
             ferrum_crypt4gh::generate_node_keypair(&dir, "node").expect("node key");
             dir
         }),
-        crypt4gh_master_key_id: "node".into(),
-        crypt4gh_decrypt_stream: false,
-        ingest: Default::default(),
-        object_storage_backend: "local".into(),
-        bandwidth: None,
-        transfer_queue: None,
         residency_audit: Some(audit.clone()),
-        denied_audit: None,
-        background_gate: None,
-        ingest_require_auth: false,
-        require_passport_for_bytes: false,
-        workflow_input_secret: None,
-        metadata_store_enabled: false,
-        pipeline: ferrum_core::PipelineConfig::default(),
-        object_events: Default::default(),
-        access_policies: Default::default(),
+        ..AppState::for_tests(Arc::new(DrsRepo::new(fp.clone(), "localhost".into())))
     };
     process_upload_from_parts(
         Arc::new(state),
