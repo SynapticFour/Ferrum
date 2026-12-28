@@ -58,6 +58,7 @@ fn enabled_state(pool: FerrumPool) -> AppState {
         background_gate: None,
         ingest_require_auth: false,
         require_passport_for_bytes: false,
+        workflow_input_secret: None,
         metadata_store_enabled: true,
         pipeline: Default::default(),
         object_events: Default::default(),

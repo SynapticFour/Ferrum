@@ -2154,6 +2154,7 @@ dependencies = [
  "flate2",
  "futures-util",
  "hex",
+ "hmac",
  "http 1.6.0",
  "md5",
  "reqwest",

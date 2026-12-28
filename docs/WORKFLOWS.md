@@ -34,7 +34,30 @@ Use the **Workflows** tab: paste workflow URL (or upload), set params, optional 
 
 ### DRS inputs
 
-Use `drs://` URIs in `workflow_params` or in the workflow. Ferrum WES resolves them to access URLs (or local paths when using a shared filesystem):
+Use `drs://` URIs in `workflow_params`. On submission Ferrum WES replaces each one with a
+URL the engine fetches itself (ADR-047). Nothing is pre-downloaded, so this works the same
+for a local engine, Slurm and TES.
+
+What the engine gets depends on how the object is stored:
+
+| Stored | The engine receives | Why |
+|---|---|---|
+| Crypt4GH at rest (the default, ADR-041) | `https://<host>/api/v1/drs/objects/<id>/stream?input_token=…` | `/stream` decrypts server-side. A presigned bucket URL would be node-key ciphertext, which no workflow can read. |
+| Plaintext on S3 or MinIO | a presigned bucket URL | Ferrum stays out of the data path. |
+
+The `input_token` is a capability for **that one object**, and it expires. It is minted only
+after the submitter's own read access has been checked -- the same check DRS `/stream` and an
+htsget ticket pass -- so a workflow input cannot read what its submitter cannot read. It is
+not a Passport and cannot be used as one.
+
+Two things follow. A URL carrying a capability reaches logs like any URL, so treat run logs
+accordingly. And a `drs://` that cannot be resolved **refuses the run**, naming the URI and
+the reason, rather than reaching the engine as a string it cannot open.
+
+**Setup.** Set `drs.workflow_input_secret` (env `FERRUM_DRS__WORKFLOW_INPUT_SECRET`, or
+`file:///path` for a Docker or Kubernetes secret). Do **not** reuse `auth.jwt_secret`: a
+token signed with the secret this node validates incoming Passports with would be accepted
+as a Passport. Unset, a `drs://` input is refused and the refusal names this setting:
 
 ```json
 {
@@ -88,7 +111,7 @@ curl -X POST "https://ferrum.example.com/ga4gh/wes/v1/runs" \
 
 ### DRS integration
 
-Use `location: "drs://host/ga4gh/drs/v1/objects/{id}"` in workflow params. WES resolves to a staged file or URL for the engine (e.g. cwltool).
+Use `location: "drs://host/ga4gh/drs/v1/objects/{id}"` in workflow params. WES replaces it with a fetchable URL on submission (ADR-047); nothing is staged, so cwltool downloads it itself.
 
 ### Engine
 
@@ -117,7 +140,10 @@ curl -X POST "https://ferrum.example.com/ga4gh/wes/v1/runs" \
 
 ### DRS inputs
 
-WES passes `drs://` values to the WDL engine unchanged, and Cromwell and miniwdl cannot open them. Give the engine a path or an `https://` URL instead.
+`drs://` values in `workflow_params` are resolved before Cromwell or miniwdl starts, like
+every other engine (ADR-047), so a WDL workflow reads stored objects directly. Until
+2026-12-28 they reached the engine unchanged and neither could open them; that is fixed, and
+`docs/WORKFLOWS.md` describes what the engine receives.
 
 ---
 

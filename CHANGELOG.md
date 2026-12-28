@@ -1,5 +1,25 @@
 ## [Unreleased]
 
+### Added
+- WES resolves `drs://` URIs in `workflow_params` to URLs a workflow engine fetches itself,
+  under the submitter's own read access (ADR-047). The documentation had promised this for
+  Nextflow, CWL, Snakemake and WDL; no code did it, so a workflow could not read the objects
+  stored beside it. Crypt4GH objects (the default, ADR-041) go through `/stream`, which
+  decrypts server-side; a plaintext object on S3 or MinIO gets a presigned URL so Ferrum
+  stays out of the data path.
+- `drs.workflow_input_secret` signs the short-lived per-object capability a workflow engine
+  carries. It must not be `auth.jwt_secret`: a token signed with the secret this node
+  validates incoming Passports with would be accepted as a Passport. Unset, `drs://` inputs
+  are refused and the refusal names the setting.
+
+### Fixed
+- A `drs://` input that cannot be resolved now refuses the run, naming the URI and the
+  reason, instead of reaching the engine as a string it cannot open and failing there with a
+  message about a file name.
+- Standalone `ferrum-wes` builds again: `main.rs` passed one argument too many to
+  `routers()`, so `cargo build -p ferrum-wes` failed on `main` while the gateway was fine.
+
+
 ### Security
 - **An attachment can no longer become the workflow engine.** Local and Slurm WDL runs
   started `java -jar cromwell.jar` in the run directory, which is also where a caller's

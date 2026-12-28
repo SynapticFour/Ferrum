@@ -136,6 +136,7 @@ async fn workspace_drs_state() -> (AppState, tempfile::TempDir) {
         background_gate: None,
         ingest_require_auth: false,
         require_passport_for_bytes: false,
+        workflow_input_secret: None,
         metadata_store_enabled: false,
         pipeline: ferrum_core::PipelineConfig::default(),
         object_events: Default::default(),

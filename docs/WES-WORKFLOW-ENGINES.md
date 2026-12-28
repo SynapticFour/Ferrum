@@ -45,7 +45,7 @@ Limits:
 
 - `allowed_workflow_sources` checks `workflow_url` only. Imported files are fetched by the engine and are not checked. List sources you trust as a whole.
 - TES tasks cannot read `file:` URLs.
-- `drs://` values in the inputs are passed to the engine unchanged, and neither engine can open them. Use a path or an `https://` URL.
+- `drs://` values in the inputs are resolved to fetchable URLs before the engine starts (ADR-047); a `drs://` inside the workflow text is not, because Ferrum does not rewrite a workflow.
 
 ### Choosing the engine (local and Slurm)
 
@@ -115,7 +115,7 @@ For **Docker / Podman TES** (long runs, scratch space, nested engines), see **[T
 
 | Topic | Status |
 |-------|--------|
-| **Nextflow + DRS URI inputs** | WES resolves **`drs://`** for workflow inputs when using the DRS client path; align **TES** mounts with engine expectations (see TES doc). |
+| **Nextflow + DRS URI inputs** | WES resolves **`drs://`** in `workflow_params` to a fetchable URL on submission, under the submitter's own read access (ADR-047); align **TES** mounts with engine expectations (see TES doc). |
 | **Custom Nextflow images / JVM flags** | Default TES path uses **public** images; per-run **`container_image`** / arbitrary TES JSON is still a product gap — use custom TES clients or extend Ferrum when needed. |
 | **WDL / nested Docker** | Opt-in **`FERRUM_WES_TES_WDL_BASH_LAUNCH`**, **`FERRUM_WES_TES_WORK_HOST_PREFIX`**, and TES **`FERRUM_TES_DOCKER_*`** env vars (see [TES-DOCKER-BACKEND.md](TES-DOCKER-BACKEND.md)). |
 

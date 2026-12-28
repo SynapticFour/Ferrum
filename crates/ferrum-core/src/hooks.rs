@@ -164,6 +164,56 @@ pub trait ObjectByteAccess: Send + Sync {
     ) -> Result<(), AccessDenied>;
 }
 
+/// A `drs://` workflow input, resolved to something a workflow engine can open.
+#[derive(Debug, Clone)]
+pub struct ResolvedWorkflowInput {
+    /// URL the engine fetches. Short-lived where the backend can presign.
+    pub url: String,
+    /// RFC3339 expiry of `url`, when it has one.
+    pub expires_at: Option<String>,
+}
+
+/// Why a `drs://` workflow input could not be turned into a URL.
+#[derive(Debug)]
+pub enum ResolveInputError {
+    /// Not a `drs://` URI, or its host is not this node. Resolving a foreign DRS needs
+    /// an outbound client with its own credentials and an allowlist of hosts; until that
+    /// exists this is refused rather than passed through (ADR-047).
+    NotThisHost(String),
+    /// No object of that id here.
+    NotFound(String),
+    /// The submitter may not read these bytes. Carries the same refusal DRS and htsget
+    /// give, because it comes from the same check.
+    Denied(AccessDenied),
+    /// Nothing safe to hand over. The stored access method is deliberately NOT used as a
+    /// fallback -- its `headers` can carry an Authorization, and that credential would
+    /// end up in the engine's configuration, its logs and its container.
+    NoShareableUrl(String),
+}
+
+/// Turns a `drs://` URI in `workflow_params` into a URL an engine can open, under the
+/// submitter's own authorization.
+///
+/// The documentation promised this for Nextflow, CWL, Snakemake and WDL; no code did it,
+/// and WDL's own page said plainly that `drs://` reached Cromwell and miniwdl unchanged.
+/// So a workflow could not read the objects stored beside it.
+///
+/// The authorization is the point. Without it, naming an object id in `workflow_params`
+/// would have Ferrum fetch bytes for a caller who may not read them -- so this resolves
+/// through `ObjectByteAccess`, the same check DRS `/stream` and an htsget ticket pass.
+/// One policy, now three doors.
+#[async_trait]
+pub trait WorkflowInputResolver: Send + Sync {
+    /// `run_id` is recorded in the capability a Crypt4GH object's URL carries, so a
+    /// stream opened by an engine can be traced back to the run that asked for it.
+    async fn resolve_drs_uri(
+        &self,
+        uri: &str,
+        run_id: &str,
+        auth: Option<&crate::AuthClaims>,
+    ) -> std::result::Result<ResolvedWorkflowInput, ResolveInputError>;
+}
+
 /// Registered access policies, checked in order; the first refusal wins.
 #[derive(Clone, Default)]
 pub struct AccessPolicies(Vec<Arc<dyn AccessPolicy>>);

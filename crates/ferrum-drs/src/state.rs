@@ -48,6 +48,10 @@ pub struct AppState {
     pub ingest_require_auth: bool,
     /// When true, `/stream` and `/access/*` require a Passport even for unbound objects (ADR-030).
     pub require_passport_for_bytes: bool,
+    /// Signs and checks the short-lived per-object capability a workflow engine carries
+    /// for a `drs://` input (ADR-047, `drs.workflow_input_secret`). Unset, `drs://`
+    /// inputs are refused; a capability is never accepted without it.
+    pub workflow_input_secret: Option<String>,
     /// When true, `/api/v1/metadata/*` is enabled (set by gateway from `[metadata_store]`).
     pub metadata_store_enabled: bool,
     /// Post-ingest QC / htsget automation (Phase 5).

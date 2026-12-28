@@ -41,9 +41,13 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         None,
         None,
         vec![],
-        None,
+        // run_access: standalone grants no workspace roles and checks no ADS binding.
         None,
         ferrum_core::RunHooks::new(),
+        // workflow_input_resolver: standalone has no DRS state, so a drs:// input is
+        // refused with a clear message rather than handed to an engine that cannot open
+        // it. The gateway injects the real resolver.
+        None,
     )
     .combined();
 

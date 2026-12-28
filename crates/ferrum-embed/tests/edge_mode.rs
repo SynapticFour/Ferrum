@@ -56,6 +56,8 @@ fn drs_state_for_edge(pool: FerrumPool, objects_dir: &std::path::Path) -> ferrum
         background_gate: Some(Arc::new(ferrum_power::BackgroundWorkGate::default())),
         ingest_require_auth: false,
         require_passport_for_bytes: false,
+        // Edge mode issues no workflow input links: no WES runs here.
+        workflow_input_secret: None,
         metadata_store_enabled: false,
         pipeline: ferrum_core::PipelineConfig::default(),
         object_events: Default::default(),

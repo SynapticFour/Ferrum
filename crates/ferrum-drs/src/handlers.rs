@@ -54,6 +54,10 @@ pub struct StreamQuery {
     /// encrypted to the node key, with HTTP `Range` support). htsget Crypt4GH tickets use this
     /// for the data segments; the client gets a header re-wrapped for its own key separately.
     pub raw: Option<bool>,
+    /// A workflow engine's capability for this one object (ADR-047). It carries the
+    /// decision already taken when the run was submitted, under the submitter's claims,
+    /// because an engine has no Passport and a file parameter is a bare URL.
+    pub input_token: Option<String>,
 }
 
 /// GA4GH service-info (DRS).
@@ -762,13 +766,47 @@ pub async fn get_object_stream(
     let resolved = state.repo.resolve_id_or_uri(&object_id).await?;
     let canonical =
         resolved.ok_or_else(|| DrsError::NotFound(format!("object not found: {}", object_id)))?;
-    check_object_byte_access(
-        &state,
-        &canonical,
-        auth.as_ref().map(|e| &e.0),
-        federated_ads_base(&headers),
-    )
-    .await?;
+
+    // A workflow engine's capability (ADR-047) stands in for the identity check, and for
+    // that check only. It was minted when the run was submitted, after this very
+    // function's `check_object_byte_access` passed under the submitter's claims, so
+    // re-deciding here would ask a caller that has no Passport a question that was
+    // already answered. What it does NOT stand in for is quarantine: an object can be
+    // quarantined after a run was submitted, and withholding those bytes at once is the
+    // whole point of quarantine, so that check still runs.
+    let capability = match stream_query.input_token.as_deref() {
+        Some(raw) => {
+            let secret = state.workflow_input_secret.as_deref().ok_or_else(|| {
+                DrsError::Forbidden(
+                    "this node does not issue workflow input links (drs.workflow_input_secret                      is unset), so it accepts none"
+                        .into(),
+                )
+            })?;
+            let now = time::OffsetDateTime::now_utc().unix_timestamp();
+            let token =
+                crate::input_token::verify_for_object(secret.as_bytes(), raw, &canonical, now)
+                    .map_err(|e| DrsError::Forbidden(e.to_string()))?;
+            tracing::info!(
+                object_id = %canonical,
+                run_id = %token.run_id,
+                "DRS stream opened with a workflow input capability"
+            );
+            Some(token)
+        }
+        None => None,
+    };
+    if capability.is_some() {
+        crate::access::check_not_quarantined(&state, &canonical, auth.as_ref().map(|e| &e.0))
+            .await?;
+    } else {
+        check_object_byte_access(
+            &state,
+            &canonical,
+            auth.as_ref().map(|e| &e.0),
+            federated_ads_base(&headers),
+        )
+        .await?;
+    }
 
     let storage = state.storage.as_ref().ok_or_else(|| {
         DrsError::Validation("object streaming requires configured storage (S3/local)".into())
