@@ -364,6 +364,38 @@ impl ferrum_core::WorkflowInputResolver for AppState {
         let expires_at =
             OffsetDateTime::now_utc() + time::Duration::seconds(WORKFLOW_INPUT_URL_TTL_SECS);
 
+        // A url-registered object (`register` with kind `url`) stores the URL as its storage key
+        // and keeps no headers for it, so there is nothing of ours to hand over and nothing to
+        // presign. The engine gets that URL. Before this it fell through to the /stream branch
+        // below and the run failed with 400, because /stream cannot read bytes this node does
+        // not store. Found 2026-12-28.
+        //
+        // Re-checked against the same SSRF policy registration used. Registration checks it
+        // because Ferrum would fetch it; here the ENGINE fetches it, so the check has to hold
+        // again -- the policy may have tightened since, and a submitter must not be able to
+        // point an engine at an internal address.
+        if backend.eq_ignore_ascii_case("url") {
+            if encrypted {
+                return Err(E::NoShareableUrl(format!(
+                    "object {canonical} is registered as an external URL and marked encrypted; \
+                     this node stores none of its bytes and cannot decrypt them for a workflow"
+                )));
+            }
+            ferrum_core::validate_url_ssrf(&key, &ferrum_core::SsrfPolicy::default()).map_err(
+                |e| {
+                    E::NoShareableUrl(format!(
+                        "the registered URL for {canonical} may not be handed to a workflow: {e}"
+                    ))
+                },
+            )?;
+            return Ok(ferrum_core::ResolvedWorkflowInput {
+                url: key,
+                // The registered URL carries no expiry of its own; this is the run's window,
+                // for provenance, not something the URL enforces.
+                expires_at: Some(expires_at.wire_rfc3339()),
+            });
+        }
+
         // An object stored as plaintext can be served straight from the bucket: Ferrum
         // stays out of the data path, which matters for a reference genome on a small
         // host. Nothing has to be handed over for it beyond the presigned URL itself.
