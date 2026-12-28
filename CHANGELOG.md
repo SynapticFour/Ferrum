@@ -6,6 +6,11 @@
   `workflow_attachment` files are written. A file attached as `cromwell.jar` was run as
   code on the host, past `allowed_workflow_sources`. The JAR now comes from
   `FERRUM_WES_CROMWELL_JAR` and has to be an absolute path.
+- **An attached `nextflow.config` no longer gets around the allowlist.** Nextflow runs
+  that file as code when it starts. With `allowed_workflow_sources` set, a caller could
+  attach one to an allowed workflow and run code of their own on the host. Such a request
+  is now answered with 400. Without an allowlist nothing changes: a caller may run any
+  workflow there. Affects runs WES starts itself (local or Slurm), not TES.
 
 ### Added
 - **miniwdl as a WDL engine** for local and Slurm runs: `FERRUM_WES_WDL_ENGINE=miniwdl`.

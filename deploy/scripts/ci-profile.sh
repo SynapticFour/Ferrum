@@ -553,6 +553,15 @@ if [ "$PROFILE" = compute ]; then
         -F workflow_type_version=24.10 "$BASE/ga4gh/wes/v1/runs")"
       [ "$code" = 400 ] || fail "workflow_url $bad answered $code, expected 400 (allowlist)"
     done
+    # Nextflow runs a nextflow.config in its launch directory as code, so an attached one
+    # would get around the allowlist.
+    printf 'new File("%s").text = "ran"\n' "$TMP/attached-config-ran" >"$TMP/nextflow.config"
+    code="$(curl -s -o /dev/null -w '%{http_code}' \
+      -F "workflow_url=file://$ROOT/profiles/compute/fixtures/hello.nf" \
+      -F "workflow_attachment=@$TMP/nextflow.config;filename=nextflow.config" \
+      -F workflow_type=NFL -F workflow_type_version=24.10 "$BASE/ga4gh/wes/v1/runs")"
+    [ "$code" = 400 ] || fail "attached nextflow.config answered $code, expected 400 (allowlist)"
+    [ ! -e "$TMP/attached-config-ran" ] || fail "attached nextflow.config was run"
     word="ferrum-$RANDOM"
     printf 'attached-%s\n' "$RANDOM" >"$TMP/attached.txt"
     attached="$(cat "$TMP/attached.txt")"

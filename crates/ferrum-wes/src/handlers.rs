@@ -512,6 +512,7 @@ pub async fn post_runs(
                 "workflow_url not in allowed_workflow_sources".into(),
             ));
         }
+        crate::run_manager::refuse_engine_config(&attachments)?;
     }
 
     if let Some(ref ws_id) = workspace_id {

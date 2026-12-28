@@ -15,6 +15,8 @@ Ferrum **WES** routes runs to an executor from **`workflow_type`** (and optional
 
 **Without TES:** `FERRUM_WES_EXECUTOR=local` makes WES run the engine itself, in its own environment, even when TES is reachable (the `compute` image sets it; Nextflow is on its PATH). A `file:` `workflow_url` is passed to the engine as a path. `workflow_attachment` files are written into the run directory, which is the engine's launch directory (Nextflow: `${launchDir}`); with TES they are not passed on. Nextflow gets `workflow_params` through `-params-file` (before v0.5.3 the local executor passed `--params-file`, which Nextflow reads as a pipeline parameter, so the params were ignored).
 
+**Attached `nextflow.config`:** Nextflow runs this file as code when it starts. If `allowed_workflow_sources` is set, a run request that attaches one is refused with 400. Put site settings into the allowed workflow itself or into `$NXF_HOME/config`. Without an allowlist the attachment is accepted, because a caller can run any workflow there anyway. On a shared server, set the allowlist.
+
 **WDL without TES** needs one setting first, see [WDL](#wdl-imports-and-engine).
 
 **Apple Silicon:** set **`FERRUM_TES_DOCKER_PLATFORM=linux/amd64`** (`make up-tes` does this by default) — **`nextflow/nextflow`** is amd64-only.
