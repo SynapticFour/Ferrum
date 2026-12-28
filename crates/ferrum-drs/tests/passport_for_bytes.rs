@@ -50,7 +50,7 @@ async fn unbound_object_state(require_passport_for_bytes: bool) -> (AppState, te
 
     let state = AppState {
         storage: Some(storage as Arc<dyn ObjectStorage>),
-        require_passport_for_bytes: require_passport_for_bytes,
+        require_passport_for_bytes,
         ..AppState::for_tests(repo)
     };
     (state, tmp)

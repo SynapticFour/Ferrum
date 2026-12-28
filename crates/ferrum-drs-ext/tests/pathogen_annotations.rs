@@ -54,7 +54,7 @@ async fn setup(ingest_require_auth: bool) -> (axum::Router, sqlx::SqlitePool, Ar
     .await
     .expect("create");
     let state = AppState {
-        ingest_require_auth: ingest_require_auth,
+        ingest_require_auth,
         ..AppState::for_tests(repo.clone())
     };
     (ingest_api_v1_router(Arc::new(state)), pool, repo)

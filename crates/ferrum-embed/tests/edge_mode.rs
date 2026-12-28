@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Integration tests for embedded / edge mode.
 
-use ferrum_core::{FerrumConfig, FerrumPool, IngestConfig};
+use ferrum_core::{FerrumConfig, FerrumPool};
 use ferrum_drs::repo::DrsRepo;
 use ferrum_embed::{
     Database, EmbedMode, MemoryCapGuard, MemoryCapLevel, MemoryCapState, SqliteStorage,

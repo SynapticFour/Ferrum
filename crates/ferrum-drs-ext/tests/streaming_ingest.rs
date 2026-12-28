@@ -33,7 +33,7 @@ async fn app(root: &std::path::Path, encrypt: bool) -> axum::Router {
         storage: Some(storage as Arc<dyn ObjectStorage>),
         crypt4gh_key_dir: encrypt.then(|| root.join(".crypt4gh-keys")),
         crypt4gh_decrypt_stream: true,
-        ingest: ingest,
+        ingest,
         ..AppState::for_tests(Arc::new(ferrum_drs::repo::DrsRepo::new(
             FerrumPool::Sqlite(pool),
             "localhost".into(),
