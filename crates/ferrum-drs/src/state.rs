@@ -17,6 +17,51 @@ use ferrum_storage::{BandwidthMonitor, ObjectStorage, TransferQueue};
 use std::path::PathBuf;
 use std::sync::Arc;
 
+impl AppState {
+    /// A state with every optional service off and every flag at its quietest setting,
+    /// for tests and fixtures. Override what a test is about and leave the rest:
+    ///
+    /// ```ignore
+    /// AppState { require_passport_for_bytes: true, ..AppState::for_tests(repo) }
+    /// ```
+    ///
+    /// It is `pub` rather than `#[cfg(test)]` because the fixtures that need it live in
+    /// other crates' integration tests (`ferrum-drs-policy`, `ferrum-drs-ext`,
+    /// `ferrum-htsget`, `ferrum-gateway`), which a `cfg(test)` of this crate never
+    /// reaches. A `fixtures` feature would be tidier but Cargo unifies features across a
+    /// build graph, so enabling it in dev-dependencies would put this helper into the
+    /// production build of anything that also depends on this crate.
+    ///
+    /// Why it exists: twenty-three fixtures each spelled out all twenty-one fields, so
+    /// every new field broke every one of them at once -- `workflow_input_secret`
+    /// (ADR-047) was the field that made the cost obvious.
+    pub fn for_tests(repo: Arc<DrsRepo>) -> Self {
+        Self {
+            repo,
+            storage: None,
+            s3_presigner: None,
+            provenance_store: None,
+            crypt4gh_key_dir: None,
+            crypt4gh_master_key_id: "node".into(),
+            crypt4gh_decrypt_stream: false,
+            ingest: Default::default(),
+            object_storage_backend: "local".into(),
+            bandwidth: None,
+            transfer_queue: None,
+            residency_audit: None,
+            denied_audit: None,
+            background_gate: None,
+            ingest_require_auth: false,
+            require_passport_for_bytes: false,
+            workflow_input_secret: None,
+            metadata_store_enabled: false,
+            pipeline: PipelineConfig::default(),
+            object_events: Default::default(),
+            access_policies: Default::default(),
+        }
+    }
+}
+
 #[derive(Clone)]
 pub struct AppState {
     pub repo: Arc<DrsRepo>,

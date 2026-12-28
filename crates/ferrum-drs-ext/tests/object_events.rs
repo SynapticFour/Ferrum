@@ -36,38 +36,24 @@ async fn ingest_calls_object_created_hooks() {
         .await
         .expect("shared migrations");
     let recorder = Arc::new(Recorder::default());
+    let repo = Arc::new(ferrum_drs::repo::DrsRepo::new(
+        FerrumPool::Sqlite(pool),
+        "localhost".into(),
+    ));
     let state = AppState {
-        repo: Arc::new(ferrum_drs::repo::DrsRepo::new(
-            FerrumPool::Sqlite(pool),
-            "localhost".into(),
-        )),
         storage: Some(Arc::new(LocalStorage::new(root.path()).unwrap()) as Arc<dyn ObjectStorage>),
-        s3_presigner: None,
-        provenance_store: None,
-        crypt4gh_key_dir: None,
-        crypt4gh_master_key_id: "node".into(),
         crypt4gh_decrypt_stream: true,
         ingest: ferrum_core::IngestConfig {
             default_encrypt_upload: false,
             max_upload_bytes: None,
             ..Default::default()
         },
-        object_storage_backend: "local".into(),
-        bandwidth: None,
-        transfer_queue: None,
-        residency_audit: None,
-        denied_audit: None,
-        background_gate: None,
-        ingest_require_auth: false,
-        require_passport_for_bytes: false,
-        workflow_input_secret: None,
-        metadata_store_enabled: false,
         pipeline: ferrum_core::PipelineConfig {
             auto_htsget_index: false,
             ..Default::default()
         },
         object_events: ObjectEventHooks::new().with(recorder.clone()),
-        access_policies: Default::default(),
+        ..AppState::for_tests(repo)
     };
     let app = ferrum_drs_ext::routers(state).ext;
 

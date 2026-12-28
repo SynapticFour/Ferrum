@@ -40,28 +40,13 @@ async fn pool() -> (tempfile::TempDir, SqlitePool) {
 fn state(pool: SqlitePool, objects: &std::path::Path) -> Arc<AppState> {
     let ferrum = FerrumPool::Sqlite(pool.clone());
     let local = ferrum_storage::LocalStorage::new(objects).unwrap();
+    // Bound before the literal: `..for_tests(..)` is evaluated last, so the repo cannot
+    // borrow `ferrum` after the audit log has taken it.
+    let repo = Arc::new(DrsRepo::new(ferrum.clone(), "localhost".into()));
     Arc::new(AppState {
-        repo: Arc::new(DrsRepo::new(ferrum.clone(), "localhost".into())),
         storage: Some(Arc::new(local)),
-        s3_presigner: None,
-        provenance_store: None,
-        crypt4gh_key_dir: None,
-        crypt4gh_master_key_id: "node".into(),
-        crypt4gh_decrypt_stream: false,
-        ingest: Default::default(),
-        object_storage_backend: "local".into(),
-        bandwidth: None,
-        transfer_queue: None,
         residency_audit: Some(Arc::new(ResidencyAuditLog::new(ferrum))),
-        denied_audit: None,
-        background_gate: None,
-        ingest_require_auth: false,
-        require_passport_for_bytes: false,
-        workflow_input_secret: None,
-        metadata_store_enabled: false,
-        pipeline: ferrum_core::PipelineConfig::default(),
-        object_events: Default::default(),
-        access_policies: Default::default(),
+        ..AppState::for_tests(repo)
     })
 }
 

@@ -49,27 +49,9 @@ async fn unbound_object_state(require_passport_for_bytes: bool) -> (AppState, te
     .expect("create");
 
     let state = AppState {
-        repo,
         storage: Some(storage as Arc<dyn ObjectStorage>),
-        s3_presigner: None,
-        provenance_store: None,
-        crypt4gh_key_dir: None,
-        crypt4gh_master_key_id: "node".into(),
-        crypt4gh_decrypt_stream: false,
-        ingest: Default::default(),
-        object_storage_backend: "local".into(),
-        bandwidth: None,
-        transfer_queue: None,
-        residency_audit: None,
-        denied_audit: None,
-        background_gate: None,
-        ingest_require_auth: false,
-        require_passport_for_bytes,
-        workflow_input_secret: None,
-        metadata_store_enabled: false,
-        pipeline: ferrum_core::PipelineConfig::default(),
-        object_events: Default::default(),
-        access_policies: Default::default(),
+        require_passport_for_bytes: require_passport_for_bytes,
+        ..AppState::for_tests(repo)
     };
     (state, tmp)
 }

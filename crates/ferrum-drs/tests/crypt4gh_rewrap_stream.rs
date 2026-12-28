@@ -78,27 +78,11 @@ async fn encrypted_app() -> (AppState, tempfile::TempDir, String) {
     let bw = Arc::new(BandwidthMonitor::new(Default::default()));
     bw.inject_mock_bps(50_000_000);
     let state = AppState {
-        repo,
         storage: Some(storage),
-        s3_presigner: None,
-        provenance_store: None,
         crypt4gh_key_dir: Some(keys),
-        crypt4gh_master_key_id: "node".into(),
         crypt4gh_decrypt_stream: true,
-        ingest: Default::default(),
-        object_storage_backend: "local".into(),
         bandwidth: Some(bw),
-        transfer_queue: None,
-        residency_audit: None,
-        denied_audit: None,
-        background_gate: None,
-        ingest_require_auth: false,
-        require_passport_for_bytes: false,
-        workflow_input_secret: None,
-        metadata_store_enabled: false,
-        pipeline: ferrum_core::PipelineConfig::default(),
-        object_events: Default::default(),
-        access_policies: Default::default(),
+        ..AppState::for_tests(repo)
     };
     (state, tmp, header)
 }
@@ -265,27 +249,11 @@ async fn each_object_opens_with_the_server_key_stored_on_that_object() {
     let bw = Arc::new(BandwidthMonitor::new(Default::default()));
     bw.inject_mock_bps(50_000_000);
     let state = AppState {
-        repo: repo.clone(),
         storage: Some(storage),
-        s3_presigner: None,
-        provenance_store: None,
         crypt4gh_key_dir: Some(keys),
-        crypt4gh_master_key_id: "node".into(),
         crypt4gh_decrypt_stream: true,
-        ingest: Default::default(),
-        object_storage_backend: "local".into(),
         bandwidth: Some(bw),
-        transfer_queue: None,
-        residency_audit: None,
-        denied_audit: None,
-        background_gate: None,
-        ingest_require_auth: false,
-        require_passport_for_bytes: false,
-        workflow_input_secret: None,
-        metadata_store_enabled: false,
-        pipeline: ferrum_core::PipelineConfig::default(),
-        object_events: Default::default(),
-        access_policies: Default::default(),
+        ..AppState::for_tests(repo.clone())
     };
     for (object_id, payload) in [("file-a", &b"payload-a"[..]), ("file-b", &b"payload-b"[..])] {
         let req = Request::builder()

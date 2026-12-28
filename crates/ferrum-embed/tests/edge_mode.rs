@@ -36,32 +36,19 @@ fn edge_config(dir: &TempDir) -> FerrumConfig {
 
 fn drs_state_for_edge(pool: FerrumPool, objects_dir: &std::path::Path) -> ferrum_drs::AppState {
     let local = LocalStorage::new(objects_dir).expect("local storage");
+    let repo = Arc::new(DrsRepo::new(pool.clone(), "localhost".to_string()));
     ferrum_drs::AppState {
-        repo: Arc::new(DrsRepo::new(pool.clone(), "localhost".to_string())),
         storage: Some(Arc::new(local) as Arc<dyn ObjectStorage>),
-        s3_presigner: None,
-        provenance_store: None,
         // ADR-041 default: key next to the objects, uploads encrypted, /stream decrypts.
         crypt4gh_key_dir: Some(objects_dir.join(".crypt4gh-keys")),
-        crypt4gh_master_key_id: "node".to_string(),
         crypt4gh_decrypt_stream: true,
-        ingest: IngestConfig::default(),
-        object_storage_backend: "local".to_string(),
         bandwidth: Some(Arc::new(ferrum_storage::BandwidthMonitor::new(
             Default::default(),
         ))),
         transfer_queue: Some(Arc::new(ferrum_storage::TransferQueue::new(300))),
         residency_audit: Some(Arc::new(ferrum_audit::ResidencyAuditLog::new(pool))),
-        denied_audit: None,
         background_gate: Some(Arc::new(ferrum_power::BackgroundWorkGate::default())),
-        ingest_require_auth: false,
-        require_passport_for_bytes: false,
-        // Edge mode issues no workflow input links: no WES runs here.
-        workflow_input_secret: None,
-        metadata_store_enabled: false,
-        pipeline: ferrum_core::PipelineConfig::default(),
-        object_events: Default::default(),
-        access_policies: Default::default(),
+        ..ferrum_drs::AppState::for_tests(repo)
     }
 }
 
