@@ -50,6 +50,44 @@ impl WdlEngine {
         Ok(Self::Cromwell { jar })
     }
 
+    /// Whether this engine can actually be run here.
+    ///
+    /// `resolve` only checks the name and that a Cromwell JAR path is absolute, and it runs
+    /// when a workflow starts. So a node configured for miniwdl started happily and failed at
+    /// the first run -- and no published Ferrum image contains a WDL engine at all, which is
+    /// how 2026-12-28's `full-infra` surprise happened. Checked at startup instead.
+    pub fn ensure_usable(&self) -> Result<()> {
+        match self {
+            Self::Miniwdl => {
+                if on_path("miniwdl") {
+                    Ok(())
+                } else {
+                    Err(WesError::Executor(format!(
+                        "{ENV_WDL_ENGINE}=miniwdl, but miniwdl is not on PATH. No published \
+                         Ferrum image carries a WDL engine: put one in the image or mount it in, \
+                         or use {ENV_WDL_ENGINE}=cromwell with {ENV_CROMWELL_JAR}"
+                    )))
+                }
+            }
+            Self::Cromwell { jar } => {
+                if !jar.is_file() {
+                    return Err(WesError::Executor(format!(
+                        "{ENV_CROMWELL_JAR}={} is not a file. No published Ferrum image carries \
+                         a WDL engine: mount the Cromwell JAR in at that path",
+                        jar.display()
+                    )));
+                }
+                if !on_path("java") {
+                    return Err(WesError::Executor(format!(
+                        "{ENV_CROMWELL_JAR} is set but java is not on PATH. Cromwell needs a JRE; \
+                         only the compute and wes image variants carry one"
+                    )));
+                }
+                Ok(())
+            }
+        }
+    }
+
     /// Program and arguments. `inputs` is the file [`write_inputs`] wrote.
     pub fn command(
         &self,
@@ -163,5 +201,103 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let p = write_inputs(dir.path(), &serde_json::Value::Null).unwrap();
         assert_eq!(std::fs::read_to_string(p).unwrap(), "{}");
+    }
+}
+
+/// True if `program` is an executable file in a `PATH` directory.
+fn on_path(program: &str) -> bool {
+    std::env::var_os("PATH").is_some_and(|paths| {
+        std::env::split_paths(&paths).any(|dir| is_executable(&dir.join(program)))
+    })
+}
+
+fn is_executable(path: &Path) -> bool {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::metadata(path)
+            .map(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
+            .unwrap_or(false)
+    }
+    #[cfg(not(unix))]
+    {
+        path.is_file()
+    }
+}
+
+/// Startup check: refuse to start rather than fail at the first run.
+///
+/// Only when the operator declared an intent by setting either variable. Unset, nothing is
+/// promised about WDL and `resolve`'s run-time error already names the setting to set.
+pub fn preflight() -> Result<()> {
+    preflight_with(
+        std::env::var(ENV_WDL_ENGINE).ok().as_deref(),
+        std::env::var(ENV_CROMWELL_JAR).ok().as_deref(),
+    )
+}
+
+/// The body of [`preflight`], without reading the environment, so tests do not race over it.
+pub fn preflight_with(engine: Option<&str>, jar: Option<&str>) -> Result<()> {
+    if engine.is_none() && jar.is_none() {
+        return Ok(());
+    }
+    WdlEngine::resolve(engine, jar)?.ensure_usable()
+}
+
+#[cfg(test)]
+mod preflight_tests {
+    use super::*;
+
+    /// Unset means nothing was promised about WDL, and a run-time error already names the
+    /// setting. Starting must not be refused for a node that never asked for WDL.
+    #[test]
+    fn an_unconfigured_node_still_starts() {
+        assert!(preflight_with(None, None).is_ok());
+    }
+
+    #[test]
+    fn miniwdl_that_is_not_installed_stops_the_start() {
+        let err = preflight_with(Some("miniwdl"), None)
+            .expect_err("miniwdl is not on PATH in this test environment");
+        let err = err.to_string();
+        assert!(err.contains(ENV_WDL_ENGINE), "names no setting: {err}");
+        assert!(err.contains("miniwdl"), "names no engine: {err}");
+        assert!(
+            err.contains("no published Ferrum image") || err.contains("No published Ferrum image"),
+            "does not say where to get one: {err}"
+        );
+    }
+
+    #[test]
+    fn a_cromwell_jar_that_is_not_there_stops_the_start() {
+        let missing = "/nonexistent/cromwell.jar";
+        let err =
+            preflight_with(Some("cromwell"), Some(missing)).expect_err("the JAR does not exist");
+        let err = err.to_string();
+        assert!(err.contains(ENV_CROMWELL_JAR), "names no setting: {err}");
+        assert!(err.contains(missing), "names no path: {err}");
+    }
+
+    /// The old behaviour: an absolute path passed, whether or not anything was there.
+    #[test]
+    fn an_absolute_path_alone_is_no_longer_enough() {
+        let dir = tempfile::tempdir().unwrap();
+        let jar = dir.path().join("cromwell.jar");
+        assert!(WdlEngine::resolve(Some("cromwell"), jar.to_str()).is_ok());
+        assert!(
+            preflight_with(Some("cromwell"), jar.to_str()).is_err(),
+            "a JAR that is not there must stop the start"
+        );
+    }
+
+    /// `on_path` must find something that is really there, or the checks above would pass
+    /// for the wrong reason.
+    #[test]
+    fn on_path_finds_a_program_that_exists() {
+        assert!(on_path("sh"), "sh was not found on PATH");
+        assert!(
+            !on_path("ferrum-no-such-program"),
+            "found a program that does not exist"
+        );
     }
 }

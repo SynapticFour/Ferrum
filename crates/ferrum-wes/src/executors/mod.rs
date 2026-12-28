@@ -8,7 +8,7 @@ pub mod nextflow;
 pub mod slurm;
 pub mod snakemake;
 pub mod tes;
-mod wdl;
+pub mod wdl;
 
 pub use cromwell::CromwellExecutor;
 pub use cwltool::CwltoolExecutor;
