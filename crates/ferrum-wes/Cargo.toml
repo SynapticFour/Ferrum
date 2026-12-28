@@ -47,3 +47,6 @@ drs = []
 name = "ferrum-wes"
 path = "src/main.rs"
 required-features = ["standalone"]
+
+[dev-dependencies]
+tempfile = "3"

@@ -26,26 +26,13 @@ async fn state(key_dir: Option<PathBuf>, root: &std::path::Path) -> AppState {
     let fp = FerrumPool::Sqlite(pool);
     let storage = Arc::new(LocalStorage::new(root).expect("storage"));
     AppState {
-        repo: Arc::new(ferrum_drs::repo::DrsRepo::new(fp, "localhost".into())),
         storage: Some(storage as Arc<dyn ObjectStorage>),
-        s3_presigner: None,
-        provenance_store: None,
         crypt4gh_key_dir: key_dir,
-        crypt4gh_master_key_id: "node".into(),
         crypt4gh_decrypt_stream: true,
-        ingest: Default::default(),
-        object_storage_backend: "local".into(),
-        bandwidth: None,
-        transfer_queue: None,
-        residency_audit: None,
-        denied_audit: None,
-        background_gate: None,
-        ingest_require_auth: false,
-        require_passport_for_bytes: false,
-        metadata_store_enabled: false,
-        pipeline: ferrum_core::PipelineConfig::default(),
-        object_events: Default::default(),
-        access_policies: Default::default(),
+        ..AppState::for_tests(Arc::new(ferrum_drs::repo::DrsRepo::new(
+            fp,
+            "localhost".into(),
+        )))
     }
 }
 

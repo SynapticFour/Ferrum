@@ -30,29 +30,14 @@ async fn app(root: &std::path::Path, encrypt: bool) -> axum::Router {
         ..Default::default()
     };
     let state = AppState {
-        repo: Arc::new(ferrum_drs::repo::DrsRepo::new(
-            FerrumPool::Sqlite(pool),
-            "localhost".into(),
-        )),
         storage: Some(storage as Arc<dyn ObjectStorage>),
-        s3_presigner: None,
-        provenance_store: None,
         crypt4gh_key_dir: encrypt.then(|| root.join(".crypt4gh-keys")),
-        crypt4gh_master_key_id: "node".into(),
         crypt4gh_decrypt_stream: true,
         ingest,
-        object_storage_backend: "local".into(),
-        bandwidth: None,
-        transfer_queue: None,
-        residency_audit: None,
-        denied_audit: None,
-        background_gate: None,
-        ingest_require_auth: false,
-        require_passport_for_bytes: false,
-        metadata_store_enabled: false,
-        pipeline: ferrum_core::PipelineConfig::default(),
-        object_events: Default::default(),
-        access_policies: Default::default(),
+        ..AppState::for_tests(Arc::new(ferrum_drs::repo::DrsRepo::new(
+            FerrumPool::Sqlite(pool),
+            "localhost".into(),
+        )))
     };
     if encrypt {
         ferrum_drs::ingest::prepare_node_key(&state, true)

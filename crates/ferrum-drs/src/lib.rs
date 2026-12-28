@@ -13,6 +13,7 @@ pub mod ingest;
 pub mod pipeline_hooks;
 /// Moved to `ferrum-crypt4gh` (ADR-043): htsget uses it without the DRS crate.
 pub use ferrum_crypt4gh::plaintext_storage;
+pub mod input_token;
 pub mod presign;
 pub mod repo;
 pub mod state;

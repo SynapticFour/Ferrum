@@ -78,26 +78,11 @@ async fn encrypted_app() -> (AppState, tempfile::TempDir, String) {
     let bw = Arc::new(BandwidthMonitor::new(Default::default()));
     bw.inject_mock_bps(50_000_000);
     let state = AppState {
-        repo,
         storage: Some(storage),
-        s3_presigner: None,
-        provenance_store: None,
         crypt4gh_key_dir: Some(keys),
-        crypt4gh_master_key_id: "node".into(),
         crypt4gh_decrypt_stream: true,
-        ingest: Default::default(),
-        object_storage_backend: "local".into(),
         bandwidth: Some(bw),
-        transfer_queue: None,
-        residency_audit: None,
-        denied_audit: None,
-        background_gate: None,
-        ingest_require_auth: false,
-        require_passport_for_bytes: false,
-        metadata_store_enabled: false,
-        pipeline: ferrum_core::PipelineConfig::default(),
-        object_events: Default::default(),
-        access_policies: Default::default(),
+        ..AppState::for_tests(repo)
     };
     (state, tmp, header)
 }
@@ -264,26 +249,11 @@ async fn each_object_opens_with_the_server_key_stored_on_that_object() {
     let bw = Arc::new(BandwidthMonitor::new(Default::default()));
     bw.inject_mock_bps(50_000_000);
     let state = AppState {
-        repo: repo.clone(),
         storage: Some(storage),
-        s3_presigner: None,
-        provenance_store: None,
         crypt4gh_key_dir: Some(keys),
-        crypt4gh_master_key_id: "node".into(),
         crypt4gh_decrypt_stream: true,
-        ingest: Default::default(),
-        object_storage_backend: "local".into(),
         bandwidth: Some(bw),
-        transfer_queue: None,
-        residency_audit: None,
-        denied_audit: None,
-        background_gate: None,
-        ingest_require_auth: false,
-        require_passport_for_bytes: false,
-        metadata_store_enabled: false,
-        pipeline: ferrum_core::PipelineConfig::default(),
-        object_events: Default::default(),
-        access_policies: Default::default(),
+        ..AppState::for_tests(repo.clone())
     };
     for (object_id, payload) in [("file-a", &b"payload-a"[..]), ("file-b", &b"payload-b"[..])] {
         let req = Request::builder()
@@ -323,6 +293,18 @@ async fn each_object_opens_with_the_server_key_stored_on_that_object() {
         .body(axum::body::Body::empty())
         .unwrap();
     let resp = app(state).oneshot(req).await.unwrap();
-    let body = to_bytes(resp.into_body(), 1024 * 1024).await.unwrap();
-    assert_ne!(&body[..], b"payload-a");
+    // The object records key "b" but its bytes are encrypted to key "a", so decryption
+    // must fail -- and since 2026-12-28 a failed decryption aborts the response body
+    // instead of ending it cleanly with a short or empty payload. Either way the point
+    // stands: the bytes of object "a" are not served from a record naming another key.
+    // This used to read the body and compare it, which only worked because a failure was
+    // invisible to the caller; see a_truncated_stream_is_not_a_success.rs.
+    match to_bytes(resp.into_body(), 1024 * 1024).await {
+        Err(_) => {}
+        Ok(body) => assert_ne!(
+            &body[..],
+            b"payload-a",
+            "an object opened with a key it was not encrypted to"
+        ),
+    }
 }

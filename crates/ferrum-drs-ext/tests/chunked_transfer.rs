@@ -66,27 +66,13 @@ async fn drs_test_state() -> (AppState, tempfile::TempDir) {
     bw.inject_mock_bps(50_000_000);
     (
         AppState {
-            repo,
             storage: Some(storage),
-            s3_presigner: None,
-            provenance_store: None,
             // ADR-041 default: uploads are encrypted to the node key.
             crypt4gh_key_dir: Some(node_key_dir(tmp.path())),
-            crypt4gh_master_key_id: "node".into(),
-            crypt4gh_decrypt_stream: false,
-            ingest: Default::default(),
-            object_storage_backend: "local".into(),
             bandwidth: Some(bw),
             transfer_queue: Some(Arc::new(TransferQueue::new(300))),
             residency_audit: Some(Arc::new(ResidencyAuditLog::new(fp))),
-            denied_audit: None,
-            background_gate: None,
-            ingest_require_auth: false,
-            require_passport_for_bytes: false,
-            metadata_store_enabled: false,
-            pipeline: ferrum_core::PipelineConfig::default(),
-            object_events: Default::default(),
-            access_policies: Default::default(),
+            ..AppState::for_tests(repo)
         },
         tmp,
     )

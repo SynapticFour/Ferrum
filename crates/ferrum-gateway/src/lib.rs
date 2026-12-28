@@ -339,6 +339,21 @@ pub fn app(
     }
     #[cfg(feature = "wes")]
     if hot_reload || cfg.map(|c| c.services.enable_wes).unwrap_or(true) {
+        // ADR-047: the DRS state resolves a run's drs:// inputs, under the submitter's
+        // own claims. Same shape as the htsget injection: WES depends on ferrum-core
+        // only, and the gateway is what puts the two together.
+        #[cfg(feature = "drs")]
+        let workflow_input_resolver: Option<
+            std::sync::Arc<dyn ferrum_core::WorkflowInputResolver>,
+        > = drs_state
+            .as_ref()
+            .map(|s| std::sync::Arc::new(s.clone()) as _);
+        // A build without DRS has no objects to resolve against, so a drs:// input is
+        // refused with a message saying exactly that.
+        #[cfg(not(feature = "drs"))]
+        let workflow_input_resolver: Option<
+            std::sync::Arc<dyn ferrum_core::WorkflowInputResolver>,
+        > = None;
         let wes_router = match &wes_params {
             Some((
                 pool,
@@ -369,6 +384,7 @@ pub fn app(
                 ))
                     as std::sync::Arc<dyn ferrum_core::RunAccessPolicy>),
                 wes_run_hooks(pool),
+                workflow_input_resolver.clone(),
                 #[cfg(feature = "discovery")]
                 cfg.map(|c| std::sync::Arc::new(c.clone())),
             ),

@@ -152,6 +152,9 @@ TES_DOCKER_CLI_PATH_SETUP_PLACEHOLDER
 URL="$FERRUM_WES_WORKFLOW_URL"
 [[ "$URL" != http* ]] && URL="$FERRUM_WES_GATEWAY_BASE$URL"
 curl -fsSL "$URL" -o workflow.wdl
+SOURCE=workflow.wdl
+# A relative import only resolves from where the file came from: hand Cromwell the URL.
+if grep -Eq "^[[:space:]]*import[[:space:]]+[\"'][^\"':]+[\"']" workflow.wdl; then SOURCE="$URL"; fi
 RUN_ROOT="${FERRUM_WES_HOST_RUN_DIR:-.}"
 cat > cromwell-tes.conf <<EOF
 include required(classpath("application"))
@@ -175,7 +178,7 @@ docker {
 EOF
 INPUTS_ARGS=
 [ -f inputs.json ] && INPUTS_ARGS="--inputs inputs.json"
-exec java -Dconfig.file=cromwell-tes.conf -jar /app/cromwell.jar run workflow.wdl $INPUTS_ARGS
+exec java -Dconfig.file=cromwell-tes.conf -jar /app/cromwell.jar run "$SOURCE" $INPUTS_ARGS
 "#;
 
 /// Cromwell 93 local hash lookup treats `name:tag@sha256:` as a digest-only
@@ -248,34 +251,7 @@ if [ -f \"$RUN_DIR/inputs.json\" ]; then exec cwltool --tmpdir \"$RUN_DIR/tmp\" 
                 "FERRUM_WES_TES_IMAGE_WDL",
                 "broadinstitute/cromwell:93-0232cbd",
             ),
-            &format!(
-                "{RESOLVE_URL_BASH}{TES_DOCKER_CLI_PATH_SETUP}curl -fsSL \"$URL\" -o workflow.wdl
-INPUTS_ARGS=
-[ -f inputs.json ] && INPUTS_ARGS=\"--inputs inputs.json\"
-RUN_ROOT=\"${{FERRUM_WES_HOST_RUN_DIR:-.}}\"
-cat > cromwell-tes.conf <<EOF
-include required(classpath(\"application\"))
-backend {{
-  default = \"Local\"
-  providers {{
-    Local {{
-      config {{
-        root = \"${{RUN_ROOT}}\"
-        docker-root = \"${{RUN_ROOT}}\"
-      }}
-    }}
-  }}
-}}
-docker {{
-  enabled = true
-  hash-lookup {{
-    enabled = false
-  }}
-}}
-EOF
-exec java -Dconfig.file=cromwell-tes.conf -jar /app/cromwell.jar run workflow.wdl $INPUTS_ARGS
-"
-            ),
+            &wdl_bash_launch_script(),
             env,
             false,
         ),
@@ -743,5 +719,69 @@ mod tests {
         assert_hash_lookup_disabled(&wdl_bash_launch_script());
         let legacy = legacy_executor_body("wdl", "https://example.test/workflow.wdl");
         assert_hash_lookup_disabled(&legacy.command.join("\n"));
+    }
+
+    /// Run the launch script with stub `curl` and `java`, and return the workflow
+    /// argument Cromwell would have been given.
+    fn cromwell_source_for(wdl: &str, url: &str) -> String {
+        let dir = tempfile::tempdir().unwrap();
+        let bin = dir.path().join("bin");
+        std::fs::create_dir(&bin).unwrap();
+        std::fs::write(dir.path().join("served.wdl"), wdl).unwrap();
+        for (name, body) in [
+            // curl -fsSL URL -o FILE
+            ("curl", "cp served.wdl \"$4\""),
+            // java -Dconfig.file=X -jar JAR run SOURCE
+            ("java", "printf '%s' \"$5\" > source.txt"),
+        ] {
+            let path = bin.join(name);
+            std::fs::write(&path, format!("#!/bin/sh\n{body}\n")).unwrap();
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+        }
+        let path = format!("{}:{}", bin.display(), std::env::var("PATH").unwrap());
+        let status = std::process::Command::new("bash")
+            .args(["-c", &wdl_bash_launch_script()])
+            .current_dir(dir.path())
+            .env("PATH", path)
+            .env("FERRUM_WES_WORKFLOW_URL", url)
+            .env("FERRUM_WES_GATEWAY_BASE", "http://gateway:8080")
+            .env_remove("FERRUM_TES_DOCKER_CLI")
+            .env_remove("FERRUM_WES_HOST_RUN_DIR")
+            .status()
+            .unwrap();
+        assert!(status.success());
+        std::fs::read_to_string(dir.path().join("source.txt")).unwrap()
+    }
+
+    #[test]
+    fn relative_imports_keep_the_url() {
+        let url = "https://example.test/phb/workflows/main.wdl";
+        for import in [
+            "import \"../tasks/a.wdl\" as a",
+            "import 'lib.wdl'",
+            "  import \"sub/b.wdl\"",
+        ] {
+            let wdl = format!("version 1.0\n{import}\nworkflow w {{}}\n");
+            assert_eq!(cromwell_source_for(&wdl, url), url, "{import}");
+        }
+    }
+
+    #[test]
+    fn a_gateway_path_becomes_a_full_url_for_imports() {
+        let got = cromwell_source_for("import \"b.wdl\"\n", "/ga4gh/trs/v2/x/descriptor");
+        assert_eq!(got, "http://gateway:8080/ga4gh/trs/v2/x/descriptor");
+    }
+
+    #[test]
+    fn a_self_contained_wdl_still_runs_from_the_download() {
+        for wdl in [
+            "version 1.0\nworkflow w {}\n",
+            "version 1.0\nimport \"https://example.test/lib.wdl\"\nworkflow w {}\n",
+            "version 1.0\n# import \"../old.wdl\"\nworkflow w {}\n",
+        ] {
+            let got = cromwell_source_for(wdl, "https://example.test/main.wdl");
+            assert_eq!(got, "workflow.wdl", "{wdl}");
+        }
     }
 }

@@ -52,26 +52,8 @@ async fn base_state() -> (AppState, tempfile::TempDir, Arc<DrsRepo>) {
     .expect("create");
 
     let state = AppState {
-        repo: repo.clone(),
         storage: Some(storage as Arc<dyn ObjectStorage>),
-        s3_presigner: None,
-        provenance_store: None,
-        crypt4gh_key_dir: None,
-        crypt4gh_master_key_id: "node".into(),
-        crypt4gh_decrypt_stream: false,
-        ingest: Default::default(),
-        object_storage_backend: "local".into(),
-        bandwidth: None,
-        transfer_queue: None,
-        residency_audit: None,
-        denied_audit: None,
-        background_gate: None,
-        ingest_require_auth: false,
-        require_passport_for_bytes: false,
-        metadata_store_enabled: false,
-        pipeline: ferrum_core::PipelineConfig::default(),
-        object_events: Default::default(),
-        access_policies: Default::default(),
+        ..AppState::for_tests(repo.clone())
     };
     (state, tmp, repo)
 }

@@ -582,6 +582,10 @@ pub async fn run_gateway_server() -> Result<(), Box<dyn std::error::Error + Send
             ingest_require_auth: ferrum_core::require_auth_from_env_or(
                 config.as_ref().map(|c| c.auth.require_auth).unwrap_or(true),
             ),
+            public_base_url: Some(public_base_url.clone()),
+            workflow_input_secret: config
+                .as_ref()
+                .and_then(|c| c.drs.workflow_input_secret.clone()),
             require_passport_for_bytes: ferrum_core::require_passport_for_bytes_from_env_or(
                 config
                     .as_ref()

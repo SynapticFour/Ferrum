@@ -568,6 +568,27 @@ pub fn attachment_name(file_name: &str) -> crate::error::Result<String> {
     }
 }
 
+/// Files an engine reads from its launch directory without being told to. A
+/// `nextflow.config` is Groovy and runs on this host when Nextflow starts.
+const ENGINE_CONFIG_NAMES: &[&str] = &["nextflow.config"];
+
+/// Refuse attachments that would run code outside the workflow. Only called when
+/// `allowed_workflow_sources` is set: without that list a caller may run any workflow,
+/// and a config adds nothing to that. Case is ignored because some file systems do too.
+pub fn refuse_engine_config(attachments: &[Attachment]) -> Result<()> {
+    match attachments.iter().find(|a| {
+        ENGINE_CONFIG_NAMES
+            .iter()
+            .any(|n| a.name.eq_ignore_ascii_case(n))
+    }) {
+        Some(a) => Err(crate::error::WesError::Validation(format!(
+            "workflow_attachment {:?} is not allowed when allowed_workflow_sources is set: the engine would run it as code",
+            a.name
+        ))),
+        None => Ok(()),
+    }
+}
+
 impl RunManager {
     /// Write attachments into the run directory (local executors). With TES the
     /// run directory is not the task's, so attachments are not passed on, as before.
@@ -594,7 +615,23 @@ impl RunManager {
 
 #[cfg(test)]
 mod attachment_tests {
-    use super::attachment_name;
+    use super::{attachment_name, refuse_engine_config, Attachment};
+
+    #[test]
+    fn engine_config_is_refused_and_data_is_not() {
+        let check = |name: &str| {
+            refuse_engine_config(&[Attachment {
+                name: attachment_name(name).unwrap(),
+                data: Default::default(),
+            }])
+        };
+        for bad in ["nextflow.config", "Nextflow.Config", "sub/nextflow.config"] {
+            assert!(check(bad).is_err(), "{bad} should be refused");
+        }
+        for ok in ["query.fasta", "my-nextflow.config", "nextflow.config.txt"] {
+            assert!(check(ok).is_ok(), "{ok} should pass");
+        }
+    }
 
     #[test]
     fn plain_names_pass() {

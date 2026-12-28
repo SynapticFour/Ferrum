@@ -67,8 +67,9 @@ pub use hooks::{
     BeaconQueryParams, CatalogObject, CatalogStorageRef, CreateRequest, DeniedAccessSink,
     DeniedReason, EmergencyAccess, FederatedBeaconAnswer, HubRewrap, ObjectAccess,
     ObjectByteAccess, ObjectCatalog, ObjectCreated, ObjectEventHooks, ObjectEvents,
-    PlaintextOpener, Provenance, ReadRequest, RecipientIdentity, ReferenceLookup, RunAccessPolicy,
-    RunHooks, RunSubmission, RunSubmitAccess, RunSubmitHooks, RunWarning,
+    PlaintextOpener, Provenance, ReadRequest, RecipientIdentity, ReferenceLookup,
+    ResolveInputError, ResolvedWorkflowInput, RunAccessPolicy, RunHooks, RunSubmission,
+    RunSubmitAccess, RunSubmitHooks, RunWarning, WorkflowInputResolver,
 };
 pub use organism::{
     format_collection_date, normalize_country, normalize_organism, normalize_sample_type,

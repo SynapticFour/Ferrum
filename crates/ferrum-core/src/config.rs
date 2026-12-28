@@ -124,6 +124,14 @@ pub struct PathogenDataset {
 pub struct DrsConfig {
     /// Who may see objects created by whom (owner isolation, e.g. BRA standalone).
     pub isolation: DrsIsolationConfig,
+    /// Signs the short-lived capability a workflow engine gets for each `drs://` input
+    /// (ADR-047). Env: `FERRUM_DRS__WORKFLOW_INPUT_SECRET`; may be `file:///path`.
+    ///
+    /// Must NOT be `auth.jwt_secret`: a token signed with the secret this node validates
+    /// incoming Passports with would be accepted as a Passport. Unset, `drs://` inputs
+    /// are refused and the refusal names this setting, rather than a run starting with
+    /// inputs no engine can open.
+    pub workflow_input_secret: Option<String>,
 }
 
 /// Owner isolation for DRS objects, the same modes as BRA's `ISOLATION_MODE`:
@@ -1607,6 +1615,11 @@ impl FerrumConfig {
         if let Some(ref url) = self.database.url {
             if let Some(resolved) = resolve_file_secret(url) {
                 self.database.url = Some(resolved);
+            }
+        }
+        if let Some(ref s) = self.drs.workflow_input_secret {
+            if let Some(resolved) = resolve_file_secret(s) {
+                self.drs.workflow_input_secret = Some(resolved);
             }
         }
         if let Some(ref s) = self.storage.s3_secret_access_key {

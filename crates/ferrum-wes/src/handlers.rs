@@ -512,6 +512,7 @@ pub async fn post_runs(
                 "workflow_url not in allowed_workflow_sources".into(),
             ));
         }
+        crate::run_manager::refuse_engine_config(&attachments)?;
     }
 
     if let Some(ref ws_id) = workspace_id {
@@ -623,6 +624,47 @@ pub async fn post_runs(
             let _ = store.record_wes_input(&run_id, &object_id).await;
         }
     }
+
+    // ADR-047: turn each drs:// input into a URL the engine opens itself. This must come
+    // AFTER the provenance scan above -- that scan reads the drs:// ids, and once they
+    // are replaced there is nothing left for it to find.
+    let workflow_params = match crate::drs_inputs::resolve_params(
+        app.workflow_input_resolver.as_ref(),
+        &workflow_params,
+        &run_id,
+        auth.as_ref().map(|e| &e.0),
+    )
+    .await
+    {
+        Ok(params) => params,
+        Err(failures) => {
+            // Refuse the run. Before this existed the drs:// reached the engine unchanged
+            // and the run failed inside it with a message about a file name, which is a
+            // bad place to learn that an input was never resolvable.
+            let worst = failures
+                .iter()
+                .map(|f| f.refusal)
+                .max_by_key(|r| match r {
+                    crate::drs_inputs::Refusal::Internal => 3,
+                    crate::drs_inputs::Refusal::Forbidden => 2,
+                    crate::drs_inputs::Refusal::NeedsPassport => 1,
+                    crate::drs_inputs::Refusal::BadRequest => 0,
+                })
+                .unwrap_or(crate::drs_inputs::Refusal::BadRequest);
+            let detail = failures
+                .iter()
+                .map(|f| format!("{}: {}", f.uri, f.reason))
+                .collect::<Vec<_>>()
+                .join("; ");
+            let message = format!("workflow input could not be resolved -- {detail}");
+            return Err(match worst {
+                crate::drs_inputs::Refusal::NeedsPassport => WesError::Unauthorized(message),
+                crate::drs_inputs::Refusal::Forbidden => WesError::Forbidden(message),
+                crate::drs_inputs::Refusal::Internal => WesError::Executor(message),
+                crate::drs_inputs::Refusal::BadRequest => WesError::Validation(message),
+            });
+        }
+    };
 
     let run = crate::executor::WesRun {
         run_id: run_id.clone(),

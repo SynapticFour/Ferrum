@@ -347,7 +347,7 @@ Automated checks against the **demo** stack use [HelixTest](https://github.com/S
 ## Interoperability
 
 - **Using Ferrum DRS with external WES (e.g. Terra):** Point the external WES at Ferrum’s DRS **HTTP base** (e.g. `https://ferrum.example.com/ga4gh/drs/v1`). Use canonical **`drs://<drs_hostname>/{object_id}`** URIs (see DRS `self_uri` / hostname config) or the WES client’s DRS resolution (e.g. FISS) with that base URL—not the object path inside the `drs://` scheme.
-- **Using external DRS with Ferrum WES:** Configure workflow inputs with `drs://` URIs for the external DRS; Ferrum WES resolves them via the standard DRS client interface (GET object, GET access).
+- **Using external DRS with Ferrum WES:** Not yet. Ferrum WES resolves a `drs://` URI whose host is **this** node (ADR-047); a foreign host is refused on submission with a message saying so, rather than reaching the engine as a URI it cannot open. The intended shape is that the foreign node accepts this node's Passports and Visas -- collaboration through the trust chain GA4GH already defines, not a list of permitted hosts. Until then, stage foreign objects yourself and give the workflow a path or an `https://` URL.
 - **Federated Beacon:** Ferrum can send queries to configured Beacon peers and exposes the routes listed above. Response `beaconId` is the fixed string `org.ga4gh.ferrum.beacon`. No Beacon Network listing was verified. Exposing these routes is not a record of network membership.
 
 ---

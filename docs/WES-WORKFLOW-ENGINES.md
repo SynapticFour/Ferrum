@@ -8,18 +8,96 @@ Ferrum **WES** routes runs to an executor from **`workflow_type`** (and optional
 
 | `workflow_type` (case-insensitive) | Direct executor (no TES) | When **`FERRUM_WES_TES_URL`** / TES is configured |
 |-----------------------------------|---------------------------|---------------------------------------------------|
-| **`wdl`** | Cromwell-style command (see `CromwellExecutor`) | TES: **`broadinstitute/cromwell:93-0232cbd`** + bash launcher. Optional **`FERRUM_WES_TES_WDL_BASH_LAUNCH`** adds `inputs.json` + workdir binds (see [TES-DOCKER-BACKEND.md](TES-DOCKER-BACKEND.md)). |
+| **`wdl`** | Cromwell or miniwdl, see [WDL](#wdl-imports-and-engine) | TES: **`broadinstitute/cromwell:93-0232cbd`** + bash launcher. Optional **`FERRUM_WES_TES_WDL_BASH_LAUNCH`** adds `inputs.json` + workdir binds (see [TES-DOCKER-BACKEND.md](TES-DOCKER-BACKEND.md)). |
 | **`nextflow`** or **`nxf`** | `NextflowExecutor` | TES: **`nextflow/nextflow:24.10.3`** (bash: curl + `nextflow run`). Optional **`FERRUM_WES_TES_NEXTFLOW_FILE_LAUNCH`** adds `params.json` + workdir binds. |
 | **`cwl`** | `cwltool` | TES: **`quay.io/commonwl/cwltool:3.2.20260413085819`** (bash launcher; TRS URLs via `FERRUM_WES_GATEWAY_INTERNAL_URL`) |
 | **`snakemake`** | `snakemake` | TES: **`snakemake/snakemake:v7.32.4`** |
 
 **Without TES:** `FERRUM_WES_EXECUTOR=local` makes WES run the engine itself, in its own environment, even when TES is reachable (the `compute` image sets it; Nextflow is on its PATH). A `file:` `workflow_url` is passed to the engine as a path. `workflow_attachment` files are written into the run directory, which is the engine's launch directory (Nextflow: `${launchDir}`); with TES they are not passed on. Nextflow gets `workflow_params` through `-params-file` (before v0.5.3 the local executor passed `--params-file`, which Nextflow reads as a pipeline parameter, so the params were ignored).
 
+**Attached `nextflow.config`:** Nextflow runs this file as code when it starts. If `allowed_workflow_sources` is set, a run request that attaches one is refused with 400. Put site settings into the allowed workflow itself or into `$NXF_HOME/config`. Without an allowlist the attachment is accepted, because a caller can run any workflow there anyway. On a shared server, set the allowlist.
+
+**WDL without TES** needs one setting first, see [WDL](#wdl-imports-and-engine).
+
 **Apple Silicon:** set **`FERRUM_TES_DOCKER_PLATFORM=linux/amd64`** (`make up-tes` does this by default) — **`nextflow/nextflow`** is amd64-only.
 
 **Source:** `crates/ferrum-wes/src/run_manager.rs` (`executor_for_type`), `crates/ferrum-wes/src/executors/tes.rs` (`build_tes_task_request`, `legacy_executor_body`).
 
 **No fork required for Nextflow** — submit WES with `workflow_type: "Nextflow"` (or `nextflow` / `nxf`) and a **`workflow_url`** pointing at your script (e.g. TRS URL, `https://`, or `file:` where your deployment allows it). TES must be reachable and the **task image** must contain a working **Nextflow** install (default public image above).
+
+---
+
+## WDL: imports and engine
+
+### Workflows made of several files
+
+Most published WDL collections split a workflow into many files that import each other by relative path, for example `import "../../tasks/task_x.wdl"`. Such an import can only be followed from where the workflow came from. Ferrum therefore gives the engine the original location:
+
+| How the run starts | What the engine gets |
+|--------------------|----------------------|
+| Local or Slurm, `https://…` | The URL. The engine fetches imported files itself. |
+| Local or Slurm, `file:///…` | The path. Works without a network: check out the whole collection on the node. |
+| TES | The URL if the file has a relative import, otherwise the downloaded `workflow.wdl` as before. |
+
+The server has to serve the files under their own paths, as `raw.githubusercontent.com` does. A TRS descriptor URL serves one file, so a workflow with relative imports does not run from there.
+
+Limits:
+
+- `allowed_workflow_sources` checks `workflow_url` only. Imported files are fetched by the engine and are not checked. List sources you trust as a whole.
+- TES tasks cannot read `file:` URLs.
+- `drs://` values in the inputs are resolved to fetchable URLs before the engine starts (ADR-047); a `drs://` inside the workflow text is not, because Ferrum does not rewrite a workflow.
+
+### Choosing the engine (local and Slurm)
+
+| Variable | Meaning |
+|----------|---------|
+| `FERRUM_WES_WDL_ENGINE` | `cromwell` (default) or `miniwdl`. miniwdl has to be on the `PATH`. |
+| `FERRUM_WES_CROMWELL_JAR` | Absolute path of the Cromwell JAR. Required for Cromwell. On Slurm the path has to exist on the compute nodes. |
+
+Without a usable setting the run is refused with a message that names the variable. A relative JAR path is refused as well: it would be looked up in the run directory, where a caller's attachments are stored. See ADR-046 in [DECISIONS.md](../DECISIONS.md).
+
+The `compute` image contains neither engine. Install one on the host, or build an image on top of it. Both engines start a container for each task, so they also need Docker or another container runtime they support.
+
+### Cromwell versions
+
+Use Cromwell 91 or older for tasks that name a container image.
+
+| Cromwell | Task with `docker` on the Local backend |
+|----------|------------------------------------------|
+| 87, 90, 91 | Runs |
+| 92 | Fails: `No coercion defined … of type 'cromwell.backend.validation.Containers' to 'String?'` |
+| 93 (default TES image) | Not tested |
+
+If WDL runs over TES end in `EXECUTOR_ERROR`, look for that message in the log and set `FERRUM_WES_TES_IMAGE_WDL` to an older Cromwell image.
+
+### Example: Theiagen's PHB workflows on a node without internet
+
+[PHB](https://github.com/theiagen/public_health_bioinformatics) is a collection of 84 WDL workflows, 81 of which import other files by relative path.
+
+```bash
+# once, while the node is online: the workflows, and the container images they name
+git clone --branch v5.0.0 https://github.com/theiagen/public_health_bioinformatics.git /opt/phb
+
+# gateway settings
+export FERRUM_WES_EXECUTOR=local
+export FERRUM_WES_WDL_ENGINE=miniwdl
+export FERRUM_WES_ALLOWED_WORKFLOW_SOURCES=file:///opt/phb/
+```
+
+```json
+{
+  "workflow_type": "WDL",
+  "workflow_type_version": "1.0",
+  "workflow_url": "file:///opt/phb/workflows/utilities/file_handling/wf_concatenate_illumina_lanes.wdl",
+  "workflow_params": {
+    "concatenate_illumina_lanes.samplename": "sample1",
+    "concatenate_illumina_lanes.read1_lane1": "/data/sample1_L001_R1.fastq.gz",
+    "concatenate_illumina_lanes.read1_lane2": "/data/sample1_L002_R1.fastq.gz"
+  }
+}
+```
+
+What was run, and what was not: [evidence/2026-12-28-wdl-imports](evidence/2026-12-28-wdl-imports/README.md). WES needs Postgres, so this is the `compute` or `full` profile and not the edge build (ADR-045).
 
 ---
 
@@ -37,7 +115,7 @@ For **Docker / Podman TES** (long runs, scratch space, nested engines), see **[T
 
 | Topic | Status |
 |-------|--------|
-| **Nextflow + DRS URI inputs** | WES resolves **`drs://`** for workflow inputs when using the DRS client path; align **TES** mounts with engine expectations (see TES doc). |
+| **Nextflow + DRS URI inputs** | WES resolves **`drs://`** in `workflow_params` to a fetchable URL on submission, under the submitter's own read access (ADR-047); align **TES** mounts with engine expectations (see TES doc). |
 | **Custom Nextflow images / JVM flags** | Default TES path uses **public** images; per-run **`container_image`** / arbitrary TES JSON is still a product gap — use custom TES clients or extend Ferrum when needed. |
 | **WDL / nested Docker** | Opt-in **`FERRUM_WES_TES_WDL_BASH_LAUNCH`**, **`FERRUM_WES_TES_WORK_HOST_PREFIX`**, and TES **`FERRUM_TES_DOCKER_*`** env vars (see [TES-DOCKER-BACKEND.md](TES-DOCKER-BACKEND.md)). |
 

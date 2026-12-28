@@ -1,5 +1,69 @@
 ## [Unreleased]
 
+### Added
+- WES resolves `drs://` URIs in `workflow_params` to URLs a workflow engine fetches itself,
+  under the submitter's own read access (ADR-047). The documentation had promised this for
+  Nextflow, CWL, Snakemake and WDL; no code did it, so a workflow could not read the objects
+  stored beside it. Crypt4GH objects (the default, ADR-041) go through `/stream`, which
+  decrypts server-side; a plaintext object on S3 or MinIO gets a presigned URL so Ferrum
+  stays out of the data path.
+- `drs.workflow_input_secret` signs the short-lived per-object capability a workflow engine
+  carries. It must not be `auth.jwt_secret`: a token signed with the secret this node
+  validates incoming Passports with would be accepted as a Passport. Unset, `drs://` inputs
+  are refused and the refusal names the setting.
+
+### Fixed
+- **A stream that ends early no longer looks like a complete object.** `/stream` sends its
+  status before the body and ran its producer in a detached task whose failure was only
+  logged, so a decryption error, a storage read error or a read timeout ended the response
+  cleanly with HTTP 200. One flipped bit in a stored Crypt4GH object delivered 131,072 of
+  324,003 bytes and reported success; a workflow would have analysed that truncated genome.
+  The failure now travels the body's own channel, so the response is aborted and a client
+  sees a truncated message. All three streaming paths were affected.
+- A workflow input link is built from `FERRUM_PUBLIC_BASE_URL` (falling back to
+  `https://<drs hostname>`) instead of an assumed `https://`, so a node served over plain
+  HTTP or behind a proxy hands the engine a URL that resolves.
+- A workflow input link ends in the object's file name, so a step that keys on `.fastq.gz`
+  or `.bam` sees it; every input used to be called `stream`.
+- A Crypt4GH decryption failure no longer writes about 290 kB of decimal numbers to the
+  log: the upstream error prints the offending block with `{:?}`, and that rendering is now
+  capped.
+- A `drs://` input that cannot be resolved now refuses the run, naming the URI and the
+  reason, instead of reaching the engine as a string it cannot open and failing there with a
+  message about a file name.
+- Standalone `ferrum-wes` builds again: `main.rs` passed one argument too many to
+  `routers()`, so `cargo build -p ferrum-wes` failed on `main` while the gateway was fine.
+
+
+### Security
+- **An attachment can no longer become the workflow engine.** Local and Slurm WDL runs
+  started `java -jar cromwell.jar` in the run directory, which is also where a caller's
+  `workflow_attachment` files are written. A file attached as `cromwell.jar` was run as
+  code on the host, past `allowed_workflow_sources`. The JAR now comes from
+  `FERRUM_WES_CROMWELL_JAR` and has to be an absolute path.
+- **An attached `nextflow.config` no longer gets around the allowlist.** Nextflow runs
+  that file as code when it starts. With `allowed_workflow_sources` set, a caller could
+  attach one to an allowed workflow and run code of their own on the host. Such a request
+  is now answered with 400. Without an allowlist nothing changes: a caller may run any
+  workflow there. Affects runs WES starts itself (local or Slurm), not TES.
+
+### Added
+- **miniwdl as a WDL engine** for local and Slurm runs: `FERRUM_WES_WDL_ENGINE=miniwdl`.
+
+### Fixed
+- **WDL workflows made of several files run.** A relative import such as
+  `import "../../tasks/x.wdl"` failed over TES, because only the one file was downloaded.
+  The engine now gets the original URL or path (ADR-046).
+- **WDL inputs reach Slurm.** `workflow_params` were not passed to Cromwell there.
+- **Local Cromwell runs without a network.** It no longer asks a registry for the digest
+  of images that are already on the node.
+- `docs/WORKFLOWS.md` said WES resolves `drs://` values in WDL inputs. It does not.
+
+### Changed
+- Local and Slurm WDL runs need `FERRUM_WES_CROMWELL_JAR` or
+  `FERRUM_WES_WDL_ENGINE=miniwdl`. Without either the run is refused with a message that
+  names the setting.
+
 ## [0.5.18] - 2026-12-27
 
 ### Changed

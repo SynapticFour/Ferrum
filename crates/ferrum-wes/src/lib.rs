@@ -3,6 +3,7 @@
 
 pub mod checkpoint;
 pub mod config;
+pub mod drs_inputs;
 pub mod error;
 pub mod executor;
 pub mod executors;
@@ -121,6 +122,9 @@ pub fn routers_unconfigured() -> ferrum_core::ServiceRouters {
 /// If `trs_register_url` is Some (e.g. http://host/ga4gh/trs/v2), workflow submissions are auto-registered to TRS.
 /// If `provenance_store` is Some, WES records input/output provenance and exposes /runs/{id}/provenance and /provenance/graph.
 /// `run_hooks` are asked for warnings on POST /runs (the gateway registers the reference check).
+/// If `workflow_input_resolver` is Some (the gateway injects the DRS state), `drs://` URIs in
+/// `workflow_params` are resolved to URLs the engine fetches, under the submitter's own
+/// authorization. Without one they are refused, because no engine here can open a `drs://`.
 /// If `pricing` is Some, metrics and cost endpoints are enabled.
 /// If `multiqc_config` and `drs_ingest_base_url` are both Some (and multiqc enabled), MultiQC runs after each completed run and ingests report into DRS.
 #[allow(clippy::too_many_arguments)]
@@ -136,6 +140,7 @@ pub fn routers(
     allowed_workflow_sources: Vec<String>,
     run_access: Option<Arc<dyn ferrum_core::RunAccessPolicy>>,
     run_hooks: ferrum_core::RunHooks,
+    workflow_input_resolver: Option<Arc<dyn ferrum_core::WorkflowInputResolver>>,
     #[cfg(feature = "discovery")] federation_config: Option<Arc<ferrum_core::FerrumConfig>>,
 ) -> ferrum_core::ServiceRouters {
     let checkpoint_store = Some(Arc::new(crate::checkpoint::CheckpointStore::new(
@@ -179,6 +184,7 @@ pub fn routers(
         checkpoint_store,
         run_access,
         run_hooks,
+        workflow_input_resolver,
         #[cfg(feature = "discovery")]
         federation_config,
     };

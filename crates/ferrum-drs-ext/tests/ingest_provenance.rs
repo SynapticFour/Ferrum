@@ -28,15 +28,8 @@ async fn app(root: &std::path::Path, require: Vec<String>, prov: Arc<Recorder>) 
         .expect("shared migrations");
     let storage = Arc::new(LocalStorage::new(root).expect("storage"));
     let state = AppState {
-        repo: Arc::new(ferrum_drs::repo::DrsRepo::new(
-            FerrumPool::Sqlite(pool),
-            "localhost".into(),
-        )),
         storage: Some(storage as Arc<dyn ObjectStorage>),
-        s3_presigner: None,
         provenance_store: Some(prov as Arc<dyn ferrum_core::Provenance>),
-        crypt4gh_key_dir: None,
-        crypt4gh_master_key_id: "node".into(),
         crypt4gh_decrypt_stream: true,
         ingest: ferrum_core::IngestConfig {
             default_encrypt_upload: false,
@@ -44,18 +37,10 @@ async fn app(root: &std::path::Path, require: Vec<String>, prov: Arc<Recorder>) 
             content_check: ContentCheckMode::Warn,
             require_sample_origin: require,
         },
-        object_storage_backend: "local".into(),
-        bandwidth: None,
-        transfer_queue: None,
-        residency_audit: None,
-        denied_audit: None,
-        background_gate: None,
-        ingest_require_auth: false,
-        require_passport_for_bytes: false,
-        metadata_store_enabled: false,
-        pipeline: ferrum_core::PipelineConfig::default(),
-        object_events: Default::default(),
-        access_policies: Default::default(),
+        ..AppState::for_tests(Arc::new(ferrum_drs::repo::DrsRepo::new(
+            FerrumPool::Sqlite(pool),
+            "localhost".into(),
+        )))
     };
     let export = ferrum_drs_ext::ExportSettings {
         objects_root: root.to_path_buf(),

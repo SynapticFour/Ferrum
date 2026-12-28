@@ -32,6 +32,11 @@ pub struct AppState {
     /// `ferrum-access`). Without one, workspaces grant nothing and no ADS or consent
     /// binding is checked.
     pub run_access: Option<Arc<dyn ferrum_core::RunAccessPolicy>>,
+    /// Turns `drs://` URIs in `workflow_params` into URLs the engine fetches itself,
+    /// under the submitter's own authorization (ADR-047). Without one, a `drs://` input
+    /// is refused rather than passed to an engine that cannot open it -- which is what
+    /// happened before this existed, while the documentation said otherwise.
+    pub workflow_input_resolver: Option<Arc<dyn ferrum_core::WorkflowInputResolver>>,
     /// Asked on POST /runs for warnings (reference mismatch, …), ADR-043.
     pub run_hooks: ferrum_core::RunHooks,
     /// When set (gateway + discovery), POST /runs may forward to a remote WES for federated compute pools.

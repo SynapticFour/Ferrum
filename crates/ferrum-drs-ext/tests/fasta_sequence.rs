@@ -31,14 +31,12 @@ async fn app_with(root: &std::path::Path, encrypted: bool) -> axum::Router {
         .await
         .expect("shared migrations");
     let storage = Arc::new(LocalStorage::new(root).expect("storage"));
+    let repo = Arc::new(ferrum_drs::repo::DrsRepo::new(
+        FerrumPool::Sqlite(pool),
+        "localhost".into(),
+    ));
     let state = AppState {
-        repo: Arc::new(ferrum_drs::repo::DrsRepo::new(
-            FerrumPool::Sqlite(pool),
-            "localhost".into(),
-        )),
         storage: Some(storage as Arc<dyn ObjectStorage>),
-        s3_presigner: None,
-        provenance_store: None,
         crypt4gh_key_dir: if encrypted {
             let dir = root.join("keys");
             std::fs::create_dir_all(&dir).expect("key dir");
@@ -48,25 +46,13 @@ async fn app_with(root: &std::path::Path, encrypted: bool) -> axum::Router {
         } else {
             None
         },
-        crypt4gh_master_key_id: "node".into(),
         crypt4gh_decrypt_stream: true,
         ingest: ferrum_core::IngestConfig {
             max_upload_bytes: Some(64 << 20),
             default_encrypt_upload: encrypted,
             ..Default::default()
         },
-        object_storage_backend: "local".into(),
-        bandwidth: None,
-        transfer_queue: None,
-        residency_audit: None,
-        denied_audit: None,
-        background_gate: None,
-        ingest_require_auth: false,
-        require_passport_for_bytes: false,
-        metadata_store_enabled: false,
-        pipeline: ferrum_core::PipelineConfig::default(),
-        object_events: Default::default(),
-        access_policies: Default::default(),
+        ..AppState::for_tests(repo)
     };
     ferrum_drs_ext::routers(state).ext
 }

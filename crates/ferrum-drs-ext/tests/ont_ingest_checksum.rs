@@ -38,26 +38,9 @@ async fn state() -> (Arc<AppState>, tempfile::TempDir) {
     let storage = Arc::new(LocalStorage::new(tmp.path()).expect("storage"));
     (
         Arc::new(AppState {
-            repo,
             storage: Some(storage),
-            s3_presigner: None,
-            provenance_store: None,
-            crypt4gh_key_dir: None,
-            crypt4gh_master_key_id: "node".into(),
-            crypt4gh_decrypt_stream: false,
-            ingest: Default::default(),
-            object_storage_backend: "local".into(),
-            bandwidth: None,
-            transfer_queue: None,
             residency_audit: Some(Arc::new(ResidencyAuditLog::new(fp))),
-            denied_audit: None,
-            background_gate: None,
-            ingest_require_auth: false,
-            require_passport_for_bytes: false,
-            metadata_store_enabled: false,
-            pipeline: ferrum_core::PipelineConfig::default(),
-            object_events: Default::default(),
-            access_policies: Default::default(),
+            ..AppState::for_tests(repo)
         }),
         tmp,
     )
