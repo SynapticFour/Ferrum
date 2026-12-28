@@ -39,6 +39,8 @@ WDL run needs one mounted in or an image of your own. Found on 2026-12-28 by bui
 tag because `full-infra` had no miniwdl
 ([evidence](evidence/2026-12-28-theiagen-workflows-on-v0.5.19/README.md)).
 
+Since then a node **refuses to start** when `FERRUM_WES_WDL_ENGINE` or `FERRUM_WES_CROMWELL_JAR` is set and the engine is not actually there, naming the setting. A node that sets neither starts as before: nothing is promised about WDL and the run-time error already names what to set.
+
 **Single-standard images (ADR-044):** `trs`, `beacon`, `htsget`, `wes` and `tes`, built with `--no-default-features --features profile-<name>`, tags `:<tag>-<name>`. Each serves one GA4GH standard and answers 404 on the others; trs, beacon, wes and tes contain no DRS, htsget contains DRS as its object store. `wes` uses the `runtime-compute` stage (JRE and Nextflow) like `compute`. Configuration, Compose examples and `ferrum beacon-index`: [BUILDING-BLOCKS.md](BUILDING-BLOCKS.md). CI proof: matrix job `profile-standard` in `ci.yml`.
 
 ## Local / custom architecture

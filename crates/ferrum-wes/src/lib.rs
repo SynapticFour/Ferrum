@@ -7,6 +7,10 @@ pub mod drs_inputs;
 pub mod error;
 pub mod executor;
 pub mod executors;
+
+/// Startup check for the configured WDL engine, so a node refuses to start rather than
+/// failing at the first run. Call it before serving. See [`executors::wdl::preflight`].
+pub use executors::wdl::preflight as preflight_wdl_engine;
 #[cfg(feature = "discovery")]
 pub mod federated_forward;
 pub mod handlers;

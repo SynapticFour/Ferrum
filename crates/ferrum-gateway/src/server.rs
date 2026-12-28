@@ -699,6 +699,13 @@ pub async fn run_gateway_server() -> Result<(), Box<dyn std::error::Error + Send
     };
 
     #[cfg(all(feature = "wes", feature = "postgres"))]
+    // A WDL engine that is configured but not present stops the gateway here, with the
+    // setting named, rather than letting the first run fail. Does nothing unless the operator
+    // set FERRUM_WES_WDL_ENGINE or FERRUM_WES_CROMWELL_JAR. No published image carries a WDL
+    // engine, which is how 2026-12-28's full-infra surprise happened.
+    #[cfg(feature = "wes")]
+    ferrum_wes::preflight_wdl_engine()?;
+
     let wes_params = pg_pool.clone().map(|pool| {
         let work_dir = std::env::var("FERRUM_WES_WORK_DIR")
             .map(PathBuf::from)
