@@ -30,7 +30,9 @@ shows: the Crypt4GH column is not slower than the unencrypted one.
 
 ## What this does not cover
 
-- **Both runs started from assembled genomes.** Workflows from raw reads are untested.
+- Both runs in the table above started from assembled genomes. A separate TheiaProk run
+  **from raw reads passed in 23 minutes** on the same release, so the path is no longer
+  untested; it is simply not part of the three-way comparison above.
 - **Nothing here supports an "offline" claim.** The server had internet throughout. Ferrum's
   own [DEPLOYMENT-SHAPES.md](../../DEPLOYMENT-SHAPES.md) already records offline operation as
   documented-not-verified, and this run does not change that.
