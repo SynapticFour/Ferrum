@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Layer 1: Standard Crypt4GH file operations — encrypt, decrypt, re-encrypt, key management.
 
-use crate::error::{Crypt4GHError, Result};
+use crate::error::{brief_error, Crypt4GHError, Result};
 use async_trait::async_trait;
 use bytes::Bytes;
 use crypt4gh::keys::{generate_keys as c4gh_generate_keys, get_private_key, get_public_key};
@@ -437,19 +437,6 @@ impl DecryptingReader {
 
 /// The upstream error, rendered short enough to log.
 ///
-/// `crypt4gh`'s own Display prints the offending block with `{:?}` -- `#[error("Could not
-/// decrypt block: {0:?}, {1:?}")]` -- so one failed 64 KiB segment rendered about 290 kB
-/// of decimal numbers, and every decryption failure wrote that to the log. The bytes say
-/// nothing a reader can act on: which segment failed and why is in the variant name.
-/// Found 2026-12-28 while flipping a bit in a stored object.
-fn brief_error(full: &str) -> String {
-    const MAX: usize = 200;
-    match full.char_indices().nth(MAX) {
-        None => full.to_string(),
-        Some((cut, _)) => format!("{}… ({} more characters)", &full[..cut], full.len() - cut),
-    }
-}
-
 impl std::io::Read for DecryptingReader {
     fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
         let n = std::io::Read::read(&mut self.pipe, buf)?;
@@ -600,7 +587,7 @@ pub fn parse_hub_public_key(value: &str) -> Result<Vec<u8>> {
 
 #[cfg(test)]
 mod brief_error_tests {
-    use super::brief_error;
+    use crate::error::brief_error;
 
     #[test]
     fn a_long_upstream_error_is_cut_and_says_so() {
