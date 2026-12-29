@@ -185,10 +185,20 @@ leaving it at one would defeat the point.
 Worth knowing before counting on it: in that plugin each task is essentially a one-step Snakemake
 workflow, which is not the most direct shape a TES-native run could take.
 
+**Cromwell and CWL, the other two.** Cromwell gets a TES backend written into its config
+(`TesBackendLifecycleActorFactory`), which replaces the Local backend the launcher used to write.
+Its endpoint carries the `/v1/tasks` path, unlike Nextflow's plugin which appends its own -- a
+difference easy to get wrong in either direction.
+
+CWL is the one that needs more than a setting: `cwl-tes` is a **different program** from
+`cwltool`, it is not in the `cwltool` image, and Ferrum names no default image for it. Set
+`FERRUM_WES_TES_IMAGE_CWL_TES` to an image that has it; without one, asking for native CWL is
+refused with that sentence rather than guessed around.
+
 **Not exercised.** No run has gone through this against a real TES; the tests hold the generated
-config and the refusal, not a working pipeline. Cromwell and CWL still run their work inside the
-driver container: Cromwell needs a TES backend in its configuration and CWL `cwl-tes` rather than
-`cwltool`, and neither is written yet.
+config and the refusal, not a working pipeline. All four engines can now hand their work to TES. What none of
+them has is a run against a real TES: the tests hold the generated configuration and the
+refusals, not a working pipeline.
 
 | Reachability | Closed by this change: a TES that does not answer is not advertised. |
 

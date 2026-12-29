@@ -202,10 +202,53 @@ exec java -Dconfig.file=cromwell-tes.conf -jar /app/cromwell.jar run "$SOURCE" $
 /// Cromwell 93 local hash lookup treats `name:tag@sha256:` as a digest-only
 /// image, fails to find it, then cannot coerce `Containers` to `String`.
 /// The WDL image reference is used as written. Ferrum-GA4GH-Demo#16.
+/// Cromwell's TES backend, as its own documentation gives it. Two things differ from the other
+/// engines and are easy to get wrong: the endpoint here carries the **`/v1/tasks`** path, where
+/// Nextflow's plugin appends its own; and `include required(classpath("application"))` has to
+/// stay, or the defaults from Cromwell's `application.conf` are gone.
+fn cromwell_tes_backend(endpoint: &str) -> String {
+    let endpoint = endpoint.trim_end_matches('/');
+    format!(
+        r#"include required(classpath("application"))
+backend {{
+  default = "TES"
+  providers {{
+    TES {{
+      actor-factory = "cromwell.backend.impl.tes.TesBackendLifecycleActorFactory"
+      config {{
+        endpoint = "{endpoint}/v1/tasks"
+        root = "cromwell-executions"
+        dockerRoot = "/cromwell-executions"
+        concurrent-job-limit = {jobs}
+      }}
+    }}
+  }}
+}}
+"#,
+        jobs = tes_native_jobs()
+    )
+}
+
 fn wdl_bash_launch_script() -> String {
-    WDL_BASH_LAUNCH_SCRIPT.replace(
+    let script = WDL_BASH_LAUNCH_SCRIPT.replace(
         "TES_DOCKER_CLI_PATH_SETUP_PLACEHOLDER",
         TES_DOCKER_CLI_PATH_SETUP,
+    );
+    if !tes_native() {
+        return script;
+    }
+    // Natively, Cromwell submits each call to TES instead of running it beside itself. The
+    // Local backend block the script writes is replaced wholesale; the Docker block goes with
+    // it, because TES decides how a task is containerised, not Cromwell.
+    let start = script
+        .find("include required(classpath(\"application\"))")
+        .expect("the launch script writes a Cromwell config");
+    let end = script.find("\nEOF\n").expect("that config ends at EOF");
+    format!(
+        "{}{}{}",
+        &script[..start],
+        cromwell_tes_backend(&tes_endpoint_for_tasks()),
+        &script[end..]
     )
 }
 
@@ -287,6 +330,30 @@ fn nextflow_image_is_new_enough(image: &str) -> Option<bool> {
     image_tag_at_least(image, NEXTFLOW_MIN_FOR_TES)
 }
 
+/// `cwl-tes` is a different program from `cwltool` -- it submits each step to TES instead of
+/// running it -- and it is not in the `cwltool` image. There is no Ferrum default for it: an
+/// image would have to be named here, and naming one that may not exist is how a run fails at
+/// the registry. So the operator names it.
+fn cwl_tes_image() -> Option<String> {
+    std::env::var("FERRUM_WES_TES_IMAGE_CWL_TES")
+        .ok()
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+}
+
+/// Why this deployment cannot run CWL through TES natively, or None.
+fn cwl_native_refusal() -> Option<String> {
+    cwl_tes_image().is_none().then(|| {
+        format!(
+            "{ENV_TES_NATIVE} is set, but no image is named in \
+             FERRUM_WES_TES_IMAGE_CWL_TES. CWL through TES needs cwl-tes, which is a different \
+             program from cwltool and is not in the cwltool image, and Ferrum ships no default \
+             for it. Name an image that has cwl-tes, or unset {ENV_TES_NATIVE} to let cwltool \
+             run the steps itself"
+        )
+    })
+}
+
 /// Why this deployment cannot run Snakemake through TES natively, or None.
 fn snakemake_native_refusal(image: &str) -> Option<String> {
     match image_tag_at_least(image, SNAKEMAKE_MIN_FOR_TES) {
@@ -335,7 +402,20 @@ exec nextflow run workflow.nf -ansi-log false
             );
             shell_launcher(image, &script, env, false)
         }
-        "cwl" => shell_launcher(
+        "cwl" => {
+            if let Some(image) = tes_native().then(cwl_tes_image).flatten() {
+                // Each step becomes a TES task. cwl-tes takes the endpoint as it is.
+                let script = format!(
+                    "{RESOLVE_URL_BASH}curl -fsSL \"$URL\" -o workflow.cwl
+INPUTS=
+[ -f inputs.json ] && INPUTS=\"--input inputs.json\"
+exec cwl-tes --tes {} workflow.cwl $INPUTS
+",
+                    tes_endpoint_for_tasks()
+                );
+                shell_launcher(image, &script, env, true)
+            } else {
+                shell_launcher(
             env_tes_image(
                 "FERRUM_WES_TES_IMAGE_CWL",
                 "quay.io/commonwl/cwltool:3.2.20260413085819",
@@ -352,7 +432,9 @@ if [ -f \"$RUN_DIR/inputs.json\" ]; then exec cwltool --tmpdir \"$RUN_DIR/tmp\" 
             ),
             env,
             true,
-        ),
+                )
+            }
+        }
         "wdl" => shell_launcher(
             env_tes_image(
                 "FERRUM_WES_TES_IMAGE_WDL",
@@ -411,6 +493,7 @@ fn build_tes_task_request(run: &WesRun, work_dir: &Path) -> Result<TesTaskReques
                 "FERRUM_WES_TES_IMAGE_SNAKEMAKE",
                 "snakemake/snakemake:v7.32.4",
             )),
+            "cwl" => cwl_native_refusal(),
             _ => None,
         };
         if let Some(reason) = refusal {
@@ -969,6 +1052,24 @@ mod tes_native_tests {
 
     use super::*;
 
+    /// These tests set process-wide environment variables, which every thread in the test binary
+    /// shares. Without this they raced each other and one would read another's setting -- which
+    /// is how it first showed up. Each test that touches the environment takes this first.
+    static ENV: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+    /// Clears what these tests set, so a panic cannot leave a setting behind for the next one.
+    fn clear_env() {
+        for v in [
+            ENV_TES_NATIVE,
+            ENV_TES_INTERNAL_URL,
+            "FERRUM_WES_TES_IMAGE_NEXTFLOW",
+            "FERRUM_WES_TES_IMAGE_SNAKEMAKE",
+            "FERRUM_WES_TES_IMAGE_CWL_TES",
+        ] {
+            std::env::remove_var(v);
+        }
+    }
+
     #[test]
     fn the_endpoint_loses_its_trailing_slash() {
         // nf-ga4gh does not normalise the URL: with a trailing slash every request fails.
@@ -1027,6 +1128,8 @@ mod tes_native_tests {
     /// The refusal must reach the caller, not turn into a quiet fall-back to one big task.
     #[test]
     fn asking_for_native_with_an_old_image_refuses_the_run() {
+        let _guard = ENV.lock().unwrap_or_else(|e| e.into_inner());
+        clear_env();
         std::env::set_var(ENV_TES_NATIVE, "1");
         std::env::set_var("FERRUM_WES_TES_IMAGE_NEXTFLOW", "nextflow/nextflow:24.10.3");
         let run = crate::executor::WesRun {
@@ -1072,6 +1175,8 @@ mod tes_native_tests {
 
     #[test]
     fn natively_snakemake_sends_its_jobs_to_tes() {
+        let _guard = ENV.lock().unwrap_or_else(|e| e.into_inner());
+        clear_env();
         std::env::set_var(ENV_TES_NATIVE, "1");
         std::env::set_var("FERRUM_WES_TES_INTERNAL_URL", "http://tes.internal:8000");
         let body = legacy_executor_body("snakemake", "https://example.org/Snakefile");
@@ -1088,10 +1193,128 @@ mod tes_native_tests {
         );
     }
 
+    #[test]
+    fn cromwell_gets_the_tes_backend_with_the_path_its_docs_require() {
+        let conf = cromwell_tes_backend("http://tes.internal:8000/");
+        // Cromwell wants the tasks path in the endpoint; Nextflow's plugin appends its own.
+        assert!(
+            conf.contains(r#"endpoint = "http://tes.internal:8000/v1/tasks""#),
+            "wrong endpoint: {conf}"
+        );
+        assert!(
+            conf.contains("TesBackendLifecycleActorFactory"),
+            "no TES backend: {conf}"
+        );
+        assert!(
+            conf.contains(r#"default = "TES""#),
+            "TES is defined but not the default: {conf}"
+        );
+        // Without this the defaults from Cromwell's own application.conf are gone.
+        assert!(
+            conf.contains(r#"include required(classpath("application"))"#),
+            "the defaults are not included: {conf}"
+        );
+    }
+
+    #[test]
+    fn natively_the_wdl_launcher_replaces_the_local_backend() {
+        let _guard = ENV.lock().unwrap_or_else(|e| e.into_inner());
+        clear_env();
+        std::env::set_var(ENV_TES_NATIVE, "1");
+        std::env::set_var("FERRUM_WES_TES_INTERNAL_URL", "http://tes.internal:8000");
+        let script = wdl_bash_launch_script();
+        std::env::remove_var(ENV_TES_NATIVE);
+        std::env::remove_var("FERRUM_WES_TES_INTERNAL_URL");
+        assert!(
+            script.contains("TesBackendLifecycleActorFactory"),
+            "{script}"
+        );
+        assert!(
+            !script.contains(r#"default = "Local""#),
+            "the Local backend survived: {script}"
+        );
+        // TES decides how a task is containerised; a docker block from Cromwell would fight it.
+        assert!(
+            !script.contains("hash-lookup"),
+            "the Docker block survived: {script}"
+        );
+        // The rest of the launcher has to be intact, or nothing runs at all.
+        assert!(
+            script.contains("-Dconfig.file=cromwell-tes.conf"),
+            "{script}"
+        );
+        assert!(script.contains("curl -fsSL"), "{script}");
+    }
+
+    #[test]
+    fn without_the_opt_in_the_wdl_launcher_is_untouched() {
+        let _guard = ENV.lock().unwrap_or_else(|e| e.into_inner());
+        clear_env();
+        std::env::remove_var(ENV_TES_NATIVE);
+        let script = wdl_bash_launch_script();
+        assert!(script.contains(r#"default = "Local""#), "{script}");
+        assert!(
+            !script.contains("TesBackendLifecycleActorFactory"),
+            "{script}"
+        );
+    }
+
+    /// cwl-tes is not in the cwltool image and Ferrum names no default for it, so asking for
+    /// native CWL without an image is a configuration error, not something to guess around.
+    #[test]
+    fn cwl_without_a_cwl_tes_image_is_refused_and_says_why() {
+        let _guard = ENV.lock().unwrap_or_else(|e| e.into_inner());
+        clear_env();
+        std::env::remove_var("FERRUM_WES_TES_IMAGE_CWL_TES");
+        let refusal = cwl_native_refusal().expect("no image named");
+        assert!(
+            refusal.contains("FERRUM_WES_TES_IMAGE_CWL_TES"),
+            "{refusal}"
+        );
+        assert!(
+            refusal.contains("cwl-tes") && refusal.contains("cwltool"),
+            "the refusal should say the two tools are not the same: {refusal}"
+        );
+    }
+
+    #[test]
+    fn natively_cwl_uses_the_named_image_and_cwl_tes() {
+        let _guard = ENV.lock().unwrap_or_else(|e| e.into_inner());
+        clear_env();
+        std::env::set_var(ENV_TES_NATIVE, "1");
+        std::env::set_var("FERRUM_WES_TES_IMAGE_CWL_TES", "example.org/cwl-tes:0.3.0");
+        std::env::set_var("FERRUM_WES_TES_INTERNAL_URL", "http://tes.internal:8000");
+        let body = legacy_executor_body("cwl", "https://example.org/wf.cwl");
+        std::env::remove_var(ENV_TES_NATIVE);
+        std::env::remove_var("FERRUM_WES_TES_IMAGE_CWL_TES");
+        std::env::remove_var("FERRUM_WES_TES_INTERNAL_URL");
+        assert_eq!(body.image, "example.org/cwl-tes:0.3.0");
+        let script = body.command.join("\n");
+        assert!(
+            script.contains("cwl-tes --tes http://tes.internal:8000"),
+            "no cwl-tes call: {script}"
+        );
+    }
+
+    #[test]
+    fn without_the_opt_in_cwl_still_uses_cwltool() {
+        let _guard = ENV.lock().unwrap_or_else(|e| e.into_inner());
+        clear_env();
+        std::env::remove_var(ENV_TES_NATIVE);
+        let body = legacy_executor_body("cwl", "https://example.org/wf.cwl");
+        assert!(body.image.contains("cwltool"), "{}", body.image);
+        assert!(
+            !body.command.join("\n").contains("cwl-tes"),
+            "cwl-tes appeared without the opt-in"
+        );
+    }
+
     /// Without the opt-in the driver keeps running its processes itself, so nothing changes for
     /// a deployment that has not asked for this.
     #[test]
     fn without_the_opt_in_the_config_is_the_old_one() {
+        let _guard = ENV.lock().unwrap_or_else(|e| e.into_inner());
+        clear_env();
         std::env::remove_var(ENV_TES_NATIVE);
         let body = legacy_executor_body("nextflow", "https://example.org/wf.nf");
         let script = body.command.join("\n");
