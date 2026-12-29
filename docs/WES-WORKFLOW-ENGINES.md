@@ -155,11 +155,14 @@ the TES path submits the **engine itself** as a driver task with a per-type imag
 
 What is missing before "always through TES" is a promise we can keep:
 
+All four engines already have a TES driver, each with its own image and its own override:
+`FERRUM_WES_TES_IMAGE_NEXTFLOW`, `FERRUM_WES_TES_IMAGE_CWL`, `FERRUM_WES_TES_IMAGE_WDL`,
+`FERRUM_WES_TES_IMAGE_SNAKEMAKE`, and `FERRUM_WES_TES_IMAGE_DEFAULT` for anything else.
+
 | Gap | What it means |
 |---|---|
-| CWL and Snakemake have no TES driver | Only WDL and Nextflow get a real engine image; anything else falls to a minimal image and command. Four engines would become two. |
-| The driver does not distribute | The engine runs its processes inside the driver container (`docker { enabled = true }` for Nextflow) rather than submitting them back as TES tasks. One big task, not a TES-native workflow. |
-| No reachability check | `service-info` advertises the TES executor's types without ever asking whether that TES answers. |
+| The driver does not distribute | The engine runs its processes inside the driver container -- `docker { enabled = false }` for Nextflow, `--cores 1 -j1` for Snakemake -- rather than submitting them back as TES tasks. One big task, not a TES-native workflow. Each engine needs its own setting: Nextflow a `tes` process executor, Cromwell a TES backend in its config, Snakemake its TES executor plugin, and CWL a different tool entirely (`cwl-tes`, not `cwltool`). |
+| Reachability | Closed by this change: a TES that does not answer is not advertised. |
 
 **Local execution stays, as an exception the operator switches on.** Not for tidiness' sake: a
 single lab node -- Lab-Kit's own case -- would otherwise need a TES service as well, so Ferrum's
