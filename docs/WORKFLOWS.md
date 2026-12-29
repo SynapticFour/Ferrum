@@ -46,9 +46,11 @@ Ferrum, not the run. Where Ferrum and the engine see the same disk, that copy is
 
 ### Reading an input where it already is (ADR-048)
 
-Set `drs.workflow_input_local_roots` to the storage roots a workflow may read from directly.
+Set `drs.workflow_input_local_roots` to the storage roots a workflow may read from directly. It is
+a list and belongs in the configuration file; an environment variable cannot carry it.
 Ferrum then **hard-links** a resolved input into the run's own `inputs/` directory and gives the
-engine a `file://` path to that link. A hard link is made in constant time and costs no space,
+engine the absolute path of that link. Two inputs with the same name stay two files: the second
+one is linked in `inputs/2/`. A hard link is made in constant time and costs no space,
 at 4 MB or 200 GB alike, and the link carries the object's name rather than `stream`.
 
 It applies only to an **unencrypted** object on **local** storage, inside one of those roots, on

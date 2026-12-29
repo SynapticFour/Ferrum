@@ -327,8 +327,11 @@ mod tests {
     }
 }
 
-/// Hard-link one resolved input into this run's own input directory and return a `file://` URL
-/// for it, or None if anything at all stands in the way.
+/// Hard-link one resolved input into this run's own input directory and return its absolute
+/// path, or None if anything at all stands in the way.
+///
+/// The bare path, not a `file://` URL: miniwdl takes `file:///x` for a relative file name and
+/// ends with "File not found", while every engine here reads a path (found 2026-12-29).
 ///
 /// The link, not the storage path: a path into the storage tree would let a workflow read every
 /// sibling in it, and a filesystem path carries none of the per-object authorization that got
@@ -345,15 +348,40 @@ fn link_input(
     let name = link_name(url, source)?;
     let dir = base.join(run_id).join("inputs");
     std::fs::create_dir_all(&dir).ok()?;
-    let target = dir.join(&name);
-    if target.exists() {
-        // The same object under two parameter names, or a retried submission.
-        return file_url(&target);
+    let mut target = dir.join(&name);
+    // Two objects may well have one name: `reads.fastq` of two samples. The second one used to
+    // get the link of the first, and the workflow computed on the wrong file without a word
+    // (found 2026-12-29). A taken name is reused only if it is the same file, as for a retried
+    // submission. Otherwise the link goes into a numbered directory and keeps its name.
+    let mut n = 2;
+    while target.symlink_metadata().is_ok() {
+        if same_file(source, &target) {
+            return target.to_str().map(String::from);
+        }
+        let sub = dir.join(n.to_string());
+        std::fs::create_dir_all(&sub).ok()?;
+        target = sub.join(&name);
+        n += 1;
     }
     // Fails across devices, which is the case this is not for, and on a filesystem without
     // hard links. Both fall back to the URL.
     std::fs::hard_link(source, &target).ok()?;
-    file_url(&target)
+    target.to_str().map(String::from)
+}
+
+#[cfg(unix)]
+fn same_file(a: &std::path::Path, b: &std::path::Path) -> bool {
+    use std::os::unix::fs::MetadataExt;
+    match (std::fs::metadata(a), std::fs::metadata(b)) {
+        (Ok(a), Ok(b)) => a.dev() == b.dev() && a.ino() == b.ino(),
+        _ => false,
+    }
+}
+
+/// Without a file identity to compare, a taken name is never reused.
+#[cfg(not(unix))]
+fn same_file(_: &std::path::Path, _: &std::path::Path) -> bool {
+    false
 }
 
 /// A file name that cannot climb out of the run's input directory.
@@ -391,10 +419,6 @@ fn sanitize_name(raw: &str) -> String {
         .collect()
 }
 
-fn file_url(path: &std::path::Path) -> Option<String> {
-    Some(format!("file://{}", path.to_str()?))
-}
-
 #[cfg(test)]
 mod adr048_link_tests {
     //! The link, its name, and the fallback.
@@ -422,7 +446,7 @@ mod adr048_link_tests {
             .join("run-7")
             .join("inputs")
             .join("sample.fastq.gz");
-        assert_eq!(url, format!("file://{}", linked.display()));
+        assert_eq!(url, linked.to_str().unwrap(), "a path, not a file:// URL");
         assert_eq!(
             std::fs::read(&linked).unwrap(),
             payload,
@@ -485,6 +509,31 @@ mod adr048_link_tests {
             once, twice,
             "a second parameter naming the same object broke"
         );
+    }
+
+    #[test]
+    fn two_objects_with_one_name_stay_two_files() {
+        let src = tempfile::tempdir().unwrap();
+        let runs = tempfile::tempdir().unwrap();
+        let linked: Vec<String> = ["sample A", "sample B", "sample C"]
+            .iter()
+            .enumerate()
+            .map(|(i, content)| {
+                let source = src.path().join(i.to_string());
+                std::fs::write(&source, content).unwrap();
+                link_input(
+                    runs.path(),
+                    "r",
+                    &source,
+                    "https://h/o/x/stream/reads.fastq",
+                )
+                .unwrap()
+            })
+            .collect();
+        for (path, content) in linked.iter().zip(["sample A", "sample B", "sample C"]) {
+            assert!(path.ends_with("/reads.fastq"), "the name got lost: {path}");
+            assert_eq!(std::fs::read_to_string(path).unwrap(), content);
+        }
     }
 
     #[test]
