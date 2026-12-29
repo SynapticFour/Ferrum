@@ -236,6 +236,17 @@ pub const ENV_TES_NATIVE: &str = "FERRUM_WES_TES_NATIVE";
 /// uses. Falls back to the configured TES URL.
 pub const ENV_TES_INTERNAL_URL: &str = "FERRUM_WES_TES_INTERNAL_URL";
 
+/// How many jobs an engine may have in flight at once when TES does the distributing. One is
+/// the old behaviour and would defeat the point; the default is modest because each job becomes
+/// a task on someone else's cluster.
+fn tes_native_jobs() -> u32 {
+    std::env::var("FERRUM_WES_TES_NATIVE_JOBS")
+        .ok()
+        .and_then(|v| v.trim().parse().ok())
+        .filter(|n| *n > 0)
+        .unwrap_or(8)
+}
+
 fn tes_native() -> bool {
     env_truthy(ENV_TES_NATIVE)
 }
@@ -254,14 +265,38 @@ fn nextflow_tes_config(endpoint: &str) -> String {
     )
 }
 
-/// Nextflow versions that carry the plugin. Anything we cannot read as a version is left alone:
-/// an operator who pinned their own image knows better than a string comparison here.
-fn nextflow_image_is_new_enough(image: &str) -> Option<bool> {
-    let tag = image.rsplit_once(':')?.1;
+/// Whether an image tag reads as at least `min`. None when the tag is not a version we can
+/// read: an operator who pinned their own image knows it better than a comparison here does, so
+/// such a tag is left alone rather than refused.
+///
+/// A leading `v` is ignored, so `v7.32.4` and `25.10.0` are both read.
+fn image_tag_at_least(image: &str, min: (u32, u32)) -> Option<bool> {
+    let tag = image.rsplit_once(':')?.1.trim_start_matches('v');
     let (major, rest) = tag.split_once('.')?;
     let minor = rest.split(['.', '-']).next()?;
     let (major, minor) = (major.parse::<u32>().ok()?, minor.parse::<u32>().ok()?);
-    Some((major, minor) >= (25, 10))
+    Some((major, minor) >= min)
+}
+
+/// `nf-ga4gh` needs Nextflow 25.10.0 or newer.
+const NEXTFLOW_MIN_FOR_TES: (u32, u32) = (25, 10);
+/// `snakemake-executor-plugin-tes` needs Snakemake 8.0 or newer.
+const SNAKEMAKE_MIN_FOR_TES: (u32, u32) = (8, 0);
+
+fn nextflow_image_is_new_enough(image: &str) -> Option<bool> {
+    image_tag_at_least(image, NEXTFLOW_MIN_FOR_TES)
+}
+
+/// Why this deployment cannot run Snakemake through TES natively, or None.
+fn snakemake_native_refusal(image: &str) -> Option<String> {
+    match image_tag_at_least(image, SNAKEMAKE_MIN_FOR_TES) {
+        Some(false) => Some(format!(
+            "{ENV_TES_NATIVE} is set, but the Snakemake image {image} is older than 8.0, which is \
+             where executor plugins begin. Set FERRUM_WES_TES_IMAGE_SNAKEMAKE to a newer image, \
+             or unset {ENV_TES_NATIVE} to let the driver run its jobs itself"
+        )),
+        _ => None,
+    }
 }
 
 /// Why this deployment cannot run Nextflow through TES natively, or None.
@@ -327,19 +362,29 @@ if [ -f \"$RUN_DIR/inputs.json\" ]; then exec cwltool --tmpdir \"$RUN_DIR/tmp\" 
             env,
             false,
         ),
-        "snakemake" | "smk" => shell_launcher(
-            env_tes_image(
+        "snakemake" | "smk" => {
+            let image = env_tes_image(
                 "FERRUM_WES_TES_IMAGE_SNAKEMAKE",
                 "snakemake/snakemake:v7.32.4",
-            ),
-            &format!(
+            );
+            // Natively, each job goes to TES through the executor plugin. Otherwise one job at a
+            // time runs in the driver container, which is what `--cores 1 -j1` says.
+            let run_args = if tes_native() {
+                format!(
+                    "--executor tes --tes-url {} --default-resources -j{}",
+                    tes_endpoint_for_tasks(),
+                    tes_native_jobs()
+                )
+            } else {
+                "--cores 1 -j1".to_string()
+            };
+            let script = format!(
                 "{RESOLVE_URL_BASH}wget -qO Snakefile \"$URL\"
-exec /opt/conda/envs/snakemake/bin/snakemake --snakefile Snakefile --cores 1 -j1
+exec /opt/conda/envs/snakemake/bin/snakemake --snakefile Snakefile {run_args}
 "
-            ),
-            env,
-            false,
-        ),
+            );
+            shell_launcher(image, &script, env, false)
+        }
         _ => shell_launcher(
             env_tes_image("FERRUM_WES_TES_IMAGE_DEFAULT", "alpine:3.20"),
             &format!("{RESOLVE_URL_SH}echo \"Ferrum TES smoke: $FERRUM_WES_WORKFLOW_URL\"\n"),
@@ -356,14 +401,19 @@ fn build_tes_task_request(run: &WesRun, work_dir: &Path) -> Result<TesTaskReques
     // Say it rather than quietly running the workflow the old way. A deployment that asked for
     // TES-native execution and silently got one big task again is the kind of downgrade nobody
     // notices until they wonder why nothing scales.
-    if tes_native()
-        && matches!(
-            run.workflow_type.to_lowercase().as_str(),
-            "nextflow" | "nxf" | "nfl"
-        )
-    {
-        let image = env_tes_image("FERRUM_WES_TES_IMAGE_NEXTFLOW", "nextflow/nextflow:24.10.3");
-        if let Some(reason) = nextflow_native_refusal(&image) {
+    if tes_native() {
+        let refusal = match run.workflow_type.to_lowercase().as_str() {
+            "nextflow" | "nxf" | "nfl" => nextflow_native_refusal(&env_tes_image(
+                "FERRUM_WES_TES_IMAGE_NEXTFLOW",
+                "nextflow/nextflow:24.10.3",
+            )),
+            "snakemake" | "smk" => snakemake_native_refusal(&env_tes_image(
+                "FERRUM_WES_TES_IMAGE_SNAKEMAKE",
+                "snakemake/snakemake:v7.32.4",
+            )),
+            _ => None,
+        };
+        if let Some(reason) = refusal {
             return Err(crate::error::WesError::Validation(reason));
         }
     }
@@ -995,6 +1045,47 @@ mod tes_native_tests {
         assert!(err.contains("25.10.0"), "{err}");
         std::env::remove_var(ENV_TES_NATIVE);
         std::env::remove_var("FERRUM_WES_TES_IMAGE_NEXTFLOW");
+    }
+
+    #[test]
+    fn a_snakemake_image_before_plugins_existed_is_refused() {
+        let refusal = snakemake_native_refusal("snakemake/snakemake:v7.32.4")
+            .expect("executor plugins begin at 8.0");
+        assert!(refusal.contains("8.0"), "{refusal}");
+        assert!(
+            refusal.contains("FERRUM_WES_TES_IMAGE_SNAKEMAKE"),
+            "the refusal should say what to set: {refusal}"
+        );
+        assert_eq!(
+            snakemake_native_refusal("snakemake/snakemake:v9.27.2"),
+            None
+        );
+    }
+
+    /// The `v` in Snakemake's tags must not make the version unreadable, or the guard would
+    /// silently pass every Snakemake image.
+    #[test]
+    fn a_leading_v_is_read_as_a_version() {
+        assert_eq!(image_tag_at_least("x:v9.27.2", (8, 0)), Some(true));
+        assert_eq!(image_tag_at_least("x:v7.32.4", (8, 0)), Some(false));
+    }
+
+    #[test]
+    fn natively_snakemake_sends_its_jobs_to_tes() {
+        std::env::set_var(ENV_TES_NATIVE, "1");
+        std::env::set_var("FERRUM_WES_TES_INTERNAL_URL", "http://tes.internal:8000");
+        let body = legacy_executor_body("snakemake", "https://example.org/Snakefile");
+        let script = body.command.join("\n");
+        std::env::remove_var(ENV_TES_NATIVE);
+        std::env::remove_var("FERRUM_WES_TES_INTERNAL_URL");
+        assert!(
+            script.contains("--executor tes --tes-url http://tes.internal:8000"),
+            "no TES executor: {script}"
+        );
+        assert!(
+            !script.contains("--cores 1 -j1"),
+            "one job at a time would defeat the point: {script}"
+        );
     }
 
     /// Without the opt-in the driver keeps running its processes itself, so nothing changes for

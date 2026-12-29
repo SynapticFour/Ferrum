@@ -175,10 +175,20 @@ sees it, when that differs.
 Nextflow still needs the TES backend's shared work directory, so object storage both can reach is
 part of this, not an optional extra.
 
+**Snakemake, second of the four.** The same switch makes the Snakemake driver run
+`--executor tes --tes-url ...` through `snakemake-executor-plugin-tes`, so each job becomes a TES
+task instead of one job at a time in the driver container. Executor plugins begin at **Snakemake
+8.0** and Ferrum's default image is `v7.32.4`, so that mismatch refuses the submission the same
+way. `FERRUM_WES_TES_NATIVE_JOBS` caps how many jobs an engine keeps in flight (default 8);
+leaving it at one would defeat the point.
+
+Worth knowing before counting on it: in that plugin each task is essentially a one-step Snakemake
+workflow, which is not the most direct shape a TES-native run could take.
+
 **Not exercised.** No run has gone through this against a real TES; the tests hold the generated
-config and the refusal, not a working pipeline. Cromwell, Snakemake and CWL still run their work
-inside the driver container: Cromwell needs a TES backend in its configuration, Snakemake its TES
-executor plugin, and CWL `cwl-tes` rather than `cwltool`, and none of those is written yet.
+config and the refusal, not a working pipeline. Cromwell and CWL still run their work inside the
+driver container: Cromwell needs a TES backend in its configuration and CWL `cwl-tes` rather than
+`cwltool`, and neither is written yet.
 
 | Reachability | Closed by this change: a TES that does not answer is not advertised. |
 
