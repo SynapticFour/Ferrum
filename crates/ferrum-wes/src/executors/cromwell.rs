@@ -35,6 +35,16 @@ impl WorkflowExecutor for CromwellExecutor {
         )]
     }
 
+    /// WDL here means whichever engine the operator configured, so this asks that engine
+    /// rather than looking for one fixed program: Cromwell needs its JAR and a JRE, miniwdl
+    /// needs to be on PATH. Unconfigured, the default is Cromwell, which needs the JAR.
+    fn unavailable_because(&self) -> Option<String> {
+        match super::wdl::WdlEngine::from_env() {
+            Ok(engine) => engine.ensure_usable().err().map(|e| e.to_string()),
+            Err(e) => Some(e.to_string()),
+        }
+    }
+
     async fn submit(
         &self,
         run: &WesRun,

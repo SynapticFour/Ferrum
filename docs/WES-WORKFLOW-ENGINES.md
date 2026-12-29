@@ -1,5 +1,30 @@
 # WES workflow engines (WDL, Nextflow, CWL, Snakemake)
 
+
+## What a node advertises
+
+`GET /ga4gh/wes/v1/service-info` lists in `workflow_type_versions` only the types this node can
+actually run. An engine that is not installed is left out, and the reason is in the tag
+`ferrum_workflow_types_unavailable` so an operator can see why a type they expected is missing.
+A submission of such a type is refused with that same sentence rather than failing inside the
+engine.
+
+Pick engines per deployment, in any combination: each is simply present or not.
+
+| Workflow type | Needs on the host | Notes |
+|---|---|---|
+| `Nextflow` | `nextflow` on `PATH` | needs a JRE |
+| `CWL` | `cwltool` on `PATH` | |
+| `Snakemake` | `snakemake` on `PATH` | |
+| `WDL` | `FERRUM_WES_CROMWELL_JAR` and `java`, or `miniwdl` on `PATH` | chosen with `FERRUM_WES_WDL_ENGINE` |
+
+With a **TES backend** configured, the engine runs there and nothing has to be installed here:
+the TES executor's own types are advertised instead. That is why a node with no engine at all
+can still offer workflows -- it sends them on.
+
+No published Ferrum image carries a workflow engine (see
+[IMAGE-VARIANTS.md](IMAGE-VARIANTS.md)); they are installed in the deployment.
+
 Ferrum **WES** routes runs to an executor from **`workflow_type`** (and optional **`workflow_engine_params`**) on the run request. This matches common **GA4GH WES** expectations: clients submit **`workflow_type` + `workflow_url`** (and attachments).
 
 ---

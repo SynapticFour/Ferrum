@@ -78,6 +78,36 @@ pub fn engine_workflow_ref(workflow_url: &str) -> String {
     workflow_url.to_string()
 }
 
+/// True if `program` is an executable file in a `PATH` directory.
+pub fn on_path(program: &str) -> bool {
+    std::env::var_os("PATH").is_some_and(|paths| {
+        std::env::split_paths(&paths).any(|dir| {
+            let path = dir.join(program);
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::PermissionsExt;
+                std::fs::metadata(&path)
+                    .map(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
+                    .unwrap_or(false)
+            }
+            #[cfg(not(unix))]
+            {
+                path.is_file()
+            }
+        })
+    })
+}
+
+/// The same sentence for every engine, so an operator reading `service-info` tags or a refused
+/// submission is told the same thing either way.
+pub fn missing_program(program: &str, workflow_type: &str) -> String {
+    format!(
+        "{program} is not on PATH, so this node cannot run {workflow_type}. No published Ferrum \
+         image carries a workflow engine; install it in the deployment or send runs to a TES \
+         backend"
+    )
+}
+
 #[cfg(test)]
 mod engine_ref_tests {
     use super::engine_workflow_ref;
