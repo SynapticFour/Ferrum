@@ -903,6 +903,17 @@ impl DrsRepo {
         req: &CreateObjectRequest,
         optional_id: Option<String>,
     ) -> Result<String> {
+        self.create_registered_object(req, optional_id, None).await
+    }
+
+    /// [`Self::create_object_with_id`] for bytes that Ferrum did not write itself, with the
+    /// storage's version mark at this moment (see [`crate::unchanged`]).
+    pub async fn create_registered_object(
+        &self,
+        req: &CreateObjectRequest,
+        optional_id: Option<String>,
+        version_mark: Option<&str>,
+    ) -> Result<String> {
         let id = optional_id.unwrap_or_else(|| ulid::Ulid::new().to_string());
         let aliases = req
             .aliases
@@ -933,13 +944,14 @@ impl DrsRepo {
                 .await?;
             }
             sqlx::query(
-                "INSERT INTO storage_references (object_id, storage_backend, storage_key, is_encrypted, crypt4gh_key_id) VALUES ($1, $2, $3, $4, $5)",
+                "INSERT INTO storage_references (object_id, storage_backend, storage_key, is_encrypted, crypt4gh_key_id, version_mark) VALUES ($1, $2, $3, $4, $5, $6)",
             )
             .bind(&id)
             .bind(&req.storage_backend)
             .bind(&req.storage_key)
             .bind(req.is_encrypted.unwrap_or(false))
             .bind(req.crypt4gh_key_id.as_deref())
+            .bind(version_mark)
             .execute(&mut *tx)
             .await?;
             let access_id = format!("access-{}", id);
@@ -1158,6 +1170,30 @@ impl DrsRepo {
         ferrum_crypt4gh::require_key_id(&id)
             .map(|id| id.to_string())
             .map_err(|e| DrsError::Validation(e.to_string()))
+    }
+
+    /// The version mark recorded at registration; `None` if there is none.
+    pub async fn get_version_mark(&self, object_id: &str) -> Result<Option<String>> {
+        let row: Option<Option<String>> = pool_query!(self, |p| {
+            sqlx::query_scalar("SELECT version_mark FROM storage_references WHERE object_id = $1")
+                .bind(object_id)
+                .fetch_optional(p)
+                .await
+        })?;
+        Ok(row.flatten())
+    }
+
+    /// Replace the version mark, after somebody confirmed that the stored file is right.
+    pub async fn set_version_mark(&self, object_id: &str, mark: &str) -> Result<()> {
+        pool_query!(self, |p| {
+            sqlx::query("UPDATE storage_references SET version_mark = $2 WHERE object_id = $1")
+                .bind(object_id)
+                .bind(mark)
+                .execute(p)
+                .await
+                .map(|_| ())
+        })?;
+        Ok(())
     }
 
     /// Storage ref for object (backend, key, is_encrypted).

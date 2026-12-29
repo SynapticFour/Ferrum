@@ -97,6 +97,12 @@ impl IngestApiError {
                 message: m,
                 details: None,
             },
+            DrsError::Changed(m) => Self {
+                status: StatusCode::CONFLICT,
+                code: "stored_object_changed",
+                message: m,
+                details: None,
+            },
             DrsError::TransferQueued(m) => Self {
                 status: StatusCode::TOO_MANY_REQUESTS,
                 code: "transfer_queued",
@@ -355,6 +361,262 @@ async fn do_register(
     }
 }
 
+/// Requests to the storage that run side by side while a batch is checked.
+const REGISTER_CHECKS_AT_ONCE: usize = 16;
+
+/// Look at every file of a batch before the first object is created: is it there, has it the
+/// size the caller gave, and what is its version mark? A wrong entry used to be accepted and
+/// failed only when somebody read it.
+///
+/// `None` for an item that this node cannot look at: a URL, another storage, or a backend
+/// without a mark.
+async fn look_at_stored_files(
+    state: &AppState,
+    items: &[RegisterItem],
+) -> Result<Vec<Option<String>>, IngestApiError> {
+    let Some(storage) = state.storage.as_ref() else {
+        return Ok(vec![None; items.len()]);
+    };
+    let kind = |s: &str| match s.to_lowercase().as_str() {
+        "minio" => "s3".to_string(),
+        other => other.to_string(),
+    };
+    let here = kind(&state.object_storage_backend);
+    let mut looks = Vec::with_capacity(items.len());
+    for item in items {
+        // A key that is not allowed gets its own message further down.
+        let file = match item {
+            RegisterItem::ExistingObject {
+                storage_backend,
+                storage_key,
+                size,
+                is_encrypted,
+                ..
+            } if kind(storage_backend) == here
+                && ferrum_core::validate_object_key(storage_key).is_ok() =>
+            {
+                // For a Crypt4GH file the caller gives the plaintext size, not the stored one.
+                let size = u64::try_from(*size)
+                    .ok()
+                    .filter(|s| *s > 0 && !is_encrypted.unwrap_or(false));
+                Some((storage_key.clone(), size))
+            }
+            _ => None,
+        };
+        let storage = Arc::clone(storage);
+        looks.push(async move {
+            match file {
+                Some((key, size)) => look_at_stored_file(storage, key, size).await,
+                None => Ok(None),
+            }
+        });
+    }
+    futures_util::stream::iter(looks)
+        .buffered(REGISTER_CHECKS_AT_ONCE)
+        .collect::<Vec<_>>()
+        .await
+        .into_iter()
+        .collect()
+}
+
+async fn look_at_stored_file(
+    storage: Arc<dyn ferrum_storage::ObjectStorage>,
+    key: String,
+    size: Option<u64>,
+) -> Result<Option<String>, IngestApiError> {
+    use ferrum_core::FerrumError::NotFound;
+    let missing = || {
+        IngestApiError::validation(format!(
+            "{key} is not in this node's storage; nothing was registered"
+        ))
+    };
+    // The mark first: a change between the two looks is then noticed at the first read.
+    let mark = match storage.version_mark(&key).await {
+        Ok(mark) => mark,
+        Err(NotFound(_)) => return Err(missing()),
+        Err(e) => {
+            tracing::warn!(error = %e, "register: the storage gives no version mark");
+            None
+        }
+    };
+    if let Some(size) = size {
+        match storage.size(&key).await {
+            Ok(actual) if actual != size => {
+                return Err(IngestApiError::validation(format!(
+                    "{key} has {actual} bytes, the request says {size}; nothing was registered"
+                )))
+            }
+            Err(NotFound(_)) => return Err(missing()),
+            _ => {}
+        }
+    }
+    Ok(mark)
+}
+
+#[derive(Deserialize)]
+pub struct ConfirmRequest {
+    pub object_ids: Vec<String>,
+    /// Accept a file that has no SHA-256 in the catalogue, on the caller's word.
+    #[serde(default)]
+    pub accept_without_checksum: bool,
+}
+
+/// POST /register/confirm: a registered file was written again on purpose, for example restored
+/// from a backup or moved to a new disk, and is still the same data.
+///
+/// With a recorded SHA-256 the content is read and compared. Without one Ferrum cannot tell, so
+/// the caller has to say `accept_without_checksum`. A different size is never accepted: that is
+/// another file, and it needs its own registration.
+pub async fn post_register_confirm(
+    State(state): State<Arc<AppState>>,
+    auth: Option<Extension<ferrum_core::AuthClaims>>,
+    Json(body): Json<ConfirmRequest>,
+) -> Result<Json<serde_json::Value>, IngestApiError> {
+    ensure_ingest_allowed(&state, auth.as_ref())?;
+    if body.object_ids.is_empty() {
+        return Err(IngestApiError::validation("object_ids must be non-empty"));
+    }
+    let claims = auth.as_ref().map(|e| &e.0);
+    let mut confirmed = Vec::new();
+    for id in &body.object_ids {
+        let (canonical, how) =
+            confirm_one(&state, id, claims, body.accept_without_checksum).await?;
+        if let Some(audit) = state.residency_audit.as_ref() {
+            audit
+                .append(
+                    "registration_confirmed",
+                    Some(&canonical),
+                    claims.and_then(|c| c.sub()),
+                    Some(how),
+                    false,
+                    None,
+                )
+                .await
+                .map_err(|e| {
+                    IngestApiError::internal(format!("residency audit append failed: {e}"))
+                })?;
+        }
+        confirmed.push(json!({"object_id": canonical, "confirmed_by": how}));
+    }
+    Ok(Json(json!({ "confirmed": confirmed })))
+}
+
+async fn confirm_one(
+    state: &AppState,
+    id: &str,
+    claims: Option<&ferrum_core::AuthClaims>,
+    accept_without_checksum: bool,
+) -> Result<(String, &'static str), IngestApiError> {
+    let from_storage = |e: ferrum_core::FerrumError| match e {
+        ferrum_core::FerrumError::NotFound(m) => {
+            IngestApiError::from_drs(DrsError::NotFound(format!("storage object missing: {m}")))
+        }
+        other => IngestApiError::internal(other.to_string()),
+    };
+    let unknown = || IngestApiError::from_drs(DrsError::NotFound(format!("no object {id}")));
+    let canonical = state
+        .repo
+        .resolve_id(id)
+        .await
+        .map_err(IngestApiError::from_drs)?
+        .ok_or_else(unknown)?;
+    ferrum_drs::access::check_object_byte_access(state, &canonical, claims, None)
+        .await
+        .map_err(IngestApiError::from_drs)?;
+    let object = state
+        .repo
+        .get_object(&canonical, false)
+        .await
+        .map_err(IngestApiError::from_drs)?
+        .ok_or_else(unknown)?;
+    let (_, key, encrypted) = state
+        .repo
+        .get_storage_ref(&canonical)
+        .await
+        .map_err(IngestApiError::from_drs)?
+        .ok_or_else(unknown)?;
+    let registered = state
+        .repo
+        .get_version_mark(&canonical)
+        .await
+        .map_err(IngestApiError::from_drs)?
+        .is_some();
+    let storage = state
+        .storage
+        .as_ref()
+        .filter(|_| registered)
+        .ok_or_else(|| {
+            IngestApiError::validation(format!(
+                "{canonical} has no recorded version of its file, so there is nothing to confirm"
+            ))
+        })?;
+    // Read before the content: a change while it is being hashed is noticed at the next read.
+    let mark = storage
+        .version_mark(&key)
+        .await
+        .map_err(from_storage)?
+        .ok_or_else(|| IngestApiError::validation("the storage gives no version mark"))?;
+    if !encrypted && object.size > 0 {
+        let actual = storage.size(&key).await.map_err(from_storage)?;
+        if actual != object.size as u64 {
+            return Err(IngestApiError::from_drs(
+                ferrum_drs::unchanged::size_changed(&canonical, actual, object.size as u64),
+            ));
+        }
+    }
+    let expected = object
+        .checksums
+        .iter()
+        .find(|c| c.r#type.eq_ignore_ascii_case("sha-256"))
+        .map(|c| c.checksum.clone())
+        // The recorded value may be that of the plaintext, which is not what is stored.
+        .filter(|_| !encrypted);
+    let how = match expected {
+        Some(expected) => {
+            let reader = storage.get(&key).await.map_err(from_storage)?;
+            let actual = sha256_of(reader)
+                .await
+                .map_err(|e| IngestApiError::internal(format!("read {canonical}: {e}")))?;
+            if !actual.eq_ignore_ascii_case(expected.trim()) {
+                return Err(IngestApiError::from_drs(DrsError::Changed(format!(
+                    "{canonical} has other content than registered: SHA-256 {actual}, recorded \
+                     {expected}. Register it as a new object"
+                ))));
+            }
+            "sha-256"
+        }
+        None if accept_without_checksum => "accepted without checksum",
+        None => {
+            return Err(IngestApiError::validation(format!(
+                "no SHA-256 to compare for {canonical}, so Ferrum cannot tell whether its content \
+                 is the same. Set accept_without_checksum to true if you know that it is"
+            )))
+        }
+    };
+    state
+        .repo
+        .set_version_mark(&canonical, &mark)
+        .await
+        .map_err(IngestApiError::from_drs)?;
+    Ok((canonical, how))
+}
+
+async fn sha256_of(
+    mut reader: Box<dyn tokio::io::AsyncRead + Send + Unpin>,
+) -> std::io::Result<String> {
+    use sha2::{Digest, Sha256};
+    use tokio::io::AsyncReadExt;
+    let mut hash = Sha256::new();
+    let mut buf = vec![0u8; 1 << 20];
+    loop {
+        let n = reader.read(&mut buf).await?;
+        if n == 0 {
+            return Ok(hex::encode(hash.finalize()));
+        }
+        hash.update(&buf[..n]);
+    }
+}
+
 async fn process_register_items(
     state: &AppState,
     body: &RegisterRequest,
@@ -368,7 +630,8 @@ async fn process_register_items(
         ferrum_outbreak::validate_gisaid_metadata(gm)
             .map_err(|e| IngestApiError::validation(e.to_string()))?;
     }
-    for item in &body.items {
+    let marks = look_at_stored_files(state, &body.items).await?;
+    for (item, mark) in body.items.iter().zip(marks) {
         let gisaid_metadata = resolve_gisaid_metadata(body, item);
         if let Some(ref gm) = gisaid_metadata {
             ferrum_outbreak::validate_gisaid_metadata(gm)
@@ -486,7 +749,7 @@ async fn process_register_items(
                 };
                 state
                     .repo
-                    .create_object_with_id(&req_create, Some(object_id.clone()))
+                    .create_registered_object(&req_create, Some(object_id.clone()), mark.as_deref())
                     .await
                     .map_err(|e| IngestApiError::internal(e.to_string()))?;
                 append_register_audit(state, &object_id, requester, *size).await?;
@@ -1841,6 +2104,7 @@ pub fn ingest_api_v1_router(state: Arc<AppState>) -> Router {
     Router::new()
         .route("/crypt4gh-public-key", get(get_crypt4gh_public_key))
         .route("/register", post(post_register))
+        .route("/register/confirm", post(post_register_confirm))
         // Files are streamed to disk and capped by ingest.max_upload_bytes, so these
         // routes carry no body limit of their own.
         .route(
@@ -1866,6 +2130,7 @@ pub fn ingest_api_v1_router_unconfigured() -> Router {
     }
     Router::new()
         .route("/register", post(no))
+        .route("/register/confirm", post(no))
         .route("/upload", post(no))
         .route("/upload/chunk", post(no))
         .route("/ont", post(no))

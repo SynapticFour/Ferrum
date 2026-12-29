@@ -830,14 +830,15 @@ pub async fn get_run_status(
     ))) = app.repo.get_run(&run_id).await
     {
         let engine = workflow_type.to_lowercase();
-        let engine_pid = app.run_manager.process_id_for_run(&run_id).await;
+        let process = app.run_manager.engine_process(&run_id).await;
         let snapshot = serde_json::json!({
             "run_id": run_id,
             "state": state_row.as_str(),
             "start_time": start_time.map(|t| t.wire_rfc3339()),
             "last_updated": OffsetDateTime::now_utc().wire_rfc3339(),
             "engine": engine,
-            "engine_pid": engine_pid,
+            "engine_pid": process.map(|p| p.pid),
+            "engine_started": process.and_then(|p| p.started),
         });
 
         let snapshot_path = std::path::Path::new(&work_dir).join("state.json");

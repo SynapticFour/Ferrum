@@ -113,7 +113,9 @@ impl ApiError {
             },
             ferrum_drs::error::DrsError::Forbidden(m) => Self::forbidden(m),
             ferrum_drs::error::DrsError::Validation(m) => Self::validation(m),
-            ferrum_drs::error::DrsError::Conflict(m) => Self::conflict(m),
+            ferrum_drs::error::DrsError::Conflict(m) | ferrum_drs::error::DrsError::Changed(m) => {
+                Self::conflict(m)
+            }
             ferrum_drs::error::DrsError::TransferQueued(m) => Self {
                 status: StatusCode::TOO_MANY_REQUESTS,
                 code: "transfer_queued",

@@ -77,7 +77,9 @@ async fn app_with_object(corrupt: bool) -> (axum::Router, tempfile::TempDir, Vec
             name: Some("enc".into()),
             description: None,
             mime_type: Some("application/octet-stream".into()),
-            size: ciphertext.len() as i64,
+            // As ingest records it: the plaintext size. With the ciphertext size here, this test
+            // stayed green while every full download of an ingested object was refused.
+            size: plain.len() as i64,
             checksums: vec![],
             aliases: None,
             storage_backend: "local".into(),

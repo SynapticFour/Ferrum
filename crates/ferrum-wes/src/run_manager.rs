@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Tracks running workflows and dispatches to executors.
 
+use crate::engine_process::{self, AdoptedRun, EngineProcess};
 use crate::error::Result;
 use crate::executor::{ProcessHandle, WesRun, WorkflowExecutor};
 use crate::executors::{
@@ -28,6 +29,8 @@ pub struct RunManager {
     tes: Option<Arc<TesExecutorBackend>>,
     log_registry: Arc<LogStreamRegistry>,
     run_to_executor: RwLock<HashMap<String, ExecutorKind>>,
+    /// Runs of an earlier Ferrum process: no child handle, only a process id and files.
+    adopted: RwLock<HashMap<String, AdoptedRun>>,
     /// HelixTest `trs://` stubs: stay QUEUED until a second poll *and* a short hold
     /// so `GET /runs` (list) cannot consume the only non-terminal observation.
     synthetic_helixtest_phases: RwLock<HashMap<String, SyntheticHelixPhase>>,
@@ -76,6 +79,7 @@ impl RunManager {
             tes: None,
             log_registry,
             run_to_executor: RwLock::new(HashMap::new()),
+            adopted: RwLock::new(HashMap::new()),
             synthetic_helixtest_phases: RwLock::new(HashMap::new()),
             work_dir_base,
             metrics: None,
@@ -195,6 +199,14 @@ impl RunManager {
                 ))
             })?;
         let handle = executor.submit(run, &work_dir, log_sink).await?;
+        if let Some(pid) = executor.process_id_for_metrics(&handle.run_id) {
+            engine_process::write_start(
+                &work_dir,
+                &handle.run_id,
+                &run.workflow_type,
+                EngineProcess::of(pid),
+            );
+        }
         if let Some(work_dir_str) = work_dir.to_str() {
             self.repo.set_work_dir(&handle.run_id, work_dir_str).await?;
         }
@@ -227,6 +239,45 @@ impl RunManager {
             .await
             .insert(handle.run_id.clone(), kind);
         Ok(handle)
+    }
+
+    /// Take over a run that an earlier Ferrum process started. Runs that the database already
+    /// knows as finished are left alone, whatever the file in their directory says: a cancelled
+    /// run keeps its old note.
+    pub async fn adopt(
+        &self,
+        run_id: &str,
+        process: EngineProcess,
+        work_dir: PathBuf,
+    ) -> Result<()> {
+        let Some((_, _, workflow_type, _, _, _, _, state, ..)) = self.repo.get_run(run_id).await?
+        else {
+            return Ok(());
+        };
+        if RunState::from_str(&state).is_terminal() || self.is_tracked(run_id).await {
+            return Ok(());
+        }
+        self.adopted.write().await.insert(
+            run_id.to_string(),
+            AdoptedRun {
+                process,
+                workflow_type,
+                work_dir,
+            },
+        );
+        // An engine that is already gone is settled now, not at the next request.
+        let state = self.poll_status(run_id).await?;
+        tracing::info!(
+            run_id,
+            pid = process.pid,
+            state = state.as_str(),
+            "took over a run after a restart"
+        );
+        Ok(())
+    }
+
+    async fn is_tracked(&self, run_id: &str) -> bool {
+        self.run_to_executor.read().await.contains_key(run_id)
     }
 
     pub fn default_stale_queued_secs() -> i64 {
@@ -291,6 +342,8 @@ impl RunManager {
             run_id: run_id.to_string(),
         };
         let kind = self.run_to_executor.read().await.get(run_id).copied();
+        // Its own statement: the lock must not be held while the engine is given time to stop.
+        let adopted = self.adopted.write().await.remove(run_id);
         let executor: Option<&dyn WorkflowExecutor> = match kind {
             Some(ExecutorKind::Nextflow) => Some(&self.nextflow),
             Some(ExecutorKind::Cwltool) => Some(&self.cwltool),
@@ -304,6 +357,9 @@ impl RunManager {
             exec.cancel(&handle).await?;
             self.run_to_executor.write().await.remove(run_id);
             self.log_registry.remove(run_id).await;
+            self.repo.update_state(run_id, RunState::Canceled).await?;
+        } else if let Some(run) = adopted {
+            crate::executors::common::stop_process(run.process).await;
             self.repo.update_state(run_id, RunState::Canceled).await?;
         }
         self.synthetic_helixtest_phases.write().await.remove(run_id);
@@ -348,12 +404,22 @@ impl RunManager {
             Some(ExecutorKind::Slurm) => Some(&self.slurm),
             None => None,
         };
-        if let Some(exec) = executor {
-            let (state, exit_code) = exec.poll_status(&handle).await?;
+        let polled = match executor {
+            Some(exec) => Some(exec.poll_status(&handle).await?),
+            None => {
+                let adopted = self.adopted.read().await.get(run_id).cloned();
+                adopted.map(|run| (run.state(), None))
+            }
+        };
+        if let Some((state, exit_code)) = polled {
             // Only drop tracking on terminal states. QUEUED/INITIALIZING/PAUSED must keep the
             // executor mapping (e.g. TES phased lifecycle returns QUEUED then RUNNING before TES state).
             if state.is_terminal() {
                 self.run_to_executor.write().await.remove(run_id);
+                let adopted = self.adopted.write().await.remove(run_id);
+                if let Some(run) = adopted {
+                    self.note_restart(run_id, state, &run).await;
+                }
                 self.log_registry.remove(run_id).await;
                 self.repo.update_state(run_id, state).await?;
                 if state == RunState::Complete {
@@ -445,13 +511,47 @@ impl RunManager {
         Ok(RunState::Unknown)
     }
 
+    /// Say in the run itself that Ferrum was restarted: the engine's output after that moment is
+    /// not in the logs, and a SYSTEM_ERROR here means "end unknown", not "the workflow failed".
+    async fn note_restart(&self, run_id: &str, state: RunState, run: &AdoptedRun) {
+        let text = if state == RunState::SystemError {
+            format!(
+                "Ferrum was restarted during this run, and the {} engine left no word on how it \
+                 ended. Look into the run directory, or start the run again.",
+                run.workflow_type
+            )
+        } else {
+            "Ferrum was restarted during this run. The state was read from the engine's own \
+             files; stdout and stderr after the restart are missing."
+                .to_string()
+        };
+        let mut updates = serde_json::Map::new();
+        updates.insert("ferrum:restarted".to_string(), text.into());
+        if let Err(e) = self.repo.merge_run_outputs(run_id, &updates).await {
+            tracing::warn!(run_id, error = %e, "could not note the restart");
+        }
+    }
+
     /// Run IDs currently tracked (running). Used by metrics sampling loop.
     pub async fn active_run_ids(&self) -> Vec<String> {
-        self.run_to_executor.read().await.keys().cloned().collect()
+        let mut ids: Vec<String> = self.run_to_executor.read().await.keys().cloned().collect();
+        ids.extend(self.adopted.read().await.keys().cloned());
+        ids
+    }
+
+    /// The engine process of a run that is still active, for the snapshot in its directory.
+    pub async fn engine_process(&self, run_id: &str) -> Option<EngineProcess> {
+        if let Some(run) = self.adopted.read().await.get(run_id) {
+            return Some(run.process);
+        }
+        self.process_id_for_run(run_id).await.map(EngineProcess::of)
     }
 
     /// PID of the main process for this run, if executor supports it and run is still active.
     pub async fn process_id_for_run(&self, run_id: &str) -> Option<u32> {
+        if let Some(run) = self.adopted.read().await.get(run_id) {
+            return Some(run.process.pid);
+        }
         let kind = self.run_to_executor.read().await.get(run_id).copied()?;
         let exec: &dyn WorkflowExecutor = match kind {
             ExecutorKind::Nextflow => &self.nextflow,

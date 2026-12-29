@@ -1,5 +1,65 @@
 ## [Unreleased]
 
+Not released. One change in this window was a regression against v0.5.19 and is corrected
+here before any release carries it; the entry below says so plainly rather than listing only
+the good news.
+
+### Fixed
+
+- **A registered object whose file changed is refused instead of served.** `register` with kind
+  `existing_object` never copies the file, so it can be rewritten afterwards. `/stream` bounded
+  the response by the size in the catalogue, so a file that had grown was served at its old
+  length and the response ended cleanly -- the same failure v0.5.19 closed for a corrupted
+  Crypt4GH object, with the opposite behaviour. Size and a version mark (modification time on
+  disk, ETag on S3) are now compared at `/stream`, at `/access` before a presigned URL is handed
+  out, and before a workflow input is resolved. The mark catches a change that keeps the length,
+  which size alone cannot. An intended change is re-registered or confirmed with
+  `POST /api/v1/ingest/register/confirm`.
+- **Regression, introduced and corrected in this window: every full download of a Crypt4GH
+  object was refused with 500.** The first version of the size comparison above read the size
+  from the storage for any object without a plaintext view, and a whole-object request builds no
+  such view. The catalogue holds the plaintext size and the stored file is the longer ciphertext,
+  so the two never matched. Reproduced on local disk and on S3 by Alexander against a built
+  `main`; v0.5.19 was never affected and no release carried it. The test that should have caught
+  it recorded the ciphertext size in its fixture, where ingest records the plaintext size, so it
+  stayed green while every real object was refused; the fixture is corrected and now fails if the
+  guard is removed.
+- **A `url`-registered object can be a workflow input.** It fell through to the `/stream` branch,
+  so the engine was handed a URL for bytes this node does not store and the run failed with 400.
+  The engine now gets the registered URL, re-checked against the same SSRF policy registration
+  used -- there Ferrum would fetch it, here the engine does.
+- **A configured WDL engine that is not present stops the start.** `FERRUM_WES_WDL_ENGINE` or
+  `FERRUM_WES_CROMWELL_JAR` set with nothing behind it used to start happily and fail at the
+  first run. No published image carries a WDL engine; the refusal says so and names the setting.
+  A node that configures neither is unaffected.
+- **A failed decryption no longer writes ~300 kB to the log.** The cap added in v0.5.19 sat
+  inside `DecryptingReader` while `/stream` logs the error from `stream_decrypt`. The cause was
+  upstream: `crypt4gh`'s `UnableToDecryptBlock` carried the block and printed it, 327,716
+  characters for one failed 64 KiB segment. Fixed in `crypt4gh-rs` v0.4.1-s4.5 and capped here on
+  the error's own Display, so no log site can leak it.
+- The standalone WES binary builds again with features `standalone,discovery` together.
+- **Two faults in the hard-linked inputs below, both found and corrected before any release
+  carried them.** Two objects can share a name -- `reads.fastq` of two samples -- and the second
+  was given the link of the first, so a workflow computed on the wrong file and reported success;
+  a taken name is now reused only when it is the same file (device and inode), and otherwise the
+  link goes into a numbered subdirectory under its own name. And the engine was handed a
+  `file://` URL, which miniwdl reads as a relative file name and ends with "File not found", so
+  with `drs.workflow_input_local_roots` set every WDL run with a linked input failed; it is a
+  bare absolute path now, which every engine here reads.
+
+### Added
+
+- **A workflow input on a shared filesystem is hard-linked, not copied (ADR-048).** The engine
+  fetched every input over HTTP and wrote the bytes into its own work directory, so a registered
+  200 GB input was written out once per run. Set `drs.workflow_input_local_roots` to the storage
+  roots a workflow may read from directly; the object is then hard-linked into the run's
+  `inputs/` directory, which costs no time and no space at any size, and the link carries the
+  object's name rather than `stream`. Never the storage path itself, which would expose every
+  sibling. Encrypted objects keep `/stream`, TES runs are excluded, and the URL stays the
+  fallback, so nothing that worked can now fail.
+- **Runs survive a restart of the service.**
+
+
 ## [0.5.19] - 2026-12-28
 
 A fix release. Two of the holes below were described in this repository while still open

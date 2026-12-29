@@ -232,6 +232,8 @@ pub async fn get_access(
         (storage_ref, state.s3_presigner.as_ref())
     {
         if backend.eq_ignore_ascii_case("s3") || backend.eq_ignore_ascii_case("minio") {
+            // The bucket answers this URL without asking Ferrum again.
+            crate::unchanged::check_unchanged(&state, &canonical, &key, None).await?;
             let expires_secs: i64 = 3600;
             url.expires_at = Some(
                 (OffsetDateTime::now_utc() + time::Duration::seconds(expires_secs)).wire_rfc3339(),
@@ -878,6 +880,9 @@ pub async fn get_object_stream(
         other => DrsError::Other(other.into()),
     };
 
+    // Before the raw path too: it hands out the same stored bytes.
+    crate::unchanged::check_unchanged(&state, &canonical, &key, None).await?;
+
     if stream_query.raw == Some(true) {
         return stream_raw_stored_bytes(
             storage.as_ref(),
@@ -934,19 +939,19 @@ pub async fn get_object_stream(
     // An encrypted object already asks the plaintext view, which reads the real size.
     let object_size = match plaintext_view {
         Some(ref view) => view.size(&key).await.map_err(map_storage_err)?,
+        // A whole Crypt4GH object: the catalogue holds the plaintext size, the storage reports
+        // the longer ciphertext. Comparing them refused every full download (2026-12-29). The
+        // Crypt4GH segments themselves show a cut or altered file.
+        None if is_encrypted => obj.size.max(0) as u64,
         None => {
-            let recorded = if obj.size > 0 { obj.size as u64 } else { 0 };
+            let recorded = obj.size.max(0) as u64;
             match storage.size(&key).await {
-                Ok(actual) => {
-                    if recorded > 0 && actual != recorded {
-                        return Err(DrsError::Other(anyhow::anyhow!(
-                            "stored object does not match the catalogue: {canonical} is {actual} \
-                             bytes in storage, the catalogue records {recorded}. A registered \
-                             object is not copied, so the file may have changed since it was \
-                             registered."
-                        )));
-                    }
-                    actual
+                Ok(actual) if recorded > 0 && actual != recorded => {
+                    return Err(crate::unchanged::size_changed(&canonical, actual, recorded));
+                }
+                Ok(actual) => actual,
+                Err(FerrumError::NotFound(m)) => {
+                    return Err(map_storage_err(FerrumError::NotFound(m)))
                 }
                 Err(e) => {
                     // Some backends cannot report a size. Then the recorded size is all there is,

@@ -40,6 +40,29 @@ pub async fn cancel_child_gracefully(mut child: tokio::process::Child) {
     }
 }
 
+/// The same for a process that is not a child of this one: a run taken over after a restart.
+/// Nothing can be waited for, so its end is looked up.
+pub async fn stop_process(process: crate::engine_process::EngineProcess) {
+    let signal = |s: i32| {
+        // The start time was just compared, so the number still belongs to the engine.
+        if process.is_alive() {
+            #[cfg(unix)]
+            // SAFETY: a valid signal to one process id, checked in the line above.
+            let _ = unsafe { libc::kill(process.pid as i32, s) };
+            #[cfg(not(unix))]
+            let _ = s;
+        }
+    };
+    signal(15);
+    for _ in 0..60 {
+        if !process.is_alive() {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(500)).await;
+    }
+    signal(9);
+}
+
 /// What a local engine is given for `workflow_url`: a `file:` URL becomes the
 /// path (engines such as Nextflow do not read `file://` URLs); anything else is
 /// passed on unchanged (https, a registry name, …).

@@ -4,6 +4,7 @@
 pub mod checkpoint;
 pub mod config;
 pub mod drs_inputs;
+pub mod engine_process;
 pub mod error;
 pub mod executor;
 pub mod executors;
@@ -157,7 +158,6 @@ pub fn routers(
     std::fs::create_dir_all(&work_dir_base).ok();
     let work_dir_base_for_restore = work_dir_base.clone();
     let repo = Arc::new(WesRepo::new(pool.clone()));
-    let repo_restore = Arc::clone(&repo);
     let log_registry = Arc::new(log_stream::LogStreamRegistry::new(256));
     let metrics = pricing.map(|p| Arc::new(crate::metrics::MetricsCollector::new(pool.clone(), p)));
     let multiqc_runner = multiqc_config
@@ -199,48 +199,28 @@ pub fn routers(
     };
     let state = Arc::new(state);
 
-    // Learned from Sapporo: on restart, recover runs that were persisted as RUNNING
-    // but no longer have a live process. This is best-effort and must not block startup.
+    // Learned from Sapporo: on restart, find the runs that an earlier process started. Those
+    // whose engine still works are watched again, the others get the end that the engine left
+    // on disk (see [`engine_process`]). Best effort, and it must not block startup.
+    let run_manager_restore = Arc::clone(&state.run_manager);
     tokio::spawn(async move {
         let Ok(entries) = std::fs::read_dir(&work_dir_base_for_restore) else {
             return;
         };
-        let mut sys = sysinfo::System::new_all();
         for entry in entries.flatten() {
-            let path = entry.path();
-            if !path.is_dir() {
-                continue;
-            }
-            let run_id = match path.file_name().and_then(|n| n.to_str()) {
-                Some(r) => r.to_string(),
-                None => continue,
-            };
-            let state_path = path.join("state.json");
-            let Ok(bytes) = std::fs::read(&state_path) else {
+            let work_dir = entry.path();
+            // No process noted: TES and Slurm runs, or not a run directory.
+            let Some(process) = engine_process::read_note(&work_dir) else {
                 continue;
             };
-            let Ok(v) = serde_json::from_slice::<serde_json::Value>(&bytes) else {
+            let Some(run_id) = work_dir.file_name().and_then(|n| n.to_str()) else {
                 continue;
             };
-            if v.get("state").and_then(|s| s.as_str()) != Some("RUNNING") {
-                continue;
-            }
-            let Some(pid) = v
-                .get("engine_pid")
-                .and_then(|p| p.as_u64())
-                .and_then(|p| u32::try_from(p).ok())
-            else {
-                // No PID stored -> skip (e.g. TES-backed runs).
-                continue;
-            };
-
-            sys.refresh_processes(sysinfo::ProcessesToUpdate::All);
-            let exists = sys.process(sysinfo::Pid::from_u32(pid)).is_some();
-
-            if !exists {
-                let _ = repo_restore
-                    .update_state(&run_id, crate::types::RunState::SystemError)
-                    .await;
+            if let Err(e) = run_manager_restore
+                .adopt(run_id, process, work_dir.clone())
+                .await
+            {
+                tracing::warn!(run_id, error = %e, "could not take over a run after the restart");
             }
         }
     });

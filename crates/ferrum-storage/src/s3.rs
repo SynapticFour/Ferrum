@@ -521,6 +521,25 @@ impl ObjectStorage for S3Storage {
         Ok(out.content_length().unwrap_or(0) as u64)
     }
 
+    async fn version_mark(&self, key: &str) -> Result<Option<String>> {
+        let out = self
+            .client
+            .head_object()
+            .bucket(&self.bucket)
+            .key(key)
+            .send()
+            .await
+            .map_err(|e| {
+                let inner = e.into_service_error();
+                if inner.is_not_found() {
+                    FerrumError::NotFound(key.to_string())
+                } else {
+                    FerrumError::StorageError(inner.into())
+                }
+            })?;
+        Ok(out.e_tag().map(|t| format!("etag:{t}")))
+    }
+
     async fn put_file(&self, key: &str, path: &std::path::Path) -> Result<()> {
         S3Storage::put_file(self, key, path).await
     }

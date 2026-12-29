@@ -200,6 +200,28 @@ impl ObjectStorage for LocalStorage {
         Ok(len)
     }
 
+    /// Modification time in nanoseconds. Not the change time: a hard link or a new owner moves
+    /// that one although the content is the same.
+    async fn version_mark(&self, key: &str) -> Result<Option<String>> {
+        let path = self.path_for(key)?;
+        let meta = tokio::fs::metadata(&path).await.map_err(|e| {
+            if e.kind() == std::io::ErrorKind::NotFound {
+                FerrumError::NotFound(key.to_string())
+            } else {
+                FerrumError::StorageError(e.into())
+            }
+        })?;
+        let Ok(modified) = meta.modified() else {
+            return Ok(None);
+        };
+        // A time before 1970 is still a mark: keep the sign.
+        let nanos = match modified.duration_since(std::time::UNIX_EPOCH) {
+            Ok(d) => d.as_nanos() as i128,
+            Err(e) => -(e.duration().as_nanos() as i128),
+        };
+        Ok(Some(format!("mtime:{nanos}")))
+    }
+
     async fn append_bytes(&self, key: &str, data: &[u8]) -> Result<()> {
         let path = self.path_for(key)?;
         if let Some(parent) = path.parent() {
