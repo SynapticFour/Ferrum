@@ -29,6 +29,8 @@ wait_for "${KEYCLOAK_HOST:-keycloak}" "${KEYCLOAK_PORT:-8080}" "Keycloak"
 # _ferrum_init_migrations; bootstrap from _sqlx_migrations or existing schema when upgrading.
 echo "Running database migrations..."
 MIGRATIONS_DIR="${MIGRATIONS_DIR:-/migrations}"
+SHARED_MIGRATIONS_DIR="${SHARED_MIGRATIONS_DIR:-/shared-migrations}"
+AUDIT_MIGRATIONS_DIR="${AUDIT_MIGRATIONS_DIR:-/audit-migrations}"
 PGHOST="${POSTGRES_HOST:-postgres}"
 PGPORT="${POSTGRES_PORT:-5432}"
 PGUSER="${POSTGRES_USER:-ferrum}"
@@ -128,7 +130,12 @@ SQL
 
 bootstrap_migration_journal
 
-for f in $(ls -1 "$MIGRATIONS_DIR"/*.up.sql 2>/dev/null | sort); do
+# Both sets, in this order: the baseline set creates the tables, the shared set alters
+# them. The shared set is deliberately left out of bootstrap_migration_journal above --
+# on an existing database its columns are genuinely missing and must be applied, not
+# marked done. Its statements carry IF NOT EXISTS, so applying twice is harmless.
+for f in $(ls -1 "$MIGRATIONS_DIR"/*.up.sql "$SHARED_MIGRATIONS_DIR"/*.up.sql \
+                 "$AUDIT_MIGRATIONS_DIR"/*.up.sql 2>/dev/null | sort); do
   [ -f "$f" ] || continue
   version="$(migration_version "$f")"
   filename="$(basename "$f")"

@@ -16,14 +16,42 @@ trap cleanup EXIT
 
 die() { echo "ci-docker-tes-e2e: $*" >&2; exit 1; }
 
+# `curl -sf` hides the status and the body, so a failure here reached CI as nothing but
+# "Error 22" and could not be diagnosed without running the stack by hand. This says what the
+# server actually answered, and shows the gateway's own last lines with it.
+request() {
+  local method="$1" url="$2"; shift 2
+  local body status
+  body="$(curl -s -o /dev/stderr -w '%{http_code}' -X "$method" "$url" "$@" 2>/tmp/ferrum-e2e-body)" || {
+    echo "ci-docker-tes-e2e: $method $url -- curl itself failed" >&2
+    gateway_logs
+    exit 1
+  }
+  status="$body"
+  body="$(cat /tmp/ferrum-e2e-body)"
+  if [[ "$status" -ge 400 ]]; then
+    echo "ci-docker-tes-e2e: $method $url answered $status" >&2
+    echo "ci-docker-tes-e2e: body: ${body:0:2000}" >&2
+    gateway_logs
+    exit 1
+  fi
+  printf '%s' "$body"
+}
+
+gateway_logs() {
+  command -v docker >/dev/null 2>&1 || return 0
+  echo "ci-docker-tes-e2e: the gateway's last 60 lines:" >&2
+  docker logs --tail 60 deploy-ferrum-gateway-1 2>&1 | sed 's/^/  gateway| /' >&2 || true
+}
+
 printf 'TES E2E payload %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" >"$PAYLOAD"
 
 echo "ci-docker-tes-e2e: health @ $BASE"
 curl -sf "$BASE/health" >/dev/null || die "health check failed"
 
 echo "ci-docker-tes-e2e: DRS ingest"
-ingest_json="$(curl -sf -F "file=@${PAYLOAD};type=application/octet-stream" \
-  "$BASE/api/v1/drs/ingest/file")"
+ingest_json="$(request POST "$BASE/api/v1/drs/ingest/file" \
+  -F "file=@${PAYLOAD};type=application/octet-stream")"
 object_id="$(printf '%s' "$ingest_json" | python3 -c 'import json,sys; print(json.load(sys.stdin)["id"])')"
 [[ -n "$object_id" ]] || die "missing object id: $ingest_json"
 

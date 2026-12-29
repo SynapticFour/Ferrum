@@ -62,6 +62,18 @@ struct ErrorBody {
     message: Option<String>,
 }
 
+/// Cap an error's text before it is logged. A decryption failure can carry a whole
+/// block of bytes in its message, which once cost 300 kB of log per failed request;
+/// `ferrum_crypt4gh::brief_error` caps the same way, but `ferrum-core` cannot depend
+/// on that crate.
+fn capped(full: &str) -> String {
+    const MAX: usize = 200;
+    match full.char_indices().nth(MAX) {
+        None => full.to_string(),
+        Some((cut, _)) => format!("{}… ({} more characters)", &full[..cut], full.len() - cut),
+    }
+}
+
 impl IntoResponse for FerrumError {
     fn into_response(self) -> Response {
         let (status, message) = match &self {
@@ -69,23 +81,36 @@ impl IntoResponse for FerrumError {
             FerrumError::Unauthorized(_) => (StatusCode::UNAUTHORIZED, self.to_string()),
             FerrumError::Forbidden(_) => (StatusCode::FORBIDDEN, self.to_string()),
             FerrumError::Conflict(_) => (StatusCode::CONFLICT, self.to_string()),
+            // The client is told nothing beyond "500": an error from the database, the
+            // storage or the key handling can carry a key id, a bucket name or a query.
+            // The operator is told everything, because a 500 that leaves no trace cannot
+            // be diagnosed afterwards -- it is the only record that the failure happened.
             FerrumError::DatabaseError(_)
             | FerrumError::MigrationError(_)
             | FerrumError::StorageError(_)
-            | FerrumError::EncryptionError(_) => (
-                StatusCode::INTERNAL_SERVER_ERROR,
-                "Internal server error".to_string(),
-            ),
+            | FerrumError::EncryptionError(_) => {
+                tracing::error!(error = %capped(&self.to_string()), "request failed");
+                (
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    "Internal server error".to_string(),
+                )
+            }
             FerrumError::WorkflowError(_) => (StatusCode::BAD_REQUEST, self.to_string()),
             FerrumError::ValidationError(_) => (StatusCode::BAD_REQUEST, self.to_string()),
-            FerrumError::Config(_) => (
-                StatusCode::INTERNAL_SERVER_ERROR,
-                "Configuration error".to_string(),
-            ),
-            FerrumError::Internal(_) => (
-                StatusCode::INTERNAL_SERVER_ERROR,
-                "Internal server error".to_string(),
-            ),
+            FerrumError::Config(_) => {
+                tracing::error!(error = %capped(&self.to_string()), "request failed");
+                (
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    "Configuration error".to_string(),
+                )
+            }
+            FerrumError::Internal(_) => {
+                tracing::error!(error = %capped(&self.to_string()), "request failed");
+                (
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    "Internal server error".to_string(),
+                )
+            }
             FerrumError::PathTraversal => (
                 StatusCode::BAD_REQUEST,
                 "Path traversal blocked".to_string(),
