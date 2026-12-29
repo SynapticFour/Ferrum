@@ -24,6 +24,23 @@ Two facts together:
 So in every Docker deployment, only the frozen baseline set was ever applied. The
 mechanism for per-crate and shared migrations (ADR-043) had never worked there.
 
+## Two deployment modes, two owners of migrations
+
+This is why nobody noticed, and it is worth knowing on its own:
+
+| Mode | Who migrates | State |
+| --- | --- | --- |
+| `deploy/docker-compose.yml` (and every overlay on it) | the init container | was missing two sets |
+| `deploy/helm` (`run_migrations: true`) | the gateway itself | always correct |
+| standalone binary (default `run_migrations = true`) | the gateway itself | always correct |
+
+Anyone who checked under Helm or ran the binary directly saw the columns. Only the
+Compose path, which is what the demo and the CI smoke test use, did not have them.
+
+`check-migrations-shipped.sh` measures the Compose path only, and asserts that the
+gateway still does not own migrations there -- if that flag is ever flipped, the check
+says so rather than quietly measuring the wrong owner.
+
 ## Why nothing caught it
 
 `deploy/scripts/ci-migrations.sh` checked that migrations are well-formed: baseline
