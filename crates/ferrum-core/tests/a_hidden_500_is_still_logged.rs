@@ -71,10 +71,7 @@ async fn a_database_failure_is_logged_too() {
     let (logged, status, _) = respond(error).await;
 
     assert_eq!(status, 500);
-    assert!(
-        logged.contains("no rows returned"),
-        "log was: {logged}"
-    );
+    assert!(logged.contains("no rows returned"), "log was: {logged}");
 }
 
 #[tokio::test]
