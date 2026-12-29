@@ -154,6 +154,11 @@ impl ObjectStorage for PlaintextStorage {
         self.inner.exists(key).await
     }
 
+    /// Of the stored file: whoever rewrites it changes the mark, encrypted or not.
+    async fn version_mark(&self, key: &str) -> Result<Option<String>> {
+        self.inner.version_mark(key).await
+    }
+
     async fn size(&self, key: &str) -> Result<u64> {
         match self.layout(key).await? {
             Some(l) => Ok(l.plaintext_size()),

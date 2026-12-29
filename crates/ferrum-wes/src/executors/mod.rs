@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Workflow engine implementations.
 
-mod common;
+pub(crate) mod common;
 pub mod cromwell;
 pub mod cwltool;
 pub mod nextflow;

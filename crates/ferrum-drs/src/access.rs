@@ -396,6 +396,18 @@ impl ferrum_core::WorkflowInputResolver for AppState {
             });
         }
 
+        // Before every way out of here, not only in /stream: neither a presigned URL nor a hard
+        // link comes back to this node. And a run that is refused now says why, instead of
+        // failing in the engine with a download error.
+        let plain_size = u64::try_from(recorded_size).ok().filter(|_| !encrypted);
+        crate::unchanged::check_unchanged(self, &canonical, &key, plain_size)
+            .await
+            .map_err(|e| match e {
+                crate::error::DrsError::NotFound(m) => E::NotFound(format!("{canonical}: {m}")),
+                crate::error::DrsError::Changed(m) => E::NoShareableUrl(m),
+                other => internal(anyhow::anyhow!(other.to_string())),
+            })?;
+
         // ADR-048: an engine on this filesystem can read the bytes where they already are.
         // The path goes no further than this struct's `local_path`; the caller hard-links it
         // into the run's own input directory and never sees the storage tree, because a

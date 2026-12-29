@@ -19,6 +19,9 @@ pub enum DrsError {
     Validation(String),
     #[error("conflict: {0}")]
     Conflict(String),
+    /// The stored bytes are not the ones the catalogue describes: 409.
+    #[error("stored object changed: {0}")]
+    Changed(String),
     #[error("transfer queued: {0}")]
     TransferQueued(String),
     /// The request asks for more bytes than an endpoint reads in memory (F4 sequence
@@ -46,6 +49,7 @@ impl From<DrsError> for FerrumError {
             DrsError::Forbidden(s) => FerrumError::Forbidden(s),
             DrsError::Validation(s) => FerrumError::ValidationError(s),
             DrsError::Conflict(s) => FerrumError::ValidationError(s),
+            DrsError::Changed(s) => FerrumError::ValidationError(s),
             DrsError::TransferQueued(s) => FerrumError::ValidationError(s),
             DrsError::TooLarge(s) => FerrumError::ValidationError(s),
             DrsError::ContentRejected { message, .. } => FerrumError::ValidationError(message),
@@ -77,6 +81,16 @@ impl From<DrsError> for axum::response::Response {
                 axum::http::HeaderValue::from_static("60"),
             );
             return res;
+        }
+        if let DrsError::Changed(msg) = &e {
+            return (
+                axum::http::StatusCode::CONFLICT,
+                axum::Json(serde_json::json!({
+                    "error": "stored_object_changed",
+                    "message": msg,
+                })),
+            )
+                .into_response();
         }
         if let DrsError::TooLarge(msg) = &e {
             return (

@@ -61,6 +61,11 @@ async fn register_appends_data_uploaded_and_fails_closed_when_audit_is_gone() {
     let (dir, pool) = pool().await;
     let objects = dir.path().join("objects");
     let state = state(pool.clone(), &objects);
+    // Registering looks at the file first, so it has to be there.
+    std::fs::create_dir_all(objects.join("drs")).unwrap();
+    for name in ["registered-with-audit", "registered-after-drop"] {
+        std::fs::write(objects.join("drs").join(name), b"data").unwrap();
+    }
     let body = register_body("registered-with-audit");
     let app = ingest_api_v1_router(state.clone());
     let response = app

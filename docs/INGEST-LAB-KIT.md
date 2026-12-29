@@ -157,18 +157,34 @@ cost to plan for, and it is not avoided by registering instead of ingesting.
 
 ### What a registered object is checked against
 
-A registered object is not copied, so its file can change afterwards. `/stream` takes the size
-from the storage, not from the catalogue, and **refuses the download if the two disagree** --
-before this (v0.5.19 and earlier) a file that had grown was cut back to the recorded size and
-the response ended cleanly, so the caller kept a prefix believing it was the object.
+A registered object is not copied, so its file can change afterwards. Ferrum compares two facts from the storage's metadata, without reading the content:
 
-Size catches a file that grew or shrank. It does not catch a change that keeps the length. Pass
-`checksums` with the registration to catch that too; without them a registered object is trusted
-by its size alone, and nothing else about its content is verified. Computing a checksum is not
-done for you, because registering a 20 GB file in hundredths of a second is the point of this
-endpoint.
+| Fact | Recorded | Catches |
+|---|---|---|
+| Size | from the request | a file that grew or shrank |
+| Modification time (disk) or ETag (S3) | at registration | a file that was written again, also with the same length |
 
-- **`existing_object`:** **Register / index only** — creates DRS metadata pointing at the given `storage_backend` + `storage_key`. Ferrum does **not** verify that credentials or cluster visibility allow access; operators must align IAM/network with their deployment. Use `kind: "url"` for HTTPS references, not `existing_object` with `storage_backend: url`.
+**At registration** every file of the batch is looked at first. A file that is not there, or has another size than the request says, refuses the whole batch with 400, and nothing of it is registered.
+
+**When somebody reads** (`/stream`, a presigned link) a file that no longer fits is refused with 409. No byte of it is sent. **When a workflow is submitted** with such a file as a `drs://` input, the run is refused and the message says why.
+
+Not covered:
+
+- A program that rewrites a file and puts the old modification time back. Only a checksum of the content shows that, and Ferrum does not compute one while serving.
+- Objects registered before this check existed. They have no recorded time and are compared by size alone. Register them again to get it.
+- htsget and the Beacon index. They read the stored file without this comparison.
+- A backend that reports neither. The read goes on, and the log says that it was not verified.
+
+**After a restore from backup or a move to a new disk** the modification time is usually new although the data are the same. Copying with the times kept (`cp -p`, `rsync -t`) avoids that. Otherwise confirm the files:
+
+```
+POST /api/v1/ingest/register/confirm
+{"object_ids": ["01J..."]}
+```
+
+With a SHA-256 from the registration, Ferrum reads the file and compares it. Without one it cannot tell, and wants `"accept_without_checksum": true`: then it is the caller's word. Another size or another checksum is never accepted, that is a new object. Each confirmation goes into the residency log, if one is configured.
+
+- **`existing_object`:** **Register / index only** — creates DRS metadata pointing at the given `storage_backend` + `storage_key`. Ferrum looks whether its own storage has the file (see above). It does **not** verify that credentials or cluster visibility allow access for others; operators must align IAM/network with their deployment. Use `kind: "url"` for HTTPS references, not `existing_object` with `storage_backend: url`.
 - **`ferrum_meta` (optional):** Inline ferrum-meta submission (YAML-equivalent JSON). Validated via `ferrum-meta-connect`; stored in `metadata_submissions`; all registered objects get `metadata_ref` (dataset alias).
 - **`metadata_ref` (optional):** Link an existing stored submission by alias without inline bundle.
 - **`metadata_profile` (optional):** `core`, `pathogen`, or `h3africa` when validating `ferrum_meta`.

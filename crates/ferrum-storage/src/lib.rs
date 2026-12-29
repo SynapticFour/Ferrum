@@ -83,6 +83,14 @@ pub trait ObjectStorage: Send + Sync {
 
     async fn size(&self, key: &str) -> Result<u64>;
 
+    /// A short mark that changes when somebody writes the object again: the modification time
+    /// on disk, the ETag on S3. Read from metadata, never from content.
+    ///
+    /// `None` means the backend has no such mark. Equal marks do not prove equal content.
+    async fn version_mark(&self, _key: &str) -> Result<Option<String>> {
+        Ok(None)
+    }
+
     /// Filesystem root for a local backend.
     ///
     /// `None` for S3 and other backends that are not a directory on this

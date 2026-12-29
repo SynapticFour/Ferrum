@@ -142,6 +142,7 @@ Stable routes on the **gateway** (same auth as DRS). Errors: JSON `{ "code", "me
 | Method | Path | Description |
 |--------|------|-------------|
 | POST | `/api/v1/ingest/register` | Register URLs or existing storage objects (metadata-only bind) |
+| POST | `/api/v1/ingest/register/confirm` | Confirm registered files that were restored or moved, by checksum or on the caller's word |
 | POST | `/api/v1/ingest/upload` | Multipart upload; optional Crypt4GH; `client_request_id` for idempotency |
 | GET | `/api/v1/ingest/jobs/{job_id}` | Job status and result |
 

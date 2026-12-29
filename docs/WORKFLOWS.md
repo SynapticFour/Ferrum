@@ -222,6 +222,20 @@ Ferrum WES/TES submit jobs to **Slurm** via `workflow_engine_params` (`ferrum_ba
 
 ---
 
+## If Ferrum restarts during a run
+
+Applies to engines that WES starts itself on this computer. Ferrum notes the engine's process id and start time in `state.json` in the run directory.
+
+| What happened | State after the next start |
+|---|---|
+| The engine is still working | `RUNNING`. Ferrum watches it again, and cancel works |
+| The engine finished meanwhile | miniwdl: from `miniwdl/outputs.json` or `error.json`. Nextflow: from `.nextflow/history` |
+| The engine is gone and left no word | `SYSTEM_ERROR`. The end is unknown; it does not mean that the workflow failed |
+
+Cromwell, cwltool and Snakemake tell their end only through the exit code. If they finish while Ferrum is down, the run becomes `SYSTEM_ERROR` although results may be in the run directory.
+
+Such a run carries `ferrum:restarted` in its outputs. What the engine printed after the restart is not in the logs. A normal stop of Ferrum (`SIGTERM`) ends the engines too, and so does stopping a container that holds both. Slurm and TES runs are not covered.
+
 ## Live log streaming
 
 Stream run logs over SSE:

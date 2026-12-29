@@ -121,6 +121,11 @@ impl ObjectStorage for OpenDalStorage {
         let m = self.op.stat(key).await.map_err(map_err)?;
         Ok(m.content_length())
     }
+
+    async fn version_mark(&self, key: &str) -> Result<Option<String>> {
+        let m = self.op.stat(key).await.map_err(map_err)?;
+        Ok(m.etag().map(|t| format!("etag:{t}")))
+    }
 }
 
 #[cfg(test)]
