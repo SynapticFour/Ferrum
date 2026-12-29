@@ -171,6 +171,12 @@ pub struct ResolvedWorkflowInput {
     pub url: String,
     /// RFC3339 expiry of `url`, when it has one.
     pub expires_at: Option<String>,
+    /// Where the object's bytes are on this host, when an engine sharing this filesystem may
+    /// be given them directly (ADR-048). Set only after the authorization check, only for an
+    /// unencrypted object on local storage, and only inside a root the operator declared. The
+    /// caller hard-links it into the run's input directory; `url` always works and stays the
+    /// fallback.
+    pub local_path: Option<std::path::PathBuf>,
 }
 
 /// Why a `drs://` workflow input could not be turned into a URL.

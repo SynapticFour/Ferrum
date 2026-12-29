@@ -132,6 +132,14 @@ pub struct DrsConfig {
     /// are refused and the refusal names this setting, rather than a run starting with
     /// inputs no engine can open.
     pub workflow_input_secret: Option<String>,
+
+    /// Storage roots whose files a workflow engine sharing this filesystem may be hard-linked
+    /// from (ADR-048). Empty, the default, means no path is ever handed over and every input
+    /// resolves to a URL. Ferrum cannot check that the engine's mount is read-only or that the
+    /// run directory is not shared with someone else's work, so the operator states where this
+    /// is true instead of a global switch.
+    #[serde(default)]
+    pub workflow_input_local_roots: Vec<String>,
 }
 
 /// Owner isolation for DRS objects, the same modes as BRA's `ISOLATION_MODE`:

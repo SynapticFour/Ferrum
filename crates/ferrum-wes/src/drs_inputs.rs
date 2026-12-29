@@ -95,6 +95,7 @@ pub async fn resolve_params(
     params: &Value,
     run_id: &str,
     auth: Option<&ferrum_core::AuthClaims>,
+    link_base: Option<&std::path::Path>,
 ) -> Result<Value, Vec<UnresolvedInput>> {
     let uris = drs_uris(params);
     if uris.is_empty() {
@@ -122,7 +123,23 @@ pub async fn resolve_params(
         }
         match resolver.resolve_drs_uri(&uri, run_id, auth).await {
             Ok(input) => {
-                resolved.insert(uri, input.url);
+                // ADR-048: where the engine shares this filesystem and the operator said so,
+                // the bytes are read where they already are. A failed link is not a failed
+                // run -- the URL is always there and is what every other case uses.
+                let value = link_base
+                    .zip(input.local_path.as_deref())
+                    .and_then(|(base, path)| {
+                        link_input(base, run_id, path, &input.url).or_else(|| {
+                            tracing::warn!(
+                                target: "ferrum_wes::drs_inputs",
+                                source = %path.display(),
+                                "could not hard-link a workflow input; using its URL instead"
+                            );
+                            None
+                        })
+                    })
+                    .unwrap_or_else(|| input.url.clone());
+                resolved.insert(uri, value);
             }
             Err(e) => {
                 use ferrum_core::AccessDenied as D;
@@ -229,7 +246,7 @@ mod tests {
         let params = json!({ "input": "https://example.org/x.bam", "n": 1 });
         let resolver: std::sync::Arc<dyn ferrum_core::WorkflowInputResolver> =
             std::sync::Arc::new(Never);
-        let out = resolve_params(Some(&resolver), &params, "run-1", None)
+        let out = resolve_params(Some(&resolver), &params, "run-1", None, None)
             .await
             .expect("nothing to resolve");
         assert_eq!(out, params);
@@ -239,7 +256,7 @@ mod tests {
     async fn without_a_resolver_a_drs_input_is_refused_and_not_passed_on() {
         // The behaviour this feature replaces: the URI reached the engine unchanged.
         let params = json!({ "input": "drs://host/obj-a" });
-        let err = resolve_params(None, &params, "run-1", None)
+        let err = resolve_params(None, &params, "run-1", None, None)
             .await
             .expect_err("must refuse");
         assert_eq!(err.len(), 1);
@@ -264,6 +281,7 @@ mod tests {
             > {
                 if uri.ends_with("obj-a") {
                     Ok(ferrum_core::ResolvedWorkflowInput {
+                        local_path: None,
                         url: "https://x/a".into(),
                         expires_at: None,
                     })
@@ -277,7 +295,7 @@ mod tests {
         let params = json!({ "a": "drs://host/obj-a", "b": "drs://host/obj-b" });
         let resolver: std::sync::Arc<dyn ferrum_core::WorkflowInputResolver> =
             std::sync::Arc::new(OnlyA);
-        let err = resolve_params(Some(&resolver), &params, "run-1", None)
+        let err = resolve_params(Some(&resolver), &params, "run-1", None, None)
             .await
             .expect_err("one denial refuses the run");
         assert_eq!(err.len(), 1);
@@ -306,5 +324,177 @@ mod tests {
             "once substituted there is nothing left for provenance to find, which is why \
              the scan must run first"
         );
+    }
+}
+
+/// Hard-link one resolved input into this run's own input directory and return a `file://` URL
+/// for it, or None if anything at all stands in the way.
+///
+/// The link, not the storage path: a path into the storage tree would let a workflow read every
+/// sibling in it, and a filesystem path carries none of the per-object authorization that got
+/// the caller here (ADR-048 point 2). The link's name comes from the URL's last segment, which
+/// the resolver sets to the object's name, so a step that keys on `.fastq.gz` sees it.
+///
+/// Returning None is always safe: the caller falls back to the URL.
+fn link_input(
+    base: &std::path::Path,
+    run_id: &str,
+    source: &std::path::Path,
+    url: &str,
+) -> Option<String> {
+    let name = link_name(url, source)?;
+    let dir = base.join(run_id).join("inputs");
+    std::fs::create_dir_all(&dir).ok()?;
+    let target = dir.join(&name);
+    if target.exists() {
+        // The same object under two parameter names, or a retried submission.
+        return file_url(&target);
+    }
+    // Fails across devices, which is the case this is not for, and on a filesystem without
+    // hard links. Both fall back to the URL.
+    std::fs::hard_link(source, &target).ok()?;
+    file_url(&target)
+}
+
+/// A file name that cannot climb out of the run's input directory.
+fn link_name(url: &str, source: &std::path::Path) -> Option<String> {
+    let from_url = url
+        .rsplit('/')
+        .next()
+        .map(|s| s.split(['?', '#']).next().unwrap_or(s))
+        .map(crate::drs_inputs::sanitize_name)
+        .filter(|n| !n.is_empty() && n != "stream");
+    from_url.or_else(|| {
+        source
+            .file_name()
+            .and_then(|n| n.to_str())
+            .map(sanitize_name)
+            .filter(|n| !n.is_empty())
+    })
+}
+
+/// Keep one path component of safe characters. Anything else becomes `_`.
+fn sanitize_name(raw: &str) -> String {
+    let one = raw.rsplit(['/', '\\']).next().unwrap_or(raw);
+    if one == "." || one == ".." {
+        return String::new();
+    }
+    one.chars()
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-') {
+                c
+            } else {
+                '_'
+            }
+        })
+        .take(128)
+        .collect()
+}
+
+fn file_url(path: &std::path::Path) -> Option<String> {
+    Some(format!("file://{}", path.to_str()?))
+}
+
+#[cfg(test)]
+mod adr048_link_tests {
+    //! The link, its name, and the fallback.
+
+    use super::*;
+
+    #[test]
+    fn the_input_is_linked_not_copied_and_keeps_its_bytes() {
+        let src_dir = tempfile::tempdir().unwrap();
+        let runs = tempfile::tempdir().unwrap();
+        let source = src_dir.path().join("stored-key");
+        let payload = vec![3u8; 50_000];
+        std::fs::write(&source, &payload).unwrap();
+
+        let url = link_input(
+            runs.path(),
+            "run-7",
+            &source,
+            "https://host/api/v1/drs/objects/x/stream/sample.fastq.gz",
+        )
+        .expect("a link on the same filesystem must work");
+
+        let linked = runs
+            .path()
+            .join("run-7")
+            .join("inputs")
+            .join("sample.fastq.gz");
+        assert_eq!(url, format!("file://{}", linked.display()));
+        assert_eq!(
+            std::fs::read(&linked).unwrap(),
+            payload,
+            "the linked file has other bytes than the stored one"
+        );
+
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::MetadataExt;
+            let a = std::fs::metadata(&source).unwrap();
+            let b = std::fs::metadata(&linked).unwrap();
+            assert_eq!(a.ino(), b.ino(), "this is a copy, not a link");
+            assert_eq!(b.nlink(), 2, "the file should have exactly two names");
+        }
+    }
+
+    /// One of Alexander's four findings on 2026-12-28: every input was called `stream`.
+    #[test]
+    fn the_name_is_the_objects_not_stream() {
+        let src = tempfile::tempdir().unwrap();
+        let runs = tempfile::tempdir().unwrap();
+        let source = src.path().join("opaque-storage-key");
+        std::fs::write(&source, b"x").unwrap();
+
+        let url = link_input(runs.path(), "r", &source, "https://h/objects/x/stream").unwrap();
+        assert!(
+            url.ends_with("opaque-storage-key"),
+            "with nothing better in the URL the file keeps the stored name: {url}"
+        );
+        assert!(
+            !url.ends_with("/stream"),
+            "the input was named stream: {url}"
+        );
+    }
+
+    #[test]
+    fn a_source_that_is_not_there_falls_back_to_the_url() {
+        let runs = tempfile::tempdir().unwrap();
+        assert_eq!(
+            link_input(
+                runs.path(),
+                "r",
+                std::path::Path::new("/nonexistent/file"),
+                "https://h/o/x/stream/a.bam"
+            ),
+            None,
+            "a failed link must fall back, not invent a path"
+        );
+    }
+
+    #[test]
+    fn the_same_object_twice_is_one_link() {
+        let src = tempfile::tempdir().unwrap();
+        let runs = tempfile::tempdir().unwrap();
+        let source = src.path().join("k");
+        std::fs::write(&source, b"y").unwrap();
+        let once = link_input(runs.path(), "r", &source, "https://h/o/x/stream/a.bam");
+        let twice = link_input(runs.path(), "r", &source, "https://h/o/x/stream/a.bam");
+        assert_eq!(
+            once, twice,
+            "a second parameter naming the same object broke"
+        );
+    }
+
+    #[test]
+    fn a_name_cannot_climb_out_of_the_run_directory() {
+        assert_eq!(sanitize_name("../../etc/passwd"), "passwd");
+        assert_eq!(sanitize_name(".."), "");
+        // Only the last component survives, so a shell-looking prefix with a slash is gone.
+        assert_eq!(sanitize_name("a b;rm -rf /.bam"), ".bam");
+        // Without a slash, the unsafe characters themselves are replaced.
+        assert_eq!(sanitize_name("a b;rm -rf .bam"), "a_b_rm_-rf_.bam");
+        assert_eq!(sanitize_name("plain.fastq.gz"), "plain.fastq.gz");
     }
 }

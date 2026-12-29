@@ -55,6 +55,7 @@ impl AppState {
             require_passport_for_bytes: false,
             public_base_url: None,
             workflow_input_secret: None,
+            workflow_input_local_roots: Vec::new(),
             metadata_store_enabled: false,
             pipeline: PipelineConfig::default(),
             object_events: Default::default(),
@@ -103,6 +104,8 @@ pub struct AppState {
     /// for a `drs://` input (ADR-047, `drs.workflow_input_secret`). Unset, `drs://`
     /// inputs are refused; a capability is never accepted without it.
     pub workflow_input_secret: Option<String>,
+    /// Storage roots a workflow input may be hard-linked from (ADR-048). Empty means never.
+    pub workflow_input_local_roots: Vec<std::path::PathBuf>,
     /// When true, `/api/v1/metadata/*` is enabled (set by gateway from `[metadata_store]`).
     pub metadata_store_enabled: bool,
     /// Post-ingest QC / htsget automation (Phase 5).

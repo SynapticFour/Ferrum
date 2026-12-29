@@ -176,6 +176,10 @@ impl ObjectStorage for LocalStorage {
         Ok(exists)
     }
 
+    fn local_path(&self, key: &str) -> Option<std::path::PathBuf> {
+        self.path_for(key).ok()
+    }
+
     async fn size(&self, key: &str) -> Result<u64> {
         let base_path = self.base_path.clone();
         let key_owned = key.to_string();

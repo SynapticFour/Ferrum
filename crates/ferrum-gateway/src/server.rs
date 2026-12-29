@@ -586,6 +586,18 @@ pub async fn run_gateway_server() -> Result<(), Box<dyn std::error::Error + Send
             workflow_input_secret: config
                 .as_ref()
                 .and_then(|c| c.drs.workflow_input_secret.clone()),
+            // ADR-048: the roots the operator declared as safe to hard-link a workflow input
+            // from. Empty, which is the default, means no path is ever handed over.
+            workflow_input_local_roots: config
+                .as_ref()
+                .map(|c| {
+                    c.drs
+                        .workflow_input_local_roots
+                        .iter()
+                        .map(std::path::PathBuf::from)
+                        .collect()
+                })
+                .unwrap_or_default(),
             require_passport_for_bytes: ferrum_core::require_passport_for_bytes_from_env_or(
                 config
                     .as_ref()
