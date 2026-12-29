@@ -6,6 +6,9 @@ name: CI
 # 1.100.0, and cargo uses that pin.
 on:
   workflow_dispatch:
+  pull_request:
+  push:
+    branches: [main]
 
 
 concurrency:
@@ -345,6 +348,42 @@ jobs:
         run: bash deploy/scripts/ci-field-ecosystem-e2e.sh
 
   # Lesson 8: keep benchmark targets and optional features compiling (no full bench run in CI).
+  feature-combinations:
+    if: github.actor != 'dependabot[bot]'
+    name: Feature combinations (profiles, all-features, standalone)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/load-versions
+      - uses: ./.github/actions/clone-ga4gh-infra
+        with:
+          ref: ${{ env.GA4GH_INFRA_REF }}
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: ./.github/actions/rust-deps
+      # A feature combination nobody builds is a combination that does not compile. Each of
+      # these was broken at some point and nothing noticed: the profile builds were green only
+      # because they run after a merge, ferrum-gateway --all-features had never compiled
+      # (ferrum_workspaces::SmtpEmailSender is behind a module), and the standalone WES binary
+      # did not build together with discovery. cargo check is a fraction of a full build, so
+      # this covers the combinations cheaply rather than not at all.
+      - name: Gateway, every published profile
+        run: |
+          set -euo pipefail
+          for p in profile-drs profile-edge profile-compute profile-wes \
+                   profile-tes profile-beacon profile-htsget profile-trs; do
+            echo "::group::$p"
+            cargo check --locked -p ferrum-gateway --no-default-features --features "$p"
+            echo "::endgroup::"
+          done
+      - name: Gateway with every feature at once
+        run: cargo check --locked -p ferrum-gateway --all-features
+      - name: The standalone WES binary, with and without discovery
+        run: |
+          set -euo pipefail
+          cargo check --locked -p ferrum-wes --features standalone
+          cargo check --locked -p ferrum-wes --features standalone,discovery
+
   bench-and-features:
     if: github.actor != 'dependabot[bot]'
     runs-on: ubuntu-latest

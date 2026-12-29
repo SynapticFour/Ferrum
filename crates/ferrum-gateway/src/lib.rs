@@ -518,7 +518,7 @@ pub fn app(
             Some(email_cfg) => {
                 let url = email_cfg.base_url.clone();
                 #[cfg(feature = "workspaces_email")]
-                let sender = ferrum_workspaces::SmtpEmailSender::new(email_cfg)
+                let sender = ferrum_workspaces::email::SmtpEmailSender::new(email_cfg)
                     .ok()
                     .map(|s| Arc::new(s) as Arc<dyn ferrum_workspaces::email::EmailSender>);
                 #[cfg(not(feature = "workspaces_email"))]
