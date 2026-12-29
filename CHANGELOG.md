@@ -1,8 +1,10 @@
 ## [Unreleased]
 
-Not released. One change in this window was a regression against v0.5.19 and is corrected
-here before any release carries it; the entry below says so plainly rather than listing only
-the good news.
+## [0.5.20] - 2026-12-29
+
+Integrity on the paths that hand out bytes, and workflow engines that say what they can
+actually do. One change inside this window was a regression against v0.5.19 and never reached
+a release; it is listed below as a regression rather than left out.
 
 ### Fixed
 
@@ -49,6 +51,25 @@ the good news.
 
 ### Added
 
+- **A node advertises only the workflow types it can run.** `service-info`'s
+  `workflow_type_versions` was a fixed list per executor, so every node promised Nextflow, CWL,
+  Snakemake and WDL whether or not any of them was installed -- and no published image carries a
+  workflow engine at all. Each executor now reports why it cannot run anything here, those types
+  are left out, and the reason is in the tag `ferrum_workflow_types_unavailable`. A submission of
+  such a type is refused with the same sentence instead of failing inside the engine. A TES
+  backend needs nothing installed here, so its types are still advertised -- but a TES that does
+  not answer is not.
+- **A configured WDL engine that is not present stops the start**, naming the setting. A node that
+  configures neither variable is unaffected.
+- **Every engine can hand its work to TES** with `FERRUM_WES_TES_NATIVE`, instead of running it
+  inside the driver container: Nextflow through the `nf-ga4gh` plugin, Snakemake through its TES
+  executor plugin, Cromwell through a TES backend in its configuration, and CWL through `cwl-tes`.
+  Each needs a newer engine or another image than Ferrum's defaults, and a mismatch refuses the
+  submission naming what to change rather than quietly running one big task. `cwl-tes` is a
+  different program from `cwltool` and Ferrum names no image for it, so one must be given.
+  **No run has gone through any of this against a real TES**; the tests hold the generated
+  configuration and the refusals, not a working pipeline.
+
 - **A workflow input on a shared filesystem is hard-linked, not copied (ADR-048).** The engine
   fetched every input over HTTP and wrote the bytes into its own work directory, so a registered
   200 GB input was written out once per run. Set `drs.workflow_input_local_roots` to the storage
@@ -59,6 +80,13 @@ the good news.
   fallback, so nothing that worked can now fail.
 - **Runs survive a restart of the service.**
 
+
+
+### Changed
+
+- `crypt4gh` moves to `v0.4.1-s4.6`, which carries the capped error message and two dependency
+  updates.
+- Dependency updates across the Rust workspace and the UI, all patch or minor.
 
 ## [0.5.19] - 2026-12-28
 
