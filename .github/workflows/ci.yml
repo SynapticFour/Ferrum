@@ -483,12 +483,13 @@ jobs:
         working-directory: services/ui
         run: npm run test:e2e
 
-  # Docker TES stack: manual runs (cold image builds dominate minutes).
+  # Docker TES stack. This used to run only on a dispatch or a push to main, because the cold
+  # image builds dominate the minutes. On 2026-12-29 it caught a DRS ingest that had broken
+  # somewhere in a day of merges -- after they were merged, which is the expensive moment to
+  # find out. It now runs on pull requests too: a quarter-hour per pull request against finding
+  # a broken ingest only once it is on main.
   test-tes:
-    if: |
-      github.actor != 'dependabot[bot]' &&
-      (github.event_name == 'workflow_dispatch' ||
-       (github.event_name == 'push' && github.ref == 'refs/heads/main'))
+    if: github.actor != 'dependabot[bot]'
     name: Docker TES + pilot smoke (CWL COMPLETE)
     runs-on: ubuntu-latest
     timeout-minutes: 60
