@@ -144,6 +144,36 @@ For **Docker / Podman TES** (long runs, scratch space, nested engines), see **[T
 | **Custom Nextflow images / JVM flags** | Default TES path uses **public** images; per-run **`container_image`** / arbitrary TES JSON is still a product gap — use custom TES clients or extend Ferrum when needed. |
 | **WDL / nested Docker** | Opt-in **`FERRUM_WES_TES_WDL_BASH_LAUNCH`**, **`FERRUM_WES_TES_WORK_HOST_PREFIX`**, and TES **`FERRUM_TES_DOCKER_*`** env vars (see [TES-DOCKER-BACKEND.md](TES-DOCKER-BACKEND.md)). |
 
+### The shape this is heading for: every run through TES
+
+**Decided 2026-12-29.** WES should execute nothing itself and hand every run to a TES backend,
+so that the interface stays as small as it can be. The GA4GH split is exactly this: TES runs
+tasks, a workflow engine decomposes a workflow into tasks, and WES is the front door. Ferrum
+already does the important half -- with `tes_url` set, `all_executors()` returns only TES, and
+the TES path submits the **engine itself** as a driver task with a per-type image
+(`FERRUM_WES_TES_IMAGE_WDL`, `FERRUM_WES_TES_IMAGE_NEXTFLOW`).
+
+What is missing before "always through TES" is a promise we can keep:
+
+| Gap | What it means |
+|---|---|
+| CWL and Snakemake have no TES driver | Only WDL and Nextflow get a real engine image; anything else falls to a minimal image and command. Four engines would become two. |
+| The driver does not distribute | The engine runs its processes inside the driver container (`docker { enabled = true }` for Nextflow) rather than submitting them back as TES tasks. One big task, not a TES-native workflow. |
+| No reachability check | `service-info` advertises the TES executor's types without ever asking whether that TES answers. |
+
+**Local execution stays, as an exception the operator switches on.** Not for tidiness' sake: a
+single lab node -- Lab-Kit's own case -- would otherwise need a TES service as well, so Ferrum's
+code would get simpler while the smallest install got one more moving part. TES is the default
+and the documented path; a single node may still run an engine itself.
+
+**A TES cannot be asked which workflow languages it supports.** TES `service-info` extends the
+GA4GH structure with *storage endpoints*, not languages, because TES knows nothing of workflows.
+So `workflow_type_versions` is derived from "an engine image is configured for this type" **and**
+"the TES answers" -- the types from configuration, the reachability from TES. What is worth
+reading from a TES is its storage protocols: a workflow with `s3://` inputs cannot run on a TES
+that only handles local files.
+
+
 ---
 
 ## Related docs

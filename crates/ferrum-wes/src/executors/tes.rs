@@ -71,7 +71,14 @@ pub struct TesExecutorBackend {
     run_to_work_dir: RwLock<HashMap<String, PathBuf>>,
     /// run_id -> caller Bearer (for TES require_auth)
     run_to_bearer: RwLock<HashMap<String, String>>,
+    /// The last reachability verdict and when it was taken. `service-info` is read often enough
+    /// that asking the TES on every request would be a cost of its own, and a backend that just
+    /// answered is not going to have vanished a second later.
+    reachable: RwLock<Option<(std::time::Instant, Option<String>)>>,
 }
+
+/// How long a reachability verdict stands before the TES is asked again.
+const REACHABILITY_CACHE: std::time::Duration = std::time::Duration::from_secs(30);
 
 fn env_truthy(name: &str) -> bool {
     matches!(
@@ -445,6 +452,7 @@ impl TesExecutorBackend {
         Self {
             base_url: base_url.into().trim_end_matches('/').to_string(),
             client: reqwest::Client::new(),
+            reachable: RwLock::new(None),
             run_to_task: RwLock::new(HashMap::new()),
             run_to_work_dir: RwLock::new(HashMap::new()),
             run_to_bearer: RwLock::new(HashMap::new()),
@@ -533,6 +541,46 @@ impl TesExecutorBackend {
 
 #[async_trait]
 impl WorkflowExecutor for TesExecutorBackend {
+    /// Ask the TES whether it is there. Nothing has to be installed on this host for a TES
+    /// backend, so the only thing that can make it unusable is not answering.
+    ///
+    /// A TES cannot be asked which workflow languages it supports: its `service-info` extends
+    /// the GA4GH structure with storage endpoints, not languages, because TES knows nothing of
+    /// workflows. So the types come from the engine images configured here and the reachability
+    /// from this call -- see WES-WORKFLOW-ENGINES.md.
+    async fn unavailable_because(&self) -> Option<String> {
+        if let Some((taken, verdict)) = self.reachable.read().ok().and_then(|g| g.clone()).as_ref()
+        {
+            if taken.elapsed() < REACHABILITY_CACHE {
+                return verdict.clone();
+            }
+        }
+        let url = format!("{}/service-info", self.base_url.trim_end_matches('/'));
+        let verdict = match self
+            .client
+            .get(&url)
+            .timeout(std::time::Duration::from_secs(5))
+            .send()
+            .await
+        {
+            Ok(r) if r.status().is_success() => None,
+            Ok(r) => Some(format!(
+                "the TES backend at {} answered {} for service-info, so no workflow can be sent \
+                 to it",
+                self.base_url,
+                r.status()
+            )),
+            Err(e) => Some(format!(
+                "the TES backend at {} cannot be reached ({e}), so no workflow can be sent to it",
+                self.base_url
+            )),
+        };
+        if let Ok(mut g) = self.reachable.write() {
+            *g = Some((std::time::Instant::now(), verdict.clone()));
+        }
+        verdict
+    }
+
     fn supported_languages(&self) -> Vec<(String, Vec<String>)> {
         vec![
             (
