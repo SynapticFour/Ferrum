@@ -104,6 +104,17 @@ fn env_tes_image(var: &str, default: &str) -> String {
         .unwrap_or_else(|| default.to_string())
 }
 
+/// The TES endpoint a task container should call back on. Inside a container the URL Ferrum
+/// uses may not resolve, so an operator can name the inside one.
+fn tes_endpoint_for_tasks() -> String {
+    std::env::var(ENV_TES_INTERNAL_URL)
+        .ok()
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .or_else(|| std::env::var("FERRUM_WES_TES_URL").ok())
+        .unwrap_or_else(|| "http://localhost:8000".to_string())
+}
+
 /// Internal gateway URL reachable from TES task containers (TRS `/ga4gh/...` descriptor paths).
 fn tes_task_gateway_base() -> String {
     std::env::var("FERRUM_WES_GATEWAY_INTERNAL_URL")
@@ -218,23 +229,77 @@ fn shell_launcher(
     }
 }
 
+/// Opt-in: the driver configures its engine to submit each process back to TES, instead of
+/// running them inside the driver container.
+pub const ENV_TES_NATIVE: &str = "FERRUM_WES_TES_NATIVE";
+/// The TES endpoint as seen from inside a task container, when that differs from the URL Ferrum
+/// uses. Falls back to the configured TES URL.
+pub const ENV_TES_INTERNAL_URL: &str = "FERRUM_WES_TES_INTERNAL_URL";
+
+fn tes_native() -> bool {
+    env_truthy(ENV_TES_NATIVE)
+}
+
+/// What Nextflow needs to hand its processes to TES, as its own documentation gives it: the
+/// `nf-ga4gh` plugin, the `tes` executor and an endpoint **without** a trailing slash -- with one
+/// the plugin does not normalise the URLs and every request fails.
+///
+/// `nf-ga4gh` needs Nextflow 25.10.0 or newer, and Ferrum's default image is older than that, so
+/// [`nextflow_native_refusal`] turns that mismatch into a configuration error rather than a run
+/// that fails inside the engine.
+fn nextflow_tes_config(endpoint: &str) -> String {
+    format!(
+        "plugins {{\n  id 'nf-ga4gh'\n}}\nprocess.executor = 'tes'\ntes.endpoint = '{}'\n",
+        endpoint.trim_end_matches('/')
+    )
+}
+
+/// Nextflow versions that carry the plugin. Anything we cannot read as a version is left alone:
+/// an operator who pinned their own image knows better than a string comparison here.
+fn nextflow_image_is_new_enough(image: &str) -> Option<bool> {
+    let tag = image.rsplit_once(':')?.1;
+    let (major, rest) = tag.split_once('.')?;
+    let minor = rest.split(['.', '-']).next()?;
+    let (major, minor) = (major.parse::<u32>().ok()?, minor.parse::<u32>().ok()?);
+    Some((major, minor) >= (25, 10))
+}
+
+/// Why this deployment cannot run Nextflow through TES natively, or None.
+fn nextflow_native_refusal(image: &str) -> Option<String> {
+    match nextflow_image_is_new_enough(image) {
+        Some(false) => Some(format!(
+            "{ENV_TES_NATIVE} is set, but the Nextflow image {image} is older than 25.10.0, which \
+             is what the nf-ga4gh plugin needs. Set FERRUM_WES_TES_IMAGE_NEXTFLOW to a newer \
+             image, or unset {ENV_TES_NATIVE} to let the driver run its processes itself"
+        )),
+        _ => None,
+    }
+}
+
 /// Shell launcher scripts: resolve relative TRS URLs, fetch descriptors, run engine with correct entrypoint.
 /// CWL images are minimal and often lack `/bin/bash`; use POSIX `/bin/sh` there.
 fn legacy_executor_body(workflow_type: &str, workflow_url: &str) -> TesExecutorBody {
     let env = legacy_task_env(workflow_url);
 
     match workflow_type.to_lowercase().as_str() {
-        "nextflow" | "nxf" | "nfl" => shell_launcher(
-            env_tes_image("FERRUM_WES_TES_IMAGE_NEXTFLOW", "nextflow/nextflow:24.10.3"),
-            &format!(
+        "nextflow" | "nxf" | "nfl" => {
+            let image = env_tes_image("FERRUM_WES_TES_IMAGE_NEXTFLOW", "nextflow/nextflow:24.10.3");
+            // Natively, each process becomes its own TES task. Otherwise the driver runs them
+            // itself, which is one big task -- see the gap table in WES-WORKFLOW-ENGINES.md.
+            let config = if tes_native() {
+                nextflow_tes_config(&tes_endpoint_for_tasks())
+            } else {
+                "docker {\n    enabled = false\n}\n".to_string()
+            };
+            let script = format!(
                 "{RESOLVE_URL_BASH}curl -fsSL \"$URL\" -o workflow.nf
-printf '%s\\n' 'docker {{' '    enabled = false' '}}' > nextflow.config
+cat > nextflow.config <<'FERRUM_NXF_CONFIG'
+{config}FERRUM_NXF_CONFIG
 exec nextflow run workflow.nf -ansi-log false
 "
-            ),
-            env,
-            false,
-        ),
+            );
+            shell_launcher(image, &script, env, false)
+        }
         "cwl" => shell_launcher(
             env_tes_image(
                 "FERRUM_WES_TES_IMAGE_CWL",
@@ -288,6 +353,20 @@ exec /opt/conda/envs/snakemake/bin/snakemake --snakefile Snakefile --cores 1 -j1
 /// `work_dir` when opt-in env modes are enabled (files are only visible inside the task if the
 /// deployment bind-mounts the same host path — see docs).
 fn build_tes_task_request(run: &WesRun, work_dir: &Path) -> Result<TesTaskRequest> {
+    // Say it rather than quietly running the workflow the old way. A deployment that asked for
+    // TES-native execution and silently got one big task again is the kind of downgrade nobody
+    // notices until they wonder why nothing scales.
+    if tes_native()
+        && matches!(
+            run.workflow_type.to_lowercase().as_str(),
+            "nextflow" | "nxf" | "nfl"
+        )
+    {
+        let image = env_tes_image("FERRUM_WES_TES_IMAGE_NEXTFLOW", "nextflow/nextflow:24.10.3");
+        if let Some(reason) = nextflow_native_refusal(&image) {
+            return Err(crate::error::WesError::Validation(reason));
+        }
+    }
     let wdl_bash = env_truthy("FERRUM_WES_TES_WDL_BASH_LAUNCH");
     let nf_file = env_truthy("FERRUM_WES_TES_NEXTFLOW_FILE_LAUNCH");
     let host_prefix = std::env::var("FERRUM_WES_TES_WORK_HOST_PREFIX")
@@ -831,5 +910,107 @@ mod tests {
             let got = cromwell_source_for(wdl, "https://example.test/main.wdl");
             assert_eq!(got, "workflow.wdl", "{wdl}");
         }
+    }
+}
+
+#[cfg(test)]
+mod tes_native_tests {
+    //! Handing each process to TES, and refusing to pretend where it cannot work.
+
+    use super::*;
+
+    #[test]
+    fn the_endpoint_loses_its_trailing_slash() {
+        // nf-ga4gh does not normalise the URL: with a trailing slash every request fails.
+        let config = nextflow_tes_config("http://tes.internal:8000/");
+        assert!(
+            config.contains("tes.endpoint = 'http://tes.internal:8000'"),
+            "the slash survived: {config}"
+        );
+        assert!(config.contains("id 'nf-ga4gh'"), "no plugin: {config}");
+        assert!(
+            config.contains("process.executor = 'tes'"),
+            "no tes executor: {config}"
+        );
+    }
+
+    #[test]
+    fn an_image_too_old_for_the_plugin_is_refused_with_what_to_do() {
+        let refusal = nextflow_native_refusal("nextflow/nextflow:24.10.3")
+            .expect("24.10.3 is older than the plugin needs");
+        assert!(refusal.contains("25.10.0"), "{refusal}");
+        assert!(
+            refusal.contains("FERRUM_WES_TES_IMAGE_NEXTFLOW"),
+            "the refusal should say what to set: {refusal}"
+        );
+    }
+
+    #[test]
+    fn a_new_enough_image_is_accepted() {
+        assert_eq!(nextflow_native_refusal("nextflow/nextflow:25.10.0"), None);
+        assert_eq!(nextflow_native_refusal("nextflow/nextflow:26.10.9"), None);
+        assert_eq!(
+            nextflow_native_refusal("nextflow/nextflow:26.12.0-edge"),
+            None
+        );
+    }
+
+    /// An operator who pinned something we cannot parse knows their image better than a string
+    /// comparison here does, so it is left alone rather than refused.
+    #[test]
+    fn an_image_we_cannot_read_is_left_alone() {
+        assert_eq!(nextflow_native_refusal("my-registry/nextflow:custom"), None);
+        assert_eq!(nextflow_native_refusal("nextflow/nextflow"), None);
+        assert_eq!(
+            nextflow_image_is_new_enough("nextflow/nextflow:latest"),
+            None
+        );
+    }
+
+    #[test]
+    fn the_boundary_is_where_the_plugin_says_it_is() {
+        assert_eq!(nextflow_image_is_new_enough("x:25.09.9"), Some(false));
+        assert_eq!(nextflow_image_is_new_enough("x:25.10.0"), Some(true));
+        assert_eq!(nextflow_image_is_new_enough("x:24.12.0"), Some(false));
+    }
+
+    /// The refusal must reach the caller, not turn into a quiet fall-back to one big task.
+    #[test]
+    fn asking_for_native_with_an_old_image_refuses_the_run() {
+        std::env::set_var(ENV_TES_NATIVE, "1");
+        std::env::set_var("FERRUM_WES_TES_IMAGE_NEXTFLOW", "nextflow/nextflow:24.10.3");
+        let run = crate::executor::WesRun {
+            run_id: "run-native".into(),
+            workflow_url: "https://example.org/wf.nf".into(),
+            workflow_type: "nextflow".into(),
+            workflow_type_version: "24.10".into(),
+            workflow_params: serde_json::Value::Null,
+            workflow_engine_params: serde_json::Value::Null,
+            work_dir: None,
+            auth_bearer: None,
+        };
+        let err = build_tes_task_request(&run, std::path::Path::new("/tmp"))
+            .expect_err("an old image with native asked for must refuse");
+        let err = err.to_string();
+        assert!(err.contains("25.10.0"), "{err}");
+        std::env::remove_var(ENV_TES_NATIVE);
+        std::env::remove_var("FERRUM_WES_TES_IMAGE_NEXTFLOW");
+    }
+
+    /// Without the opt-in the driver keeps running its processes itself, so nothing changes for
+    /// a deployment that has not asked for this.
+    #[test]
+    fn without_the_opt_in_the_config_is_the_old_one() {
+        std::env::remove_var(ENV_TES_NATIVE);
+        let body = legacy_executor_body("nextflow", "https://example.org/wf.nf");
+        let script = body.command.join("\n");
+        assert!(
+            script.contains("enabled = false"),
+            "the old config is gone: {script}"
+        );
+        assert!(
+            !script.contains("nf-ga4gh"),
+            "the plugin appeared without the opt-in: {script}"
+        );
     }
 }
