@@ -38,6 +38,14 @@ the good news.
   characters for one failed 64 KiB segment. Fixed in `crypt4gh-rs` v0.4.1-s4.5 and capped here on
   the error's own Display, so no log site can leak it.
 - The standalone WES binary builds again with features `standalone,discovery` together.
+- **Two faults in the hard-linked inputs below, both found and corrected before any release
+  carried them.** Two objects can share a name -- `reads.fastq` of two samples -- and the second
+  was given the link of the first, so a workflow computed on the wrong file and reported success;
+  a taken name is now reused only when it is the same file (device and inode), and otherwise the
+  link goes into a numbered subdirectory under its own name. And the engine was handed a
+  `file://` URL, which miniwdl reads as a relative file name and ends with "File not found", so
+  with `drs.workflow_input_local_roots` set every WDL run with a linked input failed; it is a
+  bare absolute path now, which every engine here reads.
 
 ### Added
 
