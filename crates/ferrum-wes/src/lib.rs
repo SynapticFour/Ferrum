@@ -152,6 +152,8 @@ pub fn routers(
         drs_ingest_base_url.clone(),
     )));
     let work_dir_base = work_dir_base.unwrap_or_else(|| std::env::temp_dir().join("wes-runs"));
+    let work_dir_base_for_links = work_dir_base.clone();
+    let runs_locally = tes_url.is_none();
     std::fs::create_dir_all(&work_dir_base).ok();
     let work_dir_base_for_restore = work_dir_base.clone();
     let repo = Arc::new(WesRepo::new(pool.clone()));
@@ -189,6 +191,9 @@ pub fn routers(
         run_access,
         run_hooks,
         workflow_input_resolver,
+        // ADR-048: only where this process runs the workflow itself. A TES backend runs it
+        // somewhere else entirely, so a path from here would mean nothing there.
+        workflow_input_link_base: runs_locally.then(|| work_dir_base_for_links.clone()),
         #[cfg(feature = "discovery")]
         federation_config,
     };

@@ -352,14 +352,12 @@ impl ferrum_core::WorkflowInputResolver for AppState {
             .await
             .map_err(|e| internal(anyhow::anyhow!(e.to_string())))?
             .ok_or_else(|| E::NoShareableUrl(format!("object {canonical} has no stored bytes")))?;
-        // Only for the file name the engine will see; a missing name is not an error.
-        let object_name = self
-            .repo
-            .get_object(&canonical, false)
-            .await
-            .ok()
-            .flatten()
-            .and_then(|o| o.name);
+        // The name the engine will see, and the size ADR-048 point 8 checks a hard link
+        // against. A missing row is not an error here: without a name the URL keeps the
+        // plain segment, and without a size no link is made.
+        let object_row = self.repo.get_object(&canonical, false).await.ok().flatten();
+        let recorded_size = object_row.as_ref().map(|o| o.size).unwrap_or(0);
+        let object_name = object_row.and_then(|o| o.name);
 
         let expires_at =
             OffsetDateTime::now_utc() + time::Duration::seconds(WORKFLOW_INPUT_URL_TTL_SECS);
@@ -393,8 +391,16 @@ impl ferrum_core::WorkflowInputResolver for AppState {
                 // The registered URL carries no expiry of its own; this is the run's window,
                 // for provenance, not something the URL enforces.
                 expires_at: Some(expires_at.wire_rfc3339()),
+                // Nothing of this object is on this filesystem.
+                local_path: None,
             });
         }
+
+        // ADR-048: an engine on this filesystem can read the bytes where they already are.
+        // The path goes no further than this struct's `local_path`; the caller hard-links it
+        // into the run's own input directory and never sees the storage tree, because a
+        // filesystem path carries none of the per-object authorization that got us here.
+        let local_path = self.resolvable_local_path(&backend, &key, encrypted, recorded_size);
 
         // An object stored as plaintext can be served straight from the bucket: Ferrum
         // stays out of the data path, which matters for a reference genome on a small
@@ -411,6 +417,7 @@ impl ferrum_core::WorkflowInputResolver for AppState {
                 return Ok(ferrum_core::ResolvedWorkflowInput {
                     url,
                     expires_at: Some(expires_at.wire_rfc3339()),
+                    local_path,
                 });
             }
         }
@@ -457,6 +464,7 @@ impl ferrum_core::WorkflowInputResolver for AppState {
                 crate::input_token::QUERY_PARAM
             ),
             expires_at: Some(expires_at.wire_rfc3339()),
+            local_path,
         })
     }
 }
@@ -535,6 +543,200 @@ mod workflow_input_url_tests {
         assert_eq!(
             object_id_from_uri_path("ga4gh/drs/v1/objects/sample01"),
             "sample01"
+        );
+    }
+}
+
+impl AppState {
+    /// The path a workflow input may be hard-linked from, or None.
+    ///
+    /// Every condition here is one ADR-048 turns on, and each is checked separately so a
+    /// counter-proof can remove exactly one:
+    ///
+    /// * the operator declared at least one root -- unset means never, because Ferrum cannot
+    ///   see whether the engine's mount is read-only or who else shares the run directory;
+    /// * the object is not encrypted -- at rest a Crypt4GH object is ciphertext under the node
+    ///   key, and a link would hand over bytes no workflow can read;
+    /// * the backend has a local path at all;
+    /// * that path, with symlinks resolved, is inside a declared root -- a key that climbs out
+    ///   of the tree must not become a hand-over of something else;
+    /// * the file is the size the catalogue records. Handing over a path bypasses `/stream`,
+    ///   and with it the check that refuses a registered object whose file has changed; without
+    ///   this the hand-over would quietly reopen that hole (ADR-048 point 8).
+    pub(crate) fn resolvable_local_path(
+        &self,
+        backend: &str,
+        key: &str,
+        encrypted: bool,
+        recorded_size: i64,
+    ) -> Option<std::path::PathBuf> {
+        if self.workflow_input_local_roots.is_empty() || encrypted {
+            return None;
+        }
+        let storage = self.storage.as_ref()?;
+        let path = storage.local_path(key)?;
+        let real = std::fs::canonicalize(&path).ok()?;
+        let inside = self.workflow_input_local_roots.iter().any(|root| {
+            std::fs::canonicalize(root)
+                .map(|root| real.starts_with(root))
+                .unwrap_or(false)
+        });
+        if !inside {
+            tracing::warn!(
+                target: "ferrum_drs::workflow_input",
+                path = %real.display(),
+                "a workflow input resolved outside every declared root; handing over a URL instead"
+            );
+            return None;
+        }
+        if recorded_size > 0 {
+            let actual = std::fs::metadata(&real).ok()?.len();
+            if actual != recorded_size as u64 {
+                tracing::warn!(
+                    target: "ferrum_drs::workflow_input",
+                    path = %real.display(),
+                    recorded_size,
+                    actual,
+                    "a workflow input does not match the size the catalogue records; \
+                     handing over a URL instead, which checks it again"
+                );
+                return None;
+            }
+        }
+        let _ = backend;
+        Some(real)
+    }
+}
+
+#[cfg(test)]
+mod adr048_local_path_tests {
+    //! Every condition ADR-048 turns on, one test each, so a counter-proof can remove exactly
+    //! one of them. A path handed to an engine is filesystem access that Ferrum cannot take
+    //! back, so each of these is the difference between one authorized object and more.
+
+    use super::*;
+    use std::sync::Arc;
+
+    struct Fixture {
+        _dir: tempfile::TempDir,
+        root: std::path::PathBuf,
+        state: AppState,
+        size: i64,
+    }
+
+    async fn fixture(declare_root: bool) -> Fixture {
+        let dir = tempfile::tempdir().unwrap();
+        let root = std::fs::canonicalize(dir.path()).unwrap();
+        let storage = Arc::new(ferrum_storage::LocalStorage::new(&root).unwrap());
+        let payload = vec![7u8; 4096];
+        <ferrum_storage::LocalStorage as ferrum_storage::ObjectStorage>::put_bytes(
+            &storage,
+            "objects/one",
+            &payload,
+        )
+        .await
+        .unwrap();
+
+        let pool = sqlx::sqlite::SqlitePoolOptions::new()
+            .connect("sqlite::memory:")
+            .await
+            .unwrap();
+        sqlx::migrate!("../ferrum-embed/migrations")
+            .run(&pool)
+            .await
+            .unwrap();
+        let repo = Arc::new(crate::repo::DrsRepo::new(
+            ferrum_core::FerrumPool::Sqlite(pool),
+            "localhost".into(),
+        ));
+
+        let state = AppState {
+            storage: Some(storage),
+            workflow_input_local_roots: if declare_root {
+                vec![root.clone()]
+            } else {
+                Vec::new()
+            },
+            ..AppState::for_tests(repo)
+        };
+        Fixture {
+            _dir: dir,
+            root,
+            state,
+            size: payload.len() as i64,
+        }
+    }
+
+    #[tokio::test]
+    async fn a_declared_root_with_everything_in_order_yields_the_path() {
+        let f = fixture(true).await;
+        let got = f
+            .state
+            .resolvable_local_path("local", "objects/one", false, f.size);
+        assert_eq!(
+            got,
+            Some(f.root.join("objects/one")),
+            "the path inside a declared root was not handed over"
+        );
+    }
+
+    /// Without this the other tests would pass for the wrong reason.
+    #[tokio::test]
+    async fn no_declared_root_hands_over_nothing() {
+        let f = fixture(false).await;
+        assert_eq!(
+            f.state
+                .resolvable_local_path("local", "objects/one", false, f.size),
+            None,
+            "a path was handed over although the operator declared no root"
+        );
+    }
+
+    #[tokio::test]
+    async fn an_encrypted_object_hands_over_nothing() {
+        let f = fixture(true).await;
+        assert_eq!(
+            f.state
+                .resolvable_local_path("local", "objects/one", true, f.size),
+            None,
+            "ciphertext under the node key was offered to an engine"
+        );
+    }
+
+    /// ADR-048 point 8: a path bypasses /stream and with it the check that refuses a
+    /// registered object whose file has changed.
+    #[tokio::test]
+    async fn a_size_that_no_longer_matches_hands_over_nothing() {
+        let f = fixture(true).await;
+        assert_eq!(
+            f.state
+                .resolvable_local_path("local", "objects/one", false, f.size + 1),
+            None,
+            "a file that does not match the catalogue was handed over, bypassing the \
+             size check /stream would have made"
+        );
+    }
+
+    #[tokio::test]
+    async fn a_root_that_does_not_contain_the_object_hands_over_nothing() {
+        let other = tempfile::tempdir().unwrap();
+        let mut f = fixture(true).await;
+        f.state.workflow_input_local_roots = vec![std::fs::canonicalize(other.path()).unwrap()];
+        assert_eq!(
+            f.state
+                .resolvable_local_path("local", "objects/one", false, f.size),
+            None,
+            "a path outside every declared root was handed over"
+        );
+    }
+
+    #[tokio::test]
+    async fn a_key_that_is_not_there_hands_over_nothing() {
+        let f = fixture(true).await;
+        assert_eq!(
+            f.state
+                .resolvable_local_path("local", "objects/missing", false, f.size),
+            None
         );
     }
 }

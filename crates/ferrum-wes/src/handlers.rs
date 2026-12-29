@@ -633,6 +633,7 @@ pub async fn post_runs(
         &workflow_params,
         &run_id,
         auth.as_ref().map(|e| &e.0),
+        app.workflow_input_link_base.as_deref(),
     )
     .await
     {

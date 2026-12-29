@@ -74,6 +74,13 @@ pub trait ObjectStorage: Send + Sync {
 
     async fn exists(&self, key: &str) -> Result<bool>;
 
+    /// Where this key's bytes are on the local filesystem, for a backend that has such a
+    /// place. None for anything reached over a network: there is no path to hand anyone.
+    /// Used by ADR-048 to hard-link a workflow input instead of copying it.
+    fn local_path(&self, _key: &str) -> Option<std::path::PathBuf> {
+        None
+    }
+
     async fn size(&self, key: &str) -> Result<u64>;
 
     /// Filesystem root for a local backend.

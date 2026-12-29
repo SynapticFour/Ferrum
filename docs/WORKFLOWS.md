@@ -42,8 +42,27 @@ Slurm and TES.
 The **engine** does fetch that URL, and writes the bytes into its own working directory for the
 run. So a registered 200 GB input is read out of Ferrum once per run and lands a second time
 under the engine's work directory: "the data stays where it is" describes registration and
-Ferrum, not the run. Where Ferrum and the engine see the same disk, handing over the path
-instead would avoid that copy; that is not built yet.
+Ferrum, not the run. Where Ferrum and the engine see the same disk, that copy is avoidable: see below.
+
+### Reading an input where it already is (ADR-048)
+
+Set `drs.workflow_input_local_roots` to the storage roots a workflow may read from directly.
+Ferrum then **hard-links** a resolved input into the run's own `inputs/` directory and gives the
+engine a `file://` path to that link. A hard link is made in constant time and costs no space,
+at 4 MB or 200 GB alike, and the link carries the object's name rather than `stream`.
+
+It applies only to an **unencrypted** object on **local** storage, inside one of those roots, on
+the same device as the run directory, and only where this process runs the workflow itself -- a
+TES backend never sees this filesystem. Everything else resolves to the URL above, which always
+works; a link that cannot be made is not a failed run.
+
+The engine is never given the storage path itself. A path into the storage tree would let a
+workflow read every sibling in it, and a filesystem path carries none of the per-object
+authorization DRS applies.
+
+Unset -- the default -- no path is ever handed over. Ferrum cannot check that the engine's mount
+is read-only or that the run directory is not shared with someone else's work, so the operator
+states where that holds.
 
 What the engine gets depends on how the object is stored:
 

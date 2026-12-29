@@ -37,6 +37,11 @@ pub struct AppState {
     /// is refused rather than passed to an engine that cannot open it -- which is what
     /// happened before this existed, while the documentation said otherwise.
     pub workflow_input_resolver: Option<Arc<dyn ferrum_core::WorkflowInputResolver>>,
+    /// Where to hard-link a resolved input whose bytes are on this filesystem (ADR-048): the
+    /// run work-directory base, so the link lands in this run's own `inputs/`. None when runs
+    /// go to TES, which never sees this filesystem, and the resolver's own checks already make
+    /// it None unless the operator declared the roots.
+    pub workflow_input_link_base: Option<std::path::PathBuf>,
     /// Asked on POST /runs for warnings (reference mismatch, …), ADR-043.
     pub run_hooks: ferrum_core::RunHooks,
     /// When set (gateway + discovery), POST /runs may forward to a remote WES for federated compute pools.
