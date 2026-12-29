@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: Apache-2.0
 # Every PostgreSQL migration directory in the repo must reach the init container, and
 # the init script must apply it.
 #

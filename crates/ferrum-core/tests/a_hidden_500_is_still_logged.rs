@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 //! A 500 tells the client nothing, by design: the error can carry a key id, a bucket
 //! name or a query. That makes the log the only record that the failure happened, so
 //! the log must carry the reason -- and the reply must not.
