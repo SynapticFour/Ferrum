@@ -6,6 +6,10 @@
 #  2. Crate migrations (<crate>/migrations/{postgres,sqlite}) and shared-table migrations
 #     (ferrum-core/shared-migrations/{postgres,sqlite}) have versions after the baseline,
 #     unique across sets, and each version exists for both dialects.
+#  3. Every PostgreSQL set actually reaches a database: shipped into the init container
+#     and applied by it. Points 1 and 2 passed for weeks on two sets that no Docker
+#     deployment ever applied, because a well-formed migration that nothing runs is
+#     indistinguishable from a correct one until the first write answers 500.
 set -euo pipefail
 cd "$(dirname "$0")/../../crates"
 
@@ -46,4 +50,10 @@ for dir in */migrations/postgres */migrations/sqlite \
   done
 done
 echo "ok   crate and shared migrations: $count version(s) after $baseline_last"
-exit $status
+
+# 3. Shipped and applied (see the script for what it checks and why).
+if ! bash ../deploy/scripts/check-migrations-shipped.sh; then
+  status=1
+fi
+
+exit "$status"

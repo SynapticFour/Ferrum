@@ -53,13 +53,21 @@ RUN grep -q "test-object-1" /app/init-demo.sh && \
     grep -q "demo-bam-to-vcf" /app/init-demo.sh && \
     grep -q "microbench-plain-v1" /app/init-demo.sh
 
-# Copy migrations (build context is repo root)
+# Copy migrations (build context is repo root). BOTH sets: the gateway runs with
+# FERRUM_DATABASE__RUN_MIGRATIONS=false in this stack, so this container is the only
+# thing that migrates. A set left out here is never applied in any Docker deployment.
 COPY crates/ferrum-core/migrations /migrations
+COPY crates/ferrum-core/shared-migrations/postgres /shared-migrations
+COPY crates/ferrum-audit/migrations/postgres /audit-migrations
 # Ensure migration files include required DROP statements (fail build if stale)
 RUN grep -q "DROP TABLE IF EXISTS wes_runs" /migrations/20250101000003_wes_schema.up.sql && \
     grep -q "DROP TABLE IF EXISTS tes_tasks" /migrations/20250101000004_tes_schema.up.sql && \
     grep -q "DROP TABLE IF EXISTS trs_tools" /migrations/20250101000005_trs_schema.up.sql
-RUN ls -la /migrations
+# The shared set is easy to forget: a missing column only shows as HTTP 500 at runtime.
+RUN test -f /shared-migrations/20261229000001_storage_version_mark.up.sql \
+    && test -f /shared-migrations/20261219000001_pathogen_sample_metadata.up.sql \
+    && test -f /audit-migrations/20261221000001_residency_retention.up.sql
+RUN ls -la /migrations /shared-migrations /audit-migrations
 
 ENV CRYPT4GH_KEY_DIR=/data/ferrum/keys
 VOLUME /data
