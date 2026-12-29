@@ -57,6 +57,20 @@ pub trait WorkflowExecutor: Send + Sync {
     /// Supported (workflow_type, versions) e.g. ("CWL", ["1.0", "1.1"]), ("Nextflow", ["22.10"]).
     fn supported_languages(&self) -> Vec<(String, Vec<String>)>;
 
+    /// Why this executor cannot run anything on this host, or None when it can.
+    ///
+    /// `service-info` advertises `workflow_type_versions`, and a client reads it to decide what
+    /// to submit. Until 2026-12-29 those lists were fixed per executor, so a node promised
+    /// Nextflow, CWL, Snakemake and WDL whether or not any of them was installed -- and no
+    /// published Ferrum image carries a workflow engine at all. A promise a node cannot keep is
+    /// worse than a short list.
+    ///
+    /// The default is None: an executor that runs the workflow somewhere else, such as TES,
+    /// needs nothing here.
+    fn unavailable_because(&self) -> Option<String> {
+        None
+    }
+
     /// Submit a run. work_dir is the directory to run in; log_sink optionally receives stdout/stderr for streaming and file write.
     async fn submit(
         &self,

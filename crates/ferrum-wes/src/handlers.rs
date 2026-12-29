@@ -36,9 +36,19 @@ fn reject_anonymous_when_auth_required(
 /// GET /service-info with supported workflow types and engines.
 #[utoipa::path(get, path = "/service-info", responses((status = 200, body = WesServiceInfo)))]
 pub async fn get_service_info(State(app): State<Arc<AppState>>) -> Json<WesServiceInfo> {
+    // Only what this node can actually run. A client reads workflow_type_versions to decide
+    // what to submit, so a type that has no engine here must not be in it -- until 2026-12-29
+    // these lists were fixed per executor and promised four languages on an image that carries
+    // no engine at all. What is missing is named in the tags below instead of silently absent,
+    // so an operator can see why a type they expected is not offered.
     let mut workflow_type_versions = std::collections::HashMap::new();
     let mut workflow_engine_versions = std::collections::HashMap::new();
+    let mut unavailable: Vec<String> = Vec::new();
     for exec in app.run_manager.all_executors() {
+        if let Some(reason) = exec.unavailable_because() {
+            unavailable.push(reason);
+            continue;
+        }
         for (name, versions) in exec.supported_languages() {
             workflow_type_versions.insert(
                 name.clone(),
@@ -57,6 +67,13 @@ pub async fn get_service_info(State(app): State<Arc<AppState>>) -> Json<WesServi
     let system_state_counts = app.repo.system_state_counts().await.unwrap_or_default();
     let mut description = "GA4GH Workflow Execution Service 1.1".to_string();
     let mut tags = std::collections::HashMap::new();
+    if !unavailable.is_empty() {
+        unavailable.sort();
+        tags.insert(
+            "ferrum_workflow_types_unavailable".to_string(),
+            unavailable.join("; "),
+        );
+    }
     apply_helixtest_stub_labels(
         ferrum_core::env_flag("FERRUM_WES_HELIXTEST_STUBS"),
         &mut description,

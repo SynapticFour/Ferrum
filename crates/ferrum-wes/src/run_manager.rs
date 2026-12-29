@@ -198,6 +198,14 @@ impl RunManager {
                     run.workflow_type
                 ))
             })?;
+        // An executor this node has but cannot run. Saying so here, rather than letting the
+        // engine fail, is the same choice ADR-047 made for an unresolvable input: a bad place
+        // to learn that a run was never going to work is inside the engine's own log.
+        // service-info leaves such a type out of workflow_type_versions, so a client that reads
+        // it never gets here; one that does not, gets the reason.
+        if let Some(reason) = executor.unavailable_because() {
+            return Err(crate::error::WesError::Validation(reason));
+        }
         let handle = executor.submit(run, &work_dir, log_sink).await?;
         if let Some(pid) = executor.process_id_for_metrics(&handle.run_id) {
             engine_process::write_start(

@@ -35,6 +35,11 @@ impl WorkflowExecutor for NextflowExecutor {
         )]
     }
 
+    fn unavailable_because(&self) -> Option<String> {
+        (!super::common::on_path("nextflow"))
+            .then(|| super::common::missing_program("nextflow", "Nextflow"))
+    }
+
     async fn submit(
         &self,
         run: &WesRun,

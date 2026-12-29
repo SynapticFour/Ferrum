@@ -59,7 +59,7 @@ impl WdlEngine {
     pub fn ensure_usable(&self) -> Result<()> {
         match self {
             Self::Miniwdl => {
-                if on_path("miniwdl") {
+                if super::common::on_path("miniwdl") {
                     Ok(())
                 } else {
                     Err(WesError::Executor(format!(
@@ -77,7 +77,7 @@ impl WdlEngine {
                         jar.display()
                     )));
                 }
-                if !on_path("java") {
+                if !super::common::on_path("java") {
                     return Err(WesError::Executor(format!(
                         "{ENV_CROMWELL_JAR} is set but java is not on PATH. Cromwell needs a JRE; \
                          only the compute and wes image variants carry one"
@@ -204,27 +204,6 @@ mod tests {
     }
 }
 
-/// True if `program` is an executable file in a `PATH` directory.
-fn on_path(program: &str) -> bool {
-    std::env::var_os("PATH").is_some_and(|paths| {
-        std::env::split_paths(&paths).any(|dir| is_executable(&dir.join(program)))
-    })
-}
-
-fn is_executable(path: &Path) -> bool {
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        std::fs::metadata(path)
-            .map(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
-            .unwrap_or(false)
-    }
-    #[cfg(not(unix))]
-    {
-        path.is_file()
-    }
-}
-
 /// Startup check: refuse to start rather than fail at the first run.
 ///
 /// Only when the operator declared an intent by setting either variable. Unset, nothing is
@@ -294,9 +273,12 @@ mod preflight_tests {
     /// for the wrong reason.
     #[test]
     fn on_path_finds_a_program_that_exists() {
-        assert!(on_path("sh"), "sh was not found on PATH");
         assert!(
-            !on_path("ferrum-no-such-program"),
+            crate::executors::common::on_path("sh"),
+            "sh was not found on PATH"
+        );
+        assert!(
+            !crate::executors::common::on_path("ferrum-no-such-program"),
             "found a program that does not exist"
         );
     }
