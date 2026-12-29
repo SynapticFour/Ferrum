@@ -710,7 +710,6 @@ pub async fn run_gateway_server() -> Result<(), Box<dyn std::error::Error + Send
         ferrum_discovery::ResolvedServiceUrls::local_defaults(&public_base_url)
     };
 
-    #[cfg(all(feature = "wes", feature = "postgres"))]
     // A WDL engine that is configured but not present stops the gateway here, with the
     // setting named, rather than letting the first run fail. Does nothing unless the operator
     // set FERRUM_WES_WDL_ENGINE or FERRUM_WES_CROMWELL_JAR. No published image carries a WDL
@@ -718,6 +717,7 @@ pub async fn run_gateway_server() -> Result<(), Box<dyn std::error::Error + Send
     #[cfg(feature = "wes")]
     ferrum_wes::preflight_wdl_engine()?;
 
+    #[cfg(all(feature = "wes", feature = "postgres"))]
     let wes_params = pg_pool.clone().map(|pool| {
         let work_dir = std::env::var("FERRUM_WES_WORK_DIR")
             .map(PathBuf::from)
