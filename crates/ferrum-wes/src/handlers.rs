@@ -45,7 +45,7 @@ pub async fn get_service_info(State(app): State<Arc<AppState>>) -> Json<WesServi
     let mut workflow_engine_versions = std::collections::HashMap::new();
     let mut unavailable: Vec<String> = Vec::new();
     for exec in app.run_manager.all_executors() {
-        if let Some(reason) = exec.unavailable_because() {
+        if let Some(reason) = exec.unavailable_because().await {
             unavailable.push(reason);
             continue;
         }

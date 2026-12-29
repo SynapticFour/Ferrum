@@ -67,7 +67,9 @@ pub trait WorkflowExecutor: Send + Sync {
     ///
     /// The default is None: an executor that runs the workflow somewhere else, such as TES,
     /// needs nothing here.
-    fn unavailable_because(&self) -> Option<String> {
+    /// Async because the only way to know whether a TES answers is to ask it. A local engine
+    /// answers from the filesystem and does not await anything.
+    async fn unavailable_because(&self) -> Option<String> {
         None
     }
 

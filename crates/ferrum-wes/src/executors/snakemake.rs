@@ -32,7 +32,7 @@ impl WorkflowExecutor for SnakemakeExecutor {
         vec![("Snakemake".to_string(), vec!["7".to_string()])]
     }
 
-    fn unavailable_because(&self) -> Option<String> {
+    async fn unavailable_because(&self) -> Option<String> {
         (!super::common::on_path("snakemake"))
             .then(|| super::common::missing_program("snakemake", "Snakemake"))
     }

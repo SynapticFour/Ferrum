@@ -35,7 +35,7 @@ impl WorkflowExecutor for CwltoolExecutor {
         )]
     }
 
-    fn unavailable_because(&self) -> Option<String> {
+    async fn unavailable_because(&self) -> Option<String> {
         (!super::common::on_path("cwltool"))
             .then(|| super::common::missing_program("cwltool", "CWL"))
     }
