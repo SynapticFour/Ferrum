@@ -23,7 +23,7 @@ Canonical copy — keep [ECOSYSTEM.md](ECOSYSTEM.md) in each public repo aligned
 | [Helix](https://github.com/SynapticFour/Helix) | VERIFY CLI around HelixTest (`helix verify` / `security` / `bench`). Separate git root, distinct from HELIOS. |
 | [HELIOS](https://github.com/SynapticFour/HELIOS) | Signed pipeline/audit evidence (`helios-audit` on PyPI). File ingest — does **not** orchestrate Ferrum or Solum |
 
-CI wrappers: [helixtest-action](https://github.com/SynapticFour/helixtest-action) (default binaries **v0.1.3**) and [helix-action](https://github.com/SynapticFour/helix-action) (`helix verify` from Helix + HelixTest **v0.1.3**). HelixTest validates against **published GA4GH OpenAPI**; Ferrum’s utoipa dump is an implementation map only.
+CI wrappers: [helixtest-action](https://github.com/SynapticFour/helixtest-action) (the default release is in its `action.yml`) and [helix-action](https://github.com/SynapticFour/helix-action) (`helix verify` from Helix + HelixTest **v0.1.3**). HelixTest validates against **published GA4GH OpenAPI**; Ferrum’s utoipa dump is an implementation map only.
 
 ## Ferrum companions
 
