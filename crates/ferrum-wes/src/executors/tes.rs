@@ -165,6 +165,16 @@ esac
 const TES_DOCKER_CLI_PATH_SETUP: &str = r#"[ -n "${FERRUM_TES_DOCKER_CLI:-}" ] && [ -x "${FERRUM_TES_DOCKER_CLI}" ] && mkdir -p /tmp/ferrum-bin && ln -sf "${FERRUM_TES_DOCKER_CLI}" /tmp/ferrum-bin/docker && export PATH="/tmp/ferrum-bin:${PATH}"
 "#;
 
+/// The Cromwell that starts WDL runs over TES, unless `FERRUM_WES_TES_IMAGE_WDL` names another.
+///
+/// Not 92, and not the `93-0232cbd` snapshot this was until v0.5.20: in both, the backend that
+/// starts a task's container only gets the image name when the hash lookup found a digest. The
+/// launch script turns that lookup off (it needs a registry, and fails on `name:tag@sha256:`),
+/// so every task that names an image failed with "No coercion defined from ... Containers to
+/// 'String?'". Broken upstream by c785af10f, repaired by 063911695, in no release yet.
+/// 91 is the last release from before. Ferrum-GA4GH-Demo#16.
+const CROMWELL_IMAGE: &str = "broadinstitute/cromwell:91";
+
 const WDL_BASH_LAUNCH_SCRIPT: &str = r#"set -euo pipefail
 TES_DOCKER_CLI_PATH_SETUP_PLACEHOLDER
 URL="$FERRUM_WES_WORKFLOW_URL"
@@ -199,9 +209,6 @@ INPUTS_ARGS=
 exec java -Dconfig.file=cromwell-tes.conf -jar /app/cromwell.jar run "$SOURCE" $INPUTS_ARGS
 "#;
 
-/// Cromwell 93 local hash lookup treats `name:tag@sha256:` as a digest-only
-/// image, fails to find it, then cannot coerce `Containers` to `String`.
-/// The WDL image reference is used as written. Ferrum-GA4GH-Demo#16.
 /// Cromwell's TES backend, as its own documentation gives it. Two things differ from the other
 /// engines and are easy to get wrong: the endpoint here carries the **`/v1/tasks`** path, where
 /// Nextflow's plugin appends its own; and `include required(classpath("application"))` has to
@@ -436,10 +443,7 @@ if [ -f \"$RUN_DIR/inputs.json\" ]; then exec cwltool --tmpdir \"$RUN_DIR/tmp\" 
             }
         }
         "wdl" => shell_launcher(
-            env_tes_image(
-                "FERRUM_WES_TES_IMAGE_WDL",
-                "broadinstitute/cromwell:93-0232cbd",
-            ),
+            env_tes_image("FERRUM_WES_TES_IMAGE_WDL", CROMWELL_IMAGE),
             &wdl_bash_launch_script(),
             env,
             false,
@@ -596,10 +600,7 @@ fn build_tes_task_request(run: &WesRun, work_dir: &Path) -> Result<TesTaskReques
 
     let executor = if wdl_bash && wt == "wdl" {
         TesExecutorBody {
-            image: env_tes_image(
-                "FERRUM_WES_TES_IMAGE_WDL",
-                "broadinstitute/cromwell:93-0232cbd",
-            ),
+            image: env_tes_image("FERRUM_WES_TES_IMAGE_WDL", CROMWELL_IMAGE),
             entrypoint: Some(vec!["/bin/bash".to_string(), "-lc".to_string()]),
             command: vec![wdl_bash_launch_script()],
             workdir: executor_workdir.clone(),
@@ -972,6 +973,17 @@ mod tests {
             !script.contains("method = \"local\""),
             "local hash lookup breaks name:tag@sha256 image refs: {script}"
         );
+    }
+
+    /// The lookup is off, so the image must be a Cromwell that can start a container without it.
+    /// 92 and the 93 snapshot cannot; every WDL task over TES failed with them.
+    #[test]
+    fn cromwell_can_start_a_container_without_the_hash_lookup() {
+        let tag = super::CROMWELL_IMAGE.rsplit(':').next().unwrap();
+        assert_ne!(tag, "92");
+        assert_ne!(tag, "93-0232cbd");
+        let legacy = legacy_executor_body("wdl", "https://example.test/workflow.wdl");
+        assert_eq!(legacy.image, super::CROMWELL_IMAGE);
     }
 
     #[test]
