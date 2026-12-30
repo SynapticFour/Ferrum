@@ -22,12 +22,12 @@ FERRUM_VERSION=v0.5.20
 # `environment` counts as prod, published secrets and signing keys are refused, subjects are
 # scoped per IdP. Do not install ga4gh-infra-v0.1.0.
 # Crate versions stayed 0.1.0 through 0.2.12. From 0.2.13 the crate version matches the stack tag.
-GA4GH_INFRA_REF=ga4gh-infra-v0.2.18
-GA4GH_INFRA_TAG=ga4gh-infra-v0.2.18
-GA4GH_INFRA_SHA=043e91c2c73d9b7781f8a804582f7b4b5079b052
+GA4GH_INFRA_REF=ga4gh-infra-v0.2.19
+GA4GH_INFRA_TAG=ga4gh-infra-v0.2.19
+GA4GH_INFRA_SHA=b87aa8ae946713a4bab71671e09b844e83eab7ae
 
 # Docker image pins for ga4gh-infra compose (see ga4gh-infra/docker/.env.example)
-GA4GH_INFRA_IMAGE_VERSION=0.2.18
+GA4GH_INFRA_IMAGE_VERSION=0.2.19
 
 # HelixTest — optional customer verification (decision: Option B, not in Ferrum bundle)
 # v0.2.3: security release. API checks fail when the target redirects to another host or
