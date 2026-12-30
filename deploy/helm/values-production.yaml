@@ -1,9 +1,6 @@
-# Multi-node / HPC Kubernetes — Ferrum v0.3.4
+# Multi-node / HPC Kubernetes
+# The image is the one of this chart's release (values.yaml); set image.tag or image.digest to override.
 replicaCount: 2
-image:
-  repository: ghcr.io/synapticfour/ferrum
-  tag: "v0.3.4"
-  pullPolicy: IfNotPresent
 
 service:
   type: ClusterIP

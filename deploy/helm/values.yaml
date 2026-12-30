@@ -1,4 +1,4 @@
-# Ferrum Helm defaults — chart version tracks the Ferrum release tag (0.3.4).
+# Ferrum Helm defaults — chart version tracks the Ferrum release tag.
 # Copy values.yaml.example for a filled-in overlay. Do not ship :latest.
 
 replicaCount: 1

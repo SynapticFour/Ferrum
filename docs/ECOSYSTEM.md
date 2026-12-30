@@ -28,7 +28,7 @@ Ferrum, ga4gh-infra, Solum, and BioResearch Assistant sit alongside Helix/HelixT
 | Schema (scientific meta) | **[ferrum-meta](https://github.com/SynapticFour/ferrum-meta)** | LinkML profiles; runtime store/API in Ferrum (ADR-025) |
 | Deployment | **Ferrum-Lab-Kit** | Selective GA4GH surfaces for labs; does not fork Ferrum |
 | Demo/benchmark | **Ferrum-GA4GH-Demo** | Reproducible GIAB benchmark; optional `--with-infra` |
-| Conformance | **HelixTest** (tagged CLI) / **Helix** (VERIFY brand) | Automated API and workflow tests. Ferrum `main` runs HelixTest v0.1.3. |
+| Conformance | **HelixTest** (tagged CLI) / **Helix** (VERIFY brand) | Automated API and workflow tests. Ferrum `main` runs the HelixTest tag in `VERSIONS.lock`. |
 
 Co-deploy: Ferrum `[auth] mode = "external"` disables built-in `/passports/v1` and validates via `ga4gh-clearinghouse`. See [GA4GH-INFRA-INTEGRATION.md](GA4GH-INFRA-INTEGRATION.md) and [DECISIONS.md](../DECISIONS.md) (ADR-017).
 
