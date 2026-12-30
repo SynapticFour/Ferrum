@@ -12,6 +12,12 @@
   to fail. WDL with miniwdl, locally or on Slurm, was never affected. With Cromwell there
   (`FERRUM_WES_CROMWELL_JAR`), do not use 92 for workflows that name an image.
 
+- **The clearinghouse in the images is the one that `VERSIONS.lock` names.** Ferrum compiles it
+  from the tag in `crates/ferrum-core/Cargo.toml`, and that still said ga4gh-infra v0.2.17. Now
+  v0.2.19. The clearinghouse's own code is the same in both, only the shared types got one field.
+  Older defaults in the Dockerfiles (v0.2.13), in the local infra overlay (0.2.9), in the Helm
+  example (v0.3.3) and in the hint of `install.sh` (v0.2.0) moved with it.
+
 ## [0.5.20] - 2026-12-29
 
 Integrity on the paths that hand out bytes, and workflow engines that say what they can
