@@ -33,7 +33,7 @@ Ferrum **WES** routes runs to an executor from **`workflow_type`** (and optional
 
 | `workflow_type` (case-insensitive) | Direct executor (no TES) | When **`FERRUM_WES_TES_URL`** / TES is configured |
 |-----------------------------------|---------------------------|---------------------------------------------------|
-| **`wdl`** | Cromwell or miniwdl, see [WDL](#wdl-imports-and-engine) | TES: **`broadinstitute/cromwell:93-0232cbd`** + bash launcher. Optional **`FERRUM_WES_TES_WDL_BASH_LAUNCH`** adds `inputs.json` + workdir binds (see [TES-DOCKER-BACKEND.md](TES-DOCKER-BACKEND.md)). |
+| **`wdl`** | Cromwell or miniwdl, see [WDL](#wdl-imports-and-engine) | TES: **`broadinstitute/cromwell:91`** + bash launcher. Optional **`FERRUM_WES_TES_WDL_BASH_LAUNCH`** adds `inputs.json` + workdir binds (see [TES-DOCKER-BACKEND.md](TES-DOCKER-BACKEND.md)). |
 | **`nextflow`** or **`nxf`** | `NextflowExecutor` | TES: **`nextflow/nextflow:24.10.3`** (bash: curl + `nextflow run`). Optional **`FERRUM_WES_TES_NEXTFLOW_FILE_LAUNCH`** adds `params.json` + workdir binds. |
 | **`cwl`** | `cwltool` | TES: **`quay.io/commonwl/cwltool:3.2.20260413085819`** (bash launcher; TRS URLs via `FERRUM_WES_GATEWAY_INTERNAL_URL`) |
 | **`snakemake`** | `snakemake` | TES: **`snakemake/snakemake:v7.32.4`** |
@@ -77,7 +77,7 @@ Limits:
 | Variable | Meaning |
 |----------|---------|
 | `FERRUM_WES_WDL_ENGINE` | `cromwell` (default) or `miniwdl`. miniwdl has to be on the `PATH`. |
-| `FERRUM_WES_CROMWELL_JAR` | Absolute path of the Cromwell JAR. Required for Cromwell. On Slurm the path has to exist on the compute nodes. |
+| `FERRUM_WES_CROMWELL_JAR` | Absolute path of the Cromwell JAR. Required for Cromwell. On Slurm the path has to exist on the compute nodes. Not Cromwell 92: with the hash lookup off, it cannot start a task that names an image. |
 
 Without a usable setting the run is refused with a message that names the variable. A relative JAR path is refused as well: it would be looked up in the run directory, where a caller's attachments are stored. See ADR-046 in [DECISIONS.md](../DECISIONS.md).
 

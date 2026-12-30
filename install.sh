@@ -25,7 +25,7 @@ compose_install() {
 
   if [ -z "${FERRUM_VERSION:-}" ]; then
     echo "ERROR: FERRUM_VERSION ist nicht gesetzt. Bitte .env konfigurieren."
-    echo "       Beispiel: cp deploy/.env.example .env  und  FERRUM_VERSION=v0.2.0 setzen"
+    echo "       Beispiel: cp deploy/.env.example .env  und  FERRUM_VERSION=v0.5.20 setzen"
     exit 1
   fi
 

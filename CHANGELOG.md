@@ -1,5 +1,23 @@
 ## [Unreleased]
 
+### Fixed
+
+- **WDL over TES starts its containers again.** From v0.3.25 to v0.5.20 every WDL task that
+  names an image failed over TES with "No coercion defined from ... Containers to 'String?'".
+  v0.3.25 turned Cromwell's hash lookup off, and the Cromwell it was pinned to (a snapshot
+  between 92 and 93) only passes the image name on when that lookup found a digest. Cromwell is
+  now 91, the last release without that fault. On v0.5.20 the same result without an upgrade:
+  `FERRUM_WES_TES_IMAGE_WDL=broadinstitute/cromwell:91`. Run against a real Docker TES: a WDL
+  without inputs, one with a plaintext and one with a Crypt4GH object from DRS, and one that has
+  to fail. WDL with miniwdl, locally or on Slurm, was never affected. With Cromwell there
+  (`FERRUM_WES_CROMWELL_JAR`), do not use 92 for workflows that name an image.
+
+- **The clearinghouse in the images is the one that `VERSIONS.lock` names.** Ferrum compiles it
+  from the tag in `crates/ferrum-core/Cargo.toml`, and that still said ga4gh-infra v0.2.17. Now
+  v0.2.19. The clearinghouse's own code is the same in both, only the shared types got one field.
+  Older defaults in the Dockerfiles (v0.2.13), in the local infra overlay (0.2.9), in the Helm
+  example (v0.3.3) and in the hint of `install.sh` (v0.2.0) moved with it.
+
 ## [0.5.20] - 2026-12-29
 
 Integrity on the paths that hand out bytes, and workflow engines that say what they can
