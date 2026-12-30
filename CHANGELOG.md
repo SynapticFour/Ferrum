@@ -1,5 +1,7 @@
 ## [Unreleased]
 
+## [0.5.21] - 2026-12-30
+
 ### Fixed
 
 - **WDL over TES starts its containers again.** From v0.3.25 to v0.5.20 every WDL task that
