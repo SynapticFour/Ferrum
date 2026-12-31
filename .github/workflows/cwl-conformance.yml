@@ -99,7 +99,7 @@ jobs:
           runner="$GITHUB_WORKSPACE/tools/cwl-over-wes/ferrum-cwl-runner"
           out="$RUNNER_TEMP/out"
           cd "$RUNNER_TEMP/tests"
-          t() { cwltest --test conformance_tests.yaml -j 4 --timeout 600 --junit-xml "$out/$1.xml" --tool "$2" > "$out/$1.txt" 2>&1; tail -1 "$out/$1.txt"; }
+          t() { cwltest --test conformance_tests.yaml -j 4 --timeout 600 --junit-xml "$out/$1.xml" --tool "$2" > "$out/$1.txt" 2>&1 || true; tail -1 "$out/$1.txt"; }
           t alone cwltool
           FERRUM_CWL_LOG="$out/through.log" t through "$runner"
           # The same with inputs behind an address: a plain web server, then Ferrum with Crypt4GH.
@@ -120,7 +120,7 @@ jobs:
             c web drs --not-worse || true
           } | tee "$out/RESULT.md"
           cat "$out/RESULT.md" >> "$GITHUB_STEP_SUMMARY"
-          exit "$(grep -c 'RESULT: FAIL' "$out/RESULT.md")"
+          test "$(grep -c 'RESULT: PASS' "$out/RESULT.md")" = 2
 
       - uses: actions/upload-artifact@v7
         if: always()
