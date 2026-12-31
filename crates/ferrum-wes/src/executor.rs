@@ -73,6 +73,16 @@ pub trait WorkflowExecutor: Send + Sync {
         None
     }
 
+    /// Why this one type cannot run although the executor can, or None. `workflow_type` is
+    /// written as in [`Self::supported_languages`] or as a client sent it.
+    ///
+    /// The case it exists for: a TES that is there, and whose image list does not have the
+    /// engine image of that type. Until v0.5.21 such a type was offered, accepted and then
+    /// failed with 500.
+    fn type_unavailable_because(&self, _workflow_type: &str) -> Option<String> {
+        None
+    }
+
     /// Submit a run. work_dir is the directory to run in; log_sink optionally receives stdout/stderr for streaming and file write.
     async fn submit(
         &self,

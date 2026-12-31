@@ -206,6 +206,9 @@ impl RunManager {
         if let Some(reason) = executor.unavailable_because().await {
             return Err(crate::error::WesError::Validation(reason));
         }
+        if let Some(reason) = executor.type_unavailable_because(&run.workflow_type) {
+            return Err(crate::error::WesError::Validation(reason));
+        }
         let handle = executor.submit(run, &work_dir, log_sink).await?;
         if let Some(pid) = executor.process_id_for_metrics(&handle.run_id) {
             engine_process::write_start(

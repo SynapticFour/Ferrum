@@ -50,6 +50,10 @@ pub async fn get_service_info(State(app): State<Arc<AppState>>) -> Json<WesServi
             continue;
         }
         for (name, versions) in exec.supported_languages() {
+            if let Some(reason) = exec.type_unavailable_because(&name) {
+                unavailable.push(format!("{name}: {reason}"));
+                continue;
+            }
             workflow_type_versions.insert(
                 name.clone(),
                 WorkflowTypeVersion {
@@ -675,6 +679,11 @@ pub async fn post_runs(
                 .collect::<Vec<_>>()
                 .join("; ");
             let message = format!("workflow input could not be resolved -- {detail}");
+            // The run has its row already. Without this it stood there as QUEUED for minutes.
+            let _ = app
+                .repo
+                .update_state(&run_id, RunState::ExecutorError)
+                .await;
             return Err(match worst {
                 crate::drs_inputs::Refusal::NeedsPassport => WesError::Unauthorized(message),
                 crate::drs_inputs::Refusal::Forbidden => WesError::Forbidden(message),

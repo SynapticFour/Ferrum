@@ -20,7 +20,9 @@ Pick engines per deployment, in any combination: each is simply present or not.
 
 With a **TES backend** configured, the engine runs there and nothing has to be installed here:
 the TES executor's own types are advertised instead. That is why a node with no engine at all
-can still offer workflows -- it sends them on.
+can still offer workflows -- it sends them on. A type whose engine image is not on
+`FERRUM_TES_ALLOWED_IMAGES` is left out as well. That list is read by the TES in this gateway; a
+TES elsewhere has its own rules, which Ferrum cannot ask for.
 
 No published Ferrum image carries a workflow engine (see
 [IMAGE-VARIANTS.md](IMAGE-VARIANTS.md)); they are installed in the deployment.

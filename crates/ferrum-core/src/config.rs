@@ -1689,6 +1689,23 @@ pub fn crypt4gh_key_dir_for(enc: &EncryptionConfig, storage: &StorageConfig) -> 
     Some(PathBuf::from(base).join(".crypt4gh-keys"))
 }
 
+/// Whether the secret key lies inside the folder of the objects it opens. Encryption at rest
+/// then protects a single stolen file, but not a stolen disk or backup. `..` and links are
+/// followed where the folders exist.
+pub fn key_dir_is_with_the_data(key_dir: &std::path::Path, storage: &StorageConfig) -> bool {
+    let backend = storage.backend.trim().to_ascii_lowercase();
+    if matches!(backend.as_str(), "s3" | "minio" | "s3-compatible") {
+        return false;
+    }
+    let real = |p: &std::path::Path| {
+        p.canonicalize()
+            .or_else(|_| std::path::absolute(p))
+            .unwrap_or_else(|_| p.to_path_buf())
+    };
+    let base = storage.base_path.as_deref().unwrap_or("./ferrum-blobs");
+    real(key_dir).starts_with(real(std::path::Path::new(base)))
+}
+
 /// [`crypt4gh_key_dir_for`] for a loaded config, resolved the way the gateway does at
 /// start: edge defaults applied (objects root from `[africa].objects_path` or
 /// `~/.ferrum/objects`), then `FERRUM_STORAGE__BACKEND` / `FERRUM_STORAGE__BASE_PATH`.
@@ -1736,4 +1753,41 @@ pub fn resolve_objects_root(cfg: &FerrumConfig) -> std::path::PathBuf {
 pub struct OperationsConfig {
     /// When true, verify local object SHA-256 checksums against DRS metadata on gateway startup.
     pub verify_checksums_on_startup: bool,
+}
+
+#[cfg(test)]
+mod key_place_tests {
+    use super::*;
+
+    #[test]
+    fn the_default_key_folder_lies_with_the_data_and_another_does_not() {
+        let tmp = std::env::temp_dir().join(format!("ferrum-key-place-{}", std::process::id()));
+        std::fs::create_dir_all(tmp.join("objects")).unwrap();
+        std::fs::create_dir_all(tmp.join("objects-keys")).unwrap();
+        let mut storage = StorageConfig {
+            backend: "local".into(),
+            base_path: Some(tmp.join("objects").display().to_string()),
+            ..Default::default()
+        };
+        let beside = tmp.join("objects/.crypt4gh-keys");
+        assert!(key_dir_is_with_the_data(&beside, &storage));
+        std::fs::create_dir_all(&beside).unwrap();
+        assert!(key_dir_is_with_the_data(&beside, &storage));
+        // A name that only begins alike is another folder.
+        assert!(!key_dir_is_with_the_data(
+            &tmp.join("objects-keys"),
+            &storage
+        ));
+        #[cfg(unix)]
+        {
+            std::os::unix::fs::symlink(&beside, tmp.join("looks-elsewhere")).unwrap();
+            assert!(key_dir_is_with_the_data(
+                &tmp.join("looks-elsewhere"),
+                &storage
+            ));
+        }
+        storage.backend = "s3".into();
+        assert!(!key_dir_is_with_the_data(&beside, &storage));
+        std::fs::remove_dir_all(&tmp).unwrap();
+    }
 }

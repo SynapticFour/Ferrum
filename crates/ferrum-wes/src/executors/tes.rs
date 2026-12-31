@@ -385,6 +385,43 @@ fn nextflow_native_refusal(image: &str) -> Option<String> {
     }
 }
 
+/// The image whose container starts a run of this type, as configured here.
+fn engine_image(workflow_type: &str) -> String {
+    match workflow_type.to_lowercase().as_str() {
+        "nextflow" | "nxf" | "nfl" => {
+            env_tes_image("FERRUM_WES_TES_IMAGE_NEXTFLOW", "nextflow/nextflow:24.10.3")
+        }
+        "cwl" => tes_native()
+            .then(cwl_tes_image)
+            .flatten()
+            .unwrap_or_else(|| {
+                env_tes_image(
+                    "FERRUM_WES_TES_IMAGE_CWL",
+                    "quay.io/commonwl/cwltool:3.2.20260413085819",
+                )
+            }),
+        "wdl" => env_tes_image("FERRUM_WES_TES_IMAGE_WDL", CROMWELL_IMAGE),
+        "snakemake" | "smk" => env_tes_image(
+            "FERRUM_WES_TES_IMAGE_SNAKEMAKE",
+            "snakemake/snakemake:v7.32.4",
+        ),
+        _ => env_tes_image("FERRUM_WES_TES_IMAGE_DEFAULT", "alpine:3.20"),
+    }
+}
+
+/// Why this deployment cannot hand the jobs of this type to TES one by one, or None.
+fn native_refusal(workflow_type: &str) -> Option<String> {
+    if !tes_native() {
+        return None;
+    }
+    match workflow_type.to_lowercase().as_str() {
+        "nextflow" | "nxf" | "nfl" => nextflow_native_refusal(&engine_image(workflow_type)),
+        "snakemake" | "smk" => snakemake_native_refusal(&engine_image(workflow_type)),
+        "cwl" => cwl_native_refusal(),
+        _ => None,
+    }
+}
+
 /// Shell launcher scripts: resolve relative TRS URLs, fetch descriptors, run engine with correct entrypoint.
 /// CWL images are minimal and often lack `/bin/bash`; use POSIX `/bin/sh` there.
 fn legacy_executor_body(workflow_type: &str, workflow_url: &str) -> TesExecutorBody {
@@ -392,7 +429,7 @@ fn legacy_executor_body(workflow_type: &str, workflow_url: &str) -> TesExecutorB
 
     match workflow_type.to_lowercase().as_str() {
         "nextflow" | "nxf" | "nfl" => {
-            let image = env_tes_image("FERRUM_WES_TES_IMAGE_NEXTFLOW", "nextflow/nextflow:24.10.3");
+            let image = engine_image(workflow_type);
             // Natively, each process becomes its own TES task. Otherwise the driver runs them
             // itself, which is one big task -- see the gap table in WES-WORKFLOW-ENGINES.md.
             let config = if tes_native() {
@@ -423,10 +460,7 @@ exec cwl-tes --tes {} workflow.cwl $INPUTS
                 shell_launcher(image, &script, env, true)
             } else {
                 shell_launcher(
-            env_tes_image(
-                "FERRUM_WES_TES_IMAGE_CWL",
-                "quay.io/commonwl/cwltool:3.2.20260413085819",
-            ),
+            engine_image(workflow_type),
             &format!(
                 "{RESOLVE_URL_SH}[ -n \"${{FERRUM_TES_DOCKER_CLI:-}}\" ] && [ -x \"${{FERRUM_TES_DOCKER_CLI}}\" ] && mkdir -p /tmp/ferrum-bin && ln -sf \"${{FERRUM_TES_DOCKER_CLI}}\" /tmp/ferrum-bin/docker && export PATH=\"/tmp/ferrum-bin:${{PATH}}\"
 RUN_DIR=\"${{FERRUM_WES_HOST_RUN_DIR:-.}}\"
@@ -443,16 +477,13 @@ if [ -f \"$RUN_DIR/inputs.json\" ]; then exec cwltool --tmpdir \"$RUN_DIR/tmp\" 
             }
         }
         "wdl" => shell_launcher(
-            env_tes_image("FERRUM_WES_TES_IMAGE_WDL", CROMWELL_IMAGE),
+            engine_image(workflow_type),
             &wdl_bash_launch_script(),
             env,
             false,
         ),
         "snakemake" | "smk" => {
-            let image = env_tes_image(
-                "FERRUM_WES_TES_IMAGE_SNAKEMAKE",
-                "snakemake/snakemake:v7.32.4",
-            );
+            let image = engine_image(workflow_type);
             // Natively, each job goes to TES through the executor plugin. Otherwise one job at a
             // time runs in the driver container, which is what `--cores 1 -j1` says.
             let run_args = if tes_native() {
@@ -472,7 +503,7 @@ exec /opt/conda/envs/snakemake/bin/snakemake --snakefile Snakefile {run_args}
             shell_launcher(image, &script, env, false)
         }
         _ => shell_launcher(
-            env_tes_image("FERRUM_WES_TES_IMAGE_DEFAULT", "alpine:3.20"),
+            engine_image(workflow_type),
             &format!("{RESOLVE_URL_SH}echo \"Ferrum TES smoke: $FERRUM_WES_WORKFLOW_URL\"\n"),
             env,
             true,
@@ -487,22 +518,8 @@ fn build_tes_task_request(run: &WesRun, work_dir: &Path) -> Result<TesTaskReques
     // Say it rather than quietly running the workflow the old way. A deployment that asked for
     // TES-native execution and silently got one big task again is the kind of downgrade nobody
     // notices until they wonder why nothing scales.
-    if tes_native() {
-        let refusal = match run.workflow_type.to_lowercase().as_str() {
-            "nextflow" | "nxf" | "nfl" => nextflow_native_refusal(&env_tes_image(
-                "FERRUM_WES_TES_IMAGE_NEXTFLOW",
-                "nextflow/nextflow:24.10.3",
-            )),
-            "snakemake" | "smk" => snakemake_native_refusal(&env_tes_image(
-                "FERRUM_WES_TES_IMAGE_SNAKEMAKE",
-                "snakemake/snakemake:v7.32.4",
-            )),
-            "cwl" => cwl_native_refusal(),
-            _ => None,
-        };
-        if let Some(reason) = refusal {
-            return Err(crate::error::WesError::Validation(reason));
-        }
+    if let Some(reason) = native_refusal(&run.workflow_type) {
+        return Err(crate::error::WesError::Validation(reason));
     }
     let wdl_bash = env_truthy("FERRUM_WES_TES_WDL_BASH_LAUNCH");
     let nf_file = env_truthy("FERRUM_WES_TES_NEXTFLOW_FILE_LAUNCH");
@@ -792,6 +809,14 @@ impl WorkflowExecutor for TesExecutorBackend {
             *g = Some((std::time::Instant::now(), verdict.clone()));
         }
         verdict
+    }
+
+    /// `FERRUM_TES_ALLOWED_IMAGES` is the list of the TES in this gateway. With a TES elsewhere
+    /// it is not set here, and that TES decides when the task arrives.
+    fn type_unavailable_because(&self, workflow_type: &str) -> Option<String> {
+        native_refusal(workflow_type).or_else(|| {
+            ferrum_core::security::image_allowlist::image_refusal(&engine_image(workflow_type))
+        })
     }
 
     fn supported_languages(&self) -> Vec<(String, Vec<String>)> {

@@ -546,6 +546,15 @@ pub async fn run_gateway_server() -> Result<(), Box<dyn std::error::Error + Send
                 .unwrap_or_default(),
             &merged_storage,
         );
+        if let Some(dir) = crypt4gh_key_dir
+            .as_deref()
+            .filter(|d| ferrum_core::key_dir_is_with_the_data(d, &merged_storage))
+        {
+            tracing::warn!(
+                key_dir = %dir.display(),
+                "the Crypt4GH secret key lies in the same folder as the stored objects: whoever takes that folder, its disk or its backup can read them. Set FERRUM_ENCRYPTION__CRYPT4GH_KEY_DIR to a folder on another disk and move the key there (docs/CRYPT4GH.md)"
+            );
+        }
         let crypt4gh_master_key_id = config
             .as_ref()
             .map(|c| c.encryption.crypt4gh_master_key_id.clone())
