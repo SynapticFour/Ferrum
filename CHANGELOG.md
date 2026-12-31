@@ -7,11 +7,22 @@
   same access check, and the objects appear in the run's origin graph. nf-core also refuses an
   address that does not end in `.fastq.gz`. Links for tables and for Nextflow's parameters now end
   in the object's file name, with the token before it. Other engines get the same links as before.
-  **Update HELIOS to 0.3.1 first:** older versions would write that token into their reports.
+  **Update HELIOS to 0.4.0 first:** older versions would write that token into their reports.
 
 - **A Nextflow run can choose its profile and the pipeline's version**, with `profile` and
   `revision` in `workflow_engine_parameters`. Where `allowed_workflow_sources` is set, a revision has
   to be on the list itself.
+
+- **The official CWL conformance tests run through Ferrum.** `tools/cwl-over-wes` lets `cwltest` use
+  Ferrum's WES as if it were `cwltool`. A workflow on GitHub runs the 378 tests with cwltool alone,
+  through Ferrum, and through Ferrum with every input stored encrypted first, and compares them test
+  by test.
+
+- **CWL steps know the size of a stored input.** Ferrum takes it from the catalogue. cwltool does not
+  know it for a file behind an address, and a step that chooses its memory by it failed.
+
+- **Cromwell's metadata is kept** as `cromwell-metadata.json` in the run's folder: its version, the
+  containers and what each call read. HELIOS 0.4.0 reads it.
 
 ### Fixed
 
@@ -21,6 +32,12 @@
 - **The documentation named the engine settings `workflow_engine_params`**, which was ignored in a
   JSON request. The standard's name is `workflow_engine_parameters`. Both work now, and settings that
   never had an effect are gone from the page.
+
+- **An empty file can be uploaded.** It was refused with "no file in multipart". Pipelines write them
+  all the time: a list without hits, a marker, an error log.
+
+- **A CWL run no longer leaves its fetched files in `/tmp`.** cwltool does not delete them, and for an
+  encrypted object that was its plaintext. They now stay in the run's folder.
 
 - **A shutdown now waits for downloads with a file name in the address**, as it did for the others.
 

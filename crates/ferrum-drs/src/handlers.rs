@@ -969,7 +969,9 @@ pub async fn get_object_stream(
             }
         }
     };
-    let http_range = parse_range_header(headers.get("range"), object_size);
+    // An empty object has no range to send. It is sent whole, as HTTP allows.
+    let http_range =
+        parse_range_header(headers.get("range"), object_size).filter(|_| object_size > 0);
     if is_encrypted && http_range.is_some() && plaintext_view.is_none() {
         return Err(DrsError::Validation(
             "HTTP Range on a Crypt4GH-encrypted object needs plaintext streaming (encryption.crypt4gh_decrypt_stream) and no X-Crypt4GH-Public-Key"

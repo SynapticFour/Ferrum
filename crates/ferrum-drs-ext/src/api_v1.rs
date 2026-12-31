@@ -1200,7 +1200,7 @@ async fn do_upload(
     }
 
     let spooled = spooled.ok_or_else(|| IngestApiError::validation("no file in multipart"))?;
-    if spooled.size == 0 {
+    if parsed.nothing_sent(spooled.size) {
         return Err(IngestApiError::validation("no file in multipart"));
     }
 
