@@ -18,10 +18,10 @@ curl -X POST "https://ferrum.example.com/ga4gh/wes/v1/runs" \
     "workflow_params": {},
     "workflow_type": "NFL",
     "workflow_type_version": "DSL2",
-    "workflow_url": "https://github.com/org/repo/main.nf",
-    "workflow_engine_params": {
-      "project": "my-slurm-project",
-      "queue": "normal"
+    "workflow_url": "https://github.com/nf-core/demo",
+    "workflow_engine_parameters": {
+      "profile": "docker",
+      "revision": "1.0.2"
     }
   }'
 ```
@@ -30,7 +30,7 @@ curl -X POST "https://ferrum.example.com/ga4gh/wes/v1/runs" \
 
 ### Submit via Ferrum UI
 
-Use the **Workflows** tab: paste workflow URL (or upload), set params, optional `workflow_engine_params`, and submit. Run status and logs are shown in the UI.
+Use the **Workflows** tab: paste workflow URL (or upload), set params, optional `workflow_engine_parameters`, and submit. Run status and logs are shown in the UI.
 
 ### DRS inputs
 
@@ -108,13 +108,47 @@ as a Passport. Unset, a `drs://` input is refused and the refusal names this set
 }
 ```
 
-### Engine params (example)
+### nf-core pipelines
 
-| Param | Description |
+They name their data in a table of samples. Attach it to the run and write `drs://` where the file
+names go. Ferrum replaces each one, in `.csv`, `.tsv`, `.txt`, `.json`, `.yaml` and `.yml` files of
+up to 16 MiB, under the same access check as in `workflow_params`. One sample that the submitter may
+not read refuses the whole run. The objects appear in the run's origin graph.
+
+```csv
+sample,fastq_1,fastq_2
+A,drs://ferrum.example.com/01HX1,drs://ferrum.example.com/01HX2
+```
+
+```bash
+curl -X POST "https://ferrum.example.com/ga4gh/wes/v1/runs" -H "Authorization: Bearer $TOKEN" \
+  -F workflow_type=Nextflow -F workflow_type_version=DSL2 \
+  -F workflow_url=https://github.com/nf-core/viralrecon \
+  -F 'workflow_engine_parameters={"profile":"docker","revision":"3.0.0"}' \
+  -F 'workflow_params={"input":"samples.csv","outdir":"results","platform":"illumina"}' \
+  -F workflow_attachment=@samples.csv
+```
+
+These pipelines take only addresses that end in `.fastq.gz`. So in tables, and in the parameters of
+Nextflow runs, the link has the form `…/objects/<id>/stream/<input token>/<file name>`. Two things
+have to be right for it: the object has a name with that ending, and `drs.workflow_input_secret` is
+set. An unencrypted object in a bucket then goes through Ferrum instead of straight from the bucket,
+because a presigned address ends in its signature.
+
+A log or a report that removes only the part behind the question mark would show this token. HELIOS
+does it right from 0.3.1 on.
+
+Attachments reach engines that Ferrum starts itself, not tasks on a TES.
+
+### Engine parameters
+
+| Parameter | Effect |
 |-------|-------------|
-| `project` | SLURM account / project |
-| `queue` | Partition name |
-| `max_retries` | Number of retries |
+| `profile` | Nextflow's `-profile`. For runs that Ferrum or Slurm starts, not over TES |
+| `revision` | Nextflow's `-r`: tag, branch or commit of the pipeline. With `allowed_workflow_sources` set, the list has to name it, as `<workflow_url>@<revision>`: GitHub serves commits of any fork under the address of the original |
+| `ferrum_backend` | `slurm` sends the run to Slurm |
+
+Anything else is ignored.
 
 ### Example workflow
 
@@ -145,8 +179,7 @@ curl -X POST "https://ferrum.example.com/ga4gh/wes/v1/runs" \
     "workflow_params": { "input_file": {"class": "File", "location": "drs://host/objects/abc"} },
     "workflow_type": "CWL",
     "workflow_type_version": "v1.2",
-    "workflow_url": "https://example.com/workflow.cwl",
-    "workflow_engine_params": {}
+    "workflow_url": "https://example.com/workflow.cwl"
   }'
 ```
 
@@ -156,7 +189,7 @@ Use `location: "drs://host/ga4gh/drs/v1/objects/{id}"` in workflow params. WES r
 
 ### Engine
 
-Ferrum uses **cwltool** (or configured CWL runner). Set `workflow_engine_params` as needed for your runner.
+Ferrum uses **cwltool**. It takes no engine parameters.
 
 ---
 
@@ -174,8 +207,7 @@ curl -X POST "https://ferrum.example.com/ga4gh/wes/v1/runs" \
     "workflow_params": {},
     "workflow_type": "WDL",
     "workflow_type_version": "1.1",
-    "workflow_url": "https://example.com/pipeline.wdl",
-    "workflow_engine_params": { "project": "myproject" }
+    "workflow_url": "https://example.com/pipeline.wdl"
   }'
 ```
 
@@ -200,26 +232,22 @@ curl -X POST "https://ferrum.example.com/ga4gh/wes/v1/runs" \
     "workflow_type": "SMK",
     "workflow_type_version": "8",
     "workflow_url": "https://example.com/Snakefile",
-    "workflow_params": { "input": "drs://host/objects/abc" },
-    "workflow_engine_params": { "cores": 4 }
+    "workflow_params": { "input": "drs://host/objects/abc" }
   }'
 ```
 
-### Engine params
+### Parameters
 
-| Param | Description |
-|-------|-------------|
-| `cores` | Max cores per run |
-| `jobs` | Max parallel jobs |
-| Slurm | Same as Nextflow (project, queue, etc.) when using the Slurm backend |
+`workflow_params` becomes Snakemake's config (`--configfile`). Snakemake runs with one core and takes
+no engine parameters.
 
 ---
 
 ## HPC execution
 
-Ferrum WES/TES submit jobs to **Slurm** via `workflow_engine_params` (`ferrum_backend=slurm`) and executor configuration. LSF is not implemented and returns a validation error.
+Ferrum WES/TES submit jobs to **Slurm** via `workflow_engine_parameters` (`ferrum_backend=slurm`) and executor configuration. LSF is not implemented and returns a validation error.
 
-- **Resource specification:** Use engine params such as `queue`, `project`, `memory`, `cpus`, `walltime` (names may vary by executor).
+- **Resources:** The job runs with the cluster's defaults. Queue, project, memory and time cannot be set in the run request yet.
 - **Monitoring:** Use WES `GET /runs/{id}` and `/runs/{id}/logs` or the Ferrum UI. For SLURM, jobs appear in `squeue`; Ferrum tracks run_id ↔ job id internally.
 
 ---
@@ -255,8 +283,8 @@ Events are emitted as the workflow produces stdout/stderr. The Ferrum UI uses th
 
 | Feature | Description |
 |---------|-------------|
-| **Inputs** | Use `drs://<ferrum-host>/ga4gh/drs/v1/objects/<id>` in workflow params or workflow definitions. |
-| **Resolution** | WES resolves to access URL (or staged path); auth (Passport) is passed so DRS returns authorized URLs or streams. |
+| **Inputs** | Use `drs://<ferrum-host>/ga4gh/drs/v1/objects/<id>` in `workflow_params` or in an attached table of samples, not inside a workflow. |
+| **Resolution** | WES replaces each with a link for this one object, after checking that the submitter may read it. |
 | **Outputs** | Configure auto-ingest of workflow outputs back into DRS (implementation-specific); otherwise register outputs manually via DRS ingest API. |
 
 ---

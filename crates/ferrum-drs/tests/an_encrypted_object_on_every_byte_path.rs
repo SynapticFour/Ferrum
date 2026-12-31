@@ -298,9 +298,16 @@ async fn it_resolves_as_a_workflow_input() {
         resolved.url
     );
     assert!(
-        resolved.url.ends_with("sample.fastq.gz") || resolved.url.contains("sample.fastq.gz?"),
+        resolved.url.contains("/sample.fastq.gz?"),
         "the engine would see no file name: {}",
         resolved.url
+    );
+    let named = resolved
+        .named_url
+        .expect("an address that ends in the name");
+    assert!(
+        named.contains("/stream/fwi1.") && named.ends_with("/sample.fastq.gz"),
+        "nf-core takes only an address that ends in the file's name: {named}"
     );
     assert_eq!(
         resolved.local_path, None,

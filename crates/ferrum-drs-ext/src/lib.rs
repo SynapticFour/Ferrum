@@ -265,6 +265,34 @@ pub fn routers(state: AppState) -> ferrum_core::ServiceRouters {
                 },
             ),
         )
+        // A workflow input link: the capability, then the name, so that the address ends as the
+        // file does. The capability is checked as when it comes in the query.
+        .route(
+            "/objects/:object_id/stream/:input_token/:file_name",
+            get(
+                |s,
+                 axum::extract::Path((object_id, input_token, _file_name)): axum::extract::Path<
+                    (String, String, String),
+                >,
+                 axum::extract::Query(mut q): axum::extract::Query<
+                    ferrum_drs::handlers::StreamQuery,
+                >,
+                 h,
+                 auth| async move {
+                    q.input_token = Some(input_token);
+                    StreamResult(
+                        get_object_stream(
+                            s,
+                            axum::extract::Path(object_id),
+                            axum::extract::Query(q),
+                            h,
+                            auth,
+                        )
+                        .await,
+                    )
+                },
+            ),
+        )
         .route(
             "/objects/:object_id/contents",
             get(|s, p, q, h, auth| async move {

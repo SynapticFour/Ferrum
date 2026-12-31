@@ -51,6 +51,17 @@ impl WorkflowExecutor for SnakemakeExecutor {
             .stdout(std::process::Stdio::piped())
             .stderr(std::process::Stdio::piped())
             .kill_on_drop(true);
+        // Snakemake's parameters are its config. They used to be dropped without a word.
+        if run
+            .workflow_params
+            .as_object()
+            .is_some_and(|o| !o.is_empty())
+        {
+            let file = work_dir.join("params.json");
+            std::fs::write(&file, run.workflow_params.to_string())
+                .map_err(crate::error::WesError::Io)?;
+            cmd.arg("--configfile").arg(file);
+        }
         let mut child = cmd
             .spawn()
             .map_err(|e| crate::error::WesError::Executor(e.to_string()))?;

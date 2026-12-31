@@ -169,6 +169,10 @@ pub trait ObjectByteAccess: Send + Sync {
 pub struct ResolvedWorkflowInput {
     /// URL the engine fetches. Short-lived where the backend can presign.
     pub url: String,
+    /// The same bytes under an address that ends in the object's file name. `url` ends in a
+    /// signature or a capability, and nf-core pipelines refuse an address that does not end in
+    /// ".fastq.gz". None if the object has no name, or this node may not issue such a link.
+    pub named_url: Option<String>,
     /// RFC3339 expiry of `url`, when it has one.
     pub expires_at: Option<String>,
     /// Where the object's bytes are on this host, when an engine sharing this filesystem may

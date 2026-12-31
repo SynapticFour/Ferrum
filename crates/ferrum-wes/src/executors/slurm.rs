@@ -129,21 +129,50 @@ impl SlurmExecutor {
         Ok(format!("{} 2>&1", quoted?.join(" ")))
     }
 
+    /// The run's parameters as a file, quoted for the script. None if there are none. Nextflow,
+    /// CWL and Snakemake jobs used to start without them and computed on the defaults.
+    fn params_file(work_dir: &Path, name: &str, run: &WesRun) -> Result<Option<String>> {
+        let empty = run.workflow_params.as_object().is_none_or(|o| o.is_empty());
+        if empty {
+            return Ok(None);
+        }
+        let file = work_dir.join(name);
+        std::fs::write(&file, run.workflow_params.to_string()).map_err(WesError::Io)?;
+        Self::posix_quote(&file.display().to_string()).map(Some)
+    }
+
     fn write_run_script(work_dir: &Path, run: &WesRun) -> Result<std::path::PathBuf> {
         let script_path = work_dir.join("slurm_run.sh");
         let workflow = Self::posix_quote(&run.workflow_url)?;
         let cwd = Self::posix_quote(&work_dir.display().to_string())?;
         let cmd = match run.workflow_type.to_lowercase().as_str() {
             "nextflow" | "nxf" | "nfl" => {
-                format!("nextflow run {workflow} 2>&1")
+                let workflow =
+                    Self::posix_quote(&super::common::engine_workflow_ref(&run.workflow_url))?;
+                let params = Self::params_file(work_dir, "nextflow_params.json", run)?
+                    .map(|file| format!(" -params-file {file}"))
+                    .unwrap_or_default();
+                let options: Result<Vec<_>> =
+                    super::nextflow::run_options(&run.workflow_engine_params)?
+                        .iter()
+                        .map(|word| Self::posix_quote(word))
+                        .collect();
+                let options: String = options?.iter().map(|w| format!(" {w}")).collect();
+                format!("nextflow run {workflow}{params}{options} 2>&1")
             }
             "cwl" => {
                 let outdir = Self::posix_quote(&work_dir.join("out").display().to_string())?;
-                format!("cwltool --outdir {outdir} {workflow} 2>&1")
+                let inputs = Self::params_file(work_dir, "params.json", run)?
+                    .map(|file| format!(" {file}"))
+                    .unwrap_or_default();
+                format!("cwltool --outdir {outdir} {workflow}{inputs} 2>&1")
             }
             "wdl" => Self::wdl_line(&super::wdl::WdlEngine::from_env()?, run, work_dir)?,
             "snakemake" => {
-                format!("snakemake --snakefile {workflow} --cores 1 2>&1")
+                let config = Self::params_file(work_dir, "params.json", run)?
+                    .map(|file| format!(" --configfile {file}"))
+                    .unwrap_or_default();
+                format!("snakemake --snakefile {workflow} --cores 1{config} 2>&1")
             }
             _ => {
                 return Err(WesError::Validation(
@@ -331,6 +360,41 @@ mod tests {
     fn posix_quote_wraps_and_escapes() {
         assert_eq!(SlurmExecutor::posix_quote("ok").unwrap(), "'ok'");
         assert_eq!(SlurmExecutor::posix_quote("it's").unwrap(), "'it'\\''s'");
+    }
+
+    #[test]
+    fn nextflow_and_cwl_jobs_get_their_parameters() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut run = crate::executor::WesRun {
+            run_id: "r1".into(),
+            workflow_url: "file:///opt/wf/main".into(),
+            workflow_type: "Nextflow".into(),
+            workflow_type_version: "DSL2".into(),
+            workflow_params: serde_json::json!({ "input": "s.csv" }),
+            workflow_engine_params: serde_json::json!({ "profile": "docker" }),
+            work_dir: None,
+            auth_bearer: None,
+        };
+        let script = |run: &crate::executor::WesRun| {
+            let path = SlurmExecutor::write_run_script(dir.path(), run).unwrap();
+            std::fs::read_to_string(path).unwrap()
+        };
+        let at = dir.path().display();
+        let nextflow = script(&run);
+        assert!(
+            nextflow.contains(&format!(
+                "nextflow run '/opt/wf/main' -params-file '{at}/nextflow_params.json' '-profile' 'docker' 2>&1"
+            )),
+            "{nextflow}"
+        );
+        run.workflow_type = "CWL".into();
+        let cwl = script(&run);
+        assert!(
+            cwl.contains(&format!("'file:///opt/wf/main' '{at}/params.json' 2>&1")),
+            "{cwl}"
+        );
+        run.workflow_params = serde_json::json!({});
+        assert!(!script(&run).contains("params.json"));
     }
 
     #[test]

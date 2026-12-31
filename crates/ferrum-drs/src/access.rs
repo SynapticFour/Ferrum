@@ -416,6 +416,7 @@ impl ferrum_core::WorkflowInputResolver for AppState {
             )?;
             return Ok(ferrum_core::ResolvedWorkflowInput {
                 url: key,
+                named_url: None,
                 // The registered URL carries no expiry of its own; this is the run's window,
                 // for provenance, not something the URL enforces.
                 expires_at: Some(expires_at.wire_rfc3339()),
@@ -442,6 +443,50 @@ impl ferrum_core::WorkflowInputResolver for AppState {
         // filesystem path carries none of the per-object authorization that got us here.
         let local_path = self.resolvable_local_path(&backend, &key, encrypted, recorded_size);
 
+        // The object's address at this node, with a capability in it: once behind a question
+        // mark, once before the name for what has to end as the file does.
+        let node_link = || -> std::result::Result<(String, Option<String>), E> {
+            let secret = self.workflow_input_secret.as_deref().ok_or_else(|| {
+                E::NoShareableUrl(
+                    "drs.workflow_input_secret is unset, so this node cannot issue a workflow \
+                     input link. Set it (not to auth.jwt_secret) to let workflows read stored \
+                     objects"
+                        .into(),
+                )
+            })?;
+            let token = crate::input_token::mint(
+                secret.as_bytes(),
+                &canonical,
+                run_id,
+                expires_at.unix_timestamp(),
+            )
+            .map_err(|e| E::NoShareableUrl(e.to_string()))?;
+            // The address this node is actually reached at, not an assumed https:// one. A
+            // node served over plain HTTP, or behind a proxy on another host or port, used to
+            // get a link no engine could open.
+            let base = self
+                .public_base_url
+                .clone()
+                .unwrap_or_else(|| format!("https://{}", self.repo.hostname()));
+            let base = base.trim_end_matches('/');
+            // The last path segment becomes the engine's file name, and a step that keys on
+            // ".fastq.gz" or ".bam" needs to see it. `/stream` alone named every input
+            // "stream". The handler ignores this segment; it exists for the name.
+            let name = object_name
+                .as_deref()
+                .map(safe_last_segment)
+                .filter(|n| !n.is_empty());
+            let stream = format!("{base}/api/v1/drs/objects/{canonical}/stream");
+            let query = crate::input_token::QUERY_PARAM;
+            Ok(match name {
+                Some(name) => (
+                    format!("{stream}/{name}?{query}={token}"),
+                    Some(format!("{stream}/{token}/{name}")),
+                ),
+                None => (format!("{stream}?{query}={token}"), None),
+            })
+        };
+
         // An object stored as plaintext can be served straight from the bucket: Ferrum
         // stays out of the data path, which matters for a reference genome on a small
         // host. Nothing has to be handed over for it beyond the presigned URL itself.
@@ -456,6 +501,8 @@ impl ferrum_core::WorkflowInputResolver for AppState {
                     .map_err(|e| E::NoShareableUrl(format!("presign failed: {e}")))?;
                 return Ok(ferrum_core::ResolvedWorkflowInput {
                     url,
+                    // Without a secret there is no such link, and the bucket's still works.
+                    named_url: node_link().ok().and_then(|(_, named)| named),
                     expires_at: Some(expires_at.wire_rfc3339()),
                     local_path,
                 });
@@ -466,43 +513,10 @@ impl ferrum_core::WorkflowInputResolver for AppState {
         // rest is this ecosystem's default (ADR-041), and a presigned bucket URL would
         // hand the engine node-key ciphertext -- a file no workflow can read. So the
         // normal case is this one, not the branch above.
-        let secret = self.workflow_input_secret.as_deref().ok_or_else(|| {
-            E::NoShareableUrl(
-                "drs.workflow_input_secret is unset, so this node cannot issue a workflow \
-                 input link. Set it (not to auth.jwt_secret) to let workflows read stored \
-                 objects"
-                    .into(),
-            )
-        })?;
-        let token = crate::input_token::mint(
-            secret.as_bytes(),
-            &canonical,
-            run_id,
-            expires_at.unix_timestamp(),
-        )
-        .map_err(|e| E::NoShareableUrl(e.to_string()))?;
-        // The address this node is actually reached at, not an assumed https:// one. A
-        // node served over plain HTTP, or behind a proxy on another host or port, used to
-        // get a link no engine could open.
-        let base = self
-            .public_base_url
-            .clone()
-            .unwrap_or_else(|| format!("https://{}", self.repo.hostname()));
-        let base = base.trim_end_matches('/');
-        // The last path segment becomes the engine's file name, and a step that keys on
-        // ".fastq.gz" or ".bam" needs to see it. `/stream` alone named every input
-        // "stream". The handler ignores this segment; it exists for the name.
-        let name_segment = object_name
-            .as_deref()
-            .map(safe_last_segment)
-            .filter(|n| !n.is_empty())
-            .map(|n| format!("/{n}"))
-            .unwrap_or_default();
+        let (url, named_url) = node_link()?;
         Ok(ferrum_core::ResolvedWorkflowInput {
-            url: format!(
-                "{base}/api/v1/drs/objects/{canonical}/stream{name_segment}?{}={token}",
-                crate::input_token::QUERY_PARAM
-            ),
+            url,
+            named_url,
             expires_at: Some(expires_at.wire_rfc3339()),
             local_path,
         })
