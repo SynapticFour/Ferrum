@@ -1,0 +1,42 @@
+name: Start Ferrum
+description: >-
+  Builds the gateway and starts it on 127.0.0.1:8080 with a local WES executor, without sign-in. Needs
+  a Postgres on port 5432 (user and database ferrum, password only-for-this-job). The runs lie in
+  $RUNNER_TEMP/ferrum/runs, the log in $RUNNER_TEMP/out/gateway.log. Engines have to be on the PATH
+  before this step.
+runs:
+  using: composite
+  steps:
+    - uses: dtolnay/rust-toolchain@stable
+    - uses: ./.github/actions/rust-deps
+    - shell: bash
+      run: cargo build --locked --release -p ferrum-gateway
+    - shell: bash
+      env:
+        FERRUM_WES_EXECUTOR: local
+        FERRUM_PUBLIC_BASE_URL: http://127.0.0.1:8080
+      run: |
+        set -euo pipefail
+        mkdir -p "$RUNNER_TEMP/ferrum" "$RUNNER_TEMP/out"
+        cat > "$RUNNER_TEMP/ferrum/config.toml" <<EOF
+        bind = "127.0.0.1:8080"
+        [auth]
+        require_auth = false
+        [database]
+        driver = "postgres"
+        url = "postgres://ferrum:only-for-this-job@127.0.0.1:5432/ferrum"
+        run_migrations = true
+        [storage]
+        backend = "local"
+        base_path = "$RUNNER_TEMP/ferrum/objects"
+        EOF
+        FERRUM_CONFIG="$RUNNER_TEMP/ferrum/config.toml" \
+        FERRUM_WES_WORK_DIR="$RUNNER_TEMP/ferrum/runs" \
+        FERRUM_DRS__WORKFLOW_INPUT_SECRET="$(openssl rand -hex 32)" \
+          nohup target/release/ferrum-gateway > "$RUNNER_TEMP/out/gateway.log" 2>&1 &
+        for _ in $(seq 60); do
+          curl -sf http://127.0.0.1:8080/health > /dev/null && exit 0
+          sleep 1
+        done
+        tail -50 "$RUNNER_TEMP/out/gateway.log"
+        exit 1

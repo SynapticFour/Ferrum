@@ -140,6 +140,9 @@ does it right from 0.4.0 on.
 
 Attachments reach engines that Ferrum starts itself, not tasks on a TES.
 
+[nf-core/viralrecon runs this way on GitHub](../tools/nf-core-over-wes/README.md) and is compared with
+Nextflow alone.
+
 ### Engine parameters
 
 | Parameter | Effect |
