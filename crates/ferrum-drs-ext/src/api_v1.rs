@@ -12,6 +12,7 @@ use axum::Json;
 use axum::Router;
 use ferrum_drs::error::DrsError;
 use ferrum_drs::ingest::{process_upload_from_spooled, ParsedMultipartUpload};
+use ferrum_drs::repo::NewObject;
 use ferrum_drs::state::AppState;
 use ferrum_drs::types::{ChecksumInput, CreateObjectRequest};
 use ferrum_drs::uri;
@@ -316,18 +317,14 @@ async fn do_register(
 
     let mut object_ids = Vec::new();
     let mut self_uris = Vec::new();
-    let requester = auth.as_ref().and_then(|e| e.0.sub());
-    let r = process_register_items(&state, &body, requester, &mut object_ids, &mut self_uris).await;
-    for id in &object_ids {
-        ferrum_drs::access::record_owner(&state, id, auth.as_ref().map(|e| &e.0))
-            .await
-            .map_err(|e| IngestApiError::internal(e.to_string()))?;
-        ferrum_drs::access::record_ingest(
+    let claims = auth.as_ref().map(|e| &e.0);
+    let r = process_register_items(&state, &body, claims, &mut object_ids, &mut self_uris).await;
+    if !object_ids.is_empty() {
+        ferrum_drs::access::record_ingests(
             &state,
-            id,
-            auth.as_ref().map(|e| &e.0),
+            &object_ids,
+            claims,
             ferrum_core::provenance::IngestChannel::UrlRegister,
-            |_| {},
         )
         .await;
     }
@@ -620,7 +617,7 @@ async fn sha256_of(
 async fn process_register_items(
     state: &AppState,
     body: &RegisterRequest,
-    requester: Option<&str>,
+    claims: Option<&ferrum_core::AuthClaims>,
     object_ids: &mut Vec<String>,
     self_uris: &mut Vec<String>,
 ) -> Result<(), IngestApiError> {
@@ -631,6 +628,9 @@ async fn process_register_items(
             .map_err(|e| IngestApiError::validation(e.to_string()))?;
     }
     let marks = look_at_stored_files(state, &body.items).await?;
+    // Everything is checked first, then written in one step. A wrong item in the middle used to
+    // leave the ones before it registered, and each object cost several commits.
+    let mut objects = Vec::with_capacity(body.items.len());
     for (item, mark) in body.items.iter().zip(marks) {
         let gisaid_metadata = resolve_gisaid_metadata(body, item);
         if let Some(ref gm) = gisaid_metadata {
@@ -642,7 +642,7 @@ async fn process_register_items(
                 url,
                 name,
                 mime_type,
-                derived_from,
+                derived_from: _,
             } => {
                 ferrum_core::validate_url_ssrf(url, &policy)
                     .map_err(|e| IngestApiError::validation(e.to_string()))?;
@@ -667,33 +667,11 @@ async fn process_register_items(
                     gisaid_metadata: gisaid_metadata.clone(),
                     metadata_ref: metadata_ref.clone(),
                 };
-                state
-                    .repo
-                    .create_object_with_id(&req_create, Some(object_id.clone()))
-                    .await
-                    .map_err(|e| IngestApiError::internal(e.to_string()))?;
-                append_register_audit(state, &object_id, requester, 0).await?;
-
-                if let Some(ref store) = state.provenance_store {
-                    if let Some(ref uris) = derived_from {
-                        for uri in uris {
-                            if let Some((_host, from_id)) = uri::parse_drs_uri(uri) {
-                                if let Ok(Some(canonical)) =
-                                    state.repo.resolve_id_or_uri(&from_id).await
-                                {
-                                    if let Err(e) =
-                                        store.record_derived_from(&canonical, &object_id).await
-                                    {
-                                        tracing::warn!(error = %e, "provenance record_derived_from failed");
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-                let su = format!("drs://{}/{}", state.repo.hostname(), object_id);
-                self_uris.push(su);
-                object_ids.push(object_id);
+                objects.push(NewObject {
+                    id: object_id,
+                    request: req_create,
+                    version_mark: None,
+                });
             }
             RegisterItem::ExistingObject {
                 storage_backend,
@@ -747,57 +725,97 @@ async fn process_register_items(
                     gisaid_metadata: item_gisaid.clone().or(gisaid_metadata),
                     metadata_ref: metadata_ref.clone(),
                 };
-                state
-                    .repo
-                    .create_registered_object(&req_create, Some(object_id.clone()), mark.as_deref())
-                    .await
-                    .map_err(|e| IngestApiError::internal(e.to_string()))?;
-                append_register_audit(state, &object_id, requester, *size).await?;
-                if let Some(ref om) = ont_metadata {
-                    apply_ont_side_effects(state, &object_id, om).await?;
-                }
-                let su = format!("drs://{}/{}", state.repo.hostname(), object_id);
-                self_uris.push(su);
-                object_ids.push(object_id);
+                objects.push(NewObject {
+                    id: object_id,
+                    request: req_create,
+                    version_mark: mark,
+                });
             }
+        }
+    }
+    let owner = ferrum_drs::access::owner_of(state, claims);
+    state
+        .repo
+        .create_registered_objects(
+            &objects,
+            owner
+                .as_ref()
+                .map(|(sub, team)| (sub.as_str(), team.as_deref())),
+        )
+        .await
+        .map_err(|e| IngestApiError::internal(e.to_string()))?;
+    append_register_audit(state, &objects, claims.and_then(|c| c.sub())).await?;
+    for object in &objects {
+        self_uris.push(format!("drs://{}/{}", state.repo.hostname(), object.id));
+        object_ids.push(object.id.clone());
+    }
+    for (item, object) in body.items.iter().zip(&objects) {
+        match item {
+            RegisterItem::Url {
+                derived_from: Some(uris),
+                ..
+            } => record_derived_from(state, uris, &object.id).await,
+            RegisterItem::ExistingObject {
+                ont_metadata: Some(om),
+                ..
+            } => apply_ont_side_effects(state, &object.id, om).await?,
+            _ => {}
         }
     }
     Ok(())
 }
 
-/// Record `data_uploaded` for one registered object.
+async fn record_derived_from(state: &AppState, uris: &[String], object_id: &str) {
+    let Some(store) = state.provenance_store.as_ref() else {
+        return;
+    };
+    for uri in uris {
+        let Some((_host, from_id)) = uri::parse_drs_uri(uri) else {
+            continue;
+        };
+        if let Ok(Some(canonical)) = state.repo.resolve_id_or_uri(&from_id).await {
+            if let Err(e) = store.record_derived_from(&canonical, object_id).await {
+                tracing::warn!(error = %e, "provenance record_derived_from failed");
+            }
+        }
+    }
+}
+
+/// Record `data_uploaded` for every registered object.
 ///
 /// When a residency log is configured, a failed insert fails the request
-/// (fail closed). The object row is then deleted. If that delete also fails,
-/// the request is still an error and the object may remain. When no residency
+/// (fail closed). The object rows are then deleted. If that delete also fails,
+/// the request is still an error and objects may remain. When no residency
 /// log is configured, register does not invent one. This path does not use
 /// `append_warn`.
 async fn append_register_audit(
     state: &AppState,
-    object_id: &str,
+    objects: &[NewObject],
     requester: Option<&str>,
-    bytes: i64,
 ) -> Result<(), IngestApiError> {
     let Some(audit) = state.residency_audit.as_ref() else {
         return Ok(());
     };
-    if let Err(err) = audit
-        .append(
-            "data_uploaded",
-            Some(object_id),
+    let events: Vec<_> = objects
+        .iter()
+        .map(|o| ferrum_core::AuditEvent {
+            event_type: "data_uploaded",
+            object_id: Some(&o.id),
             requester,
-            None,
-            false,
-            Some(bytes),
-        )
-        .await
-    {
-        if let Err(delete_err) = state.repo.delete_object(object_id).await {
-            tracing::error!(
-                object_id,
-                error = %delete_err,
-                "residency audit append failed and the object row could not be removed"
-            );
+            destination: None,
+            data_left_node: false,
+            bytes_transferred: Some(o.request.size),
+        })
+        .collect();
+    if let Err(err) = audit.append_all(&events).await {
+        for object in objects {
+            if let Err(delete_err) = state.repo.delete_object(&object.id).await {
+                tracing::error!(
+                    object_id = %object.id,
+                    error = %delete_err,
+                    "residency audit append failed and the object row could not be removed"
+                );
+            }
         }
         return Err(IngestApiError::internal(format!(
             "residency audit append failed: {err}"

@@ -10,6 +10,7 @@
 use ferrum_core::error::{FerrumError, Result};
 use ferrum_core::pool::FerrumPool;
 use ferrum_core::timefmt::{parse_rfc3339, WireTime};
+use ferrum_core::AuditEvent;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use sqlx::Connection;
@@ -198,53 +199,47 @@ impl ResidencyAuditLog {
         bytes_transferred: Option<i64>,
     ) -> Result<i64> {
         let _guard = self.write_lock.lock().await;
-        self.append_locked(
+        self.append_locked(&[AuditEvent {
             event_type,
-            drs_id,
+            object_id: drs_id,
             requester,
             destination,
             data_left_node,
             bytes_transferred,
-        )
+        }])
         .await
     }
 
-    async fn append_locked(
-        &self,
-        event_type: &str,
-        drs_id: Option<&str>,
-        requester: Option<&str>,
-        destination: Option<&str>,
-        data_left_node: bool,
-        bytes_transferred: Option<i64>,
-    ) -> Result<i64> {
-        let stored = stored_requester(requester);
-        let requester = stored.as_deref();
+    /// Append the events of one request in their order: all of them, or none.
+    ///
+    /// Every entry carries the hash of the one before it, so writers queue. A batch queues once
+    /// and commits once. One entry at a time, that wait for the disk was what limited
+    /// `POST /api/v1/ingest/register` to about 250 files per second.
+    pub async fn append_all(&self, events: &[AuditEvent<'_>]) -> Result<()> {
+        if events.is_empty() {
+            return Ok(());
+        }
+        let _guard = self.write_lock.lock().await;
+        self.append_locked(events).await.map(|_| ())
+    }
+
+    /// Returns the id of the last entry. `events` is not empty, and the caller holds the lock.
+    async fn append_locked(&self, events: &[AuditEvent<'_>]) -> Result<i64> {
+        let requesters: Vec<Option<String>> = events
+            .iter()
+            .map(|e| stored_requester(e.requester))
+            .collect();
+        let events: Vec<AuditEvent<'_>> = events
+            .iter()
+            .zip(&requesters)
+            .map(|(e, r)| AuditEvent {
+                requester: r.as_deref(),
+                ..*e
+            })
+            .collect();
         match &self.pool {
-            FerrumPool::Sqlite(pool) => {
-                append_sqlite(
-                    pool,
-                    event_type,
-                    drs_id,
-                    requester,
-                    destination,
-                    data_left_node,
-                    bytes_transferred,
-                )
-                .await
-            }
-            FerrumPool::Postgres(pool) => {
-                append_postgres(
-                    pool,
-                    event_type,
-                    drs_id,
-                    requester,
-                    destination,
-                    data_left_node,
-                    bytes_transferred,
-                )
-                .await
-            }
+            FerrumPool::Sqlite(pool) => append_sqlite(pool, &events).await,
+            FerrumPool::Postgres(pool) => append_postgres(pool, &events).await,
         }
     }
 
@@ -474,14 +469,14 @@ impl ResidencyAuditLog {
                 tx.commit().await?;
             }
         }
-        self.append_locked(
-            "residency_archived",
-            None,
-            None,
-            Some(&format!("archive:{archive_name} sha256:{archive_sha256}")),
-            false,
-            Some(cp.entry_count),
-        )
+        self.append_locked(&[AuditEvent {
+            event_type: "residency_archived",
+            object_id: None,
+            requester: None,
+            destination: Some(&format!("archive:{archive_name} sha256:{archive_sha256}")),
+            data_left_node: false,
+            bytes_transferred: Some(cp.entry_count),
+        }])
         .await?;
         drop(guard);
         Ok(Some(cp))
@@ -593,115 +588,97 @@ struct PreparedAudit {
     entry_hash: String,
 }
 
-fn prepare_audit(
-    prev_hash: String,
-    event_type: &str,
-    drs_id: Option<&str>,
-    requester: Option<&str>,
-    destination: Option<&str>,
-    data_left_node: bool,
-    bytes_transferred: Option<i64>,
-) -> PreparedAudit {
-    let timestamp = timestamp_for_hash(OffsetDateTime::now_utc());
-    let canonical = canonical_json(&CanonicalAuditFields {
-        timestamp: &timestamp,
-        event_type,
-        drs_id,
-        requester,
-        destination,
-        data_left_node,
-        bytes_transferred,
-        prev_hash: &prev_hash,
-    });
-    PreparedAudit {
-        timestamp,
-        entry_hash: sha256_hex(&canonical),
-        prev_hash,
-    }
+/// The rows for `events`, each with the hash of the one before it.
+fn prepare_audit(mut prev_hash: String, events: &[AuditEvent<'_>]) -> Vec<PreparedAudit> {
+    events
+        .iter()
+        .map(|e| {
+            let timestamp = timestamp_for_hash(OffsetDateTime::now_utc());
+            let entry_hash = sha256_hex(&canonical_json(&CanonicalAuditFields {
+                timestamp: &timestamp,
+                event_type: e.event_type,
+                drs_id: e.object_id,
+                requester: e.requester,
+                destination: e.destination,
+                data_left_node: e.data_left_node,
+                bytes_transferred: e.bytes_transferred,
+                prev_hash: &prev_hash,
+            }));
+            PreparedAudit {
+                timestamp,
+                prev_hash: std::mem::replace(&mut prev_hash, entry_hash.clone()),
+                entry_hash,
+            }
+        })
+        .collect()
 }
 
-async fn append_sqlite(
-    pool: &sqlx::SqlitePool,
-    event_type: &str,
-    drs_id: Option<&str>,
-    requester: Option<&str>,
-    destination: Option<&str>,
-    data_left_node: bool,
-    bytes_transferred: Option<i64>,
-) -> Result<i64> {
+const LAST_HASH_SQL: &str = "SELECT entry_hash FROM residency_audit ORDER BY id DESC LIMIT 1";
+
+async fn append_sqlite(pool: &sqlx::SqlitePool, events: &[AuditEvent<'_>]) -> Result<i64> {
     let mut conn = pool.acquire().await?;
     sqlx::query("PRAGMA busy_timeout = 8000")
         .execute(&mut *conn)
         .await?;
     let mut tx = conn.begin_with("BEGIN IMMEDIATE").await?;
-    let prev_hash: String =
-        sqlx::query_scalar("SELECT entry_hash FROM residency_audit ORDER BY id DESC LIMIT 1")
-            .fetch_optional(&mut *tx)
-            .await?
-            .unwrap_or_else(|| GENESIS_HASH.to_string());
-    let row = prepare_audit(
-        prev_hash,
-        event_type,
-        drs_id,
-        requester,
-        destination,
-        data_left_node,
-        bytes_transferred,
-    );
-    let id: i64 = sqlx::query_scalar(INSERT_SQL)
-        .bind(canonical_timestamp(&row.timestamp))
-        .bind(event_type)
-        .bind(drs_id)
-        .bind(requester)
-        .bind(destination)
-        .bind(data_left_node)
-        .bind(bytes_transferred)
-        .bind(&row.prev_hash)
-        .bind(&row.entry_hash)
-        .fetch_one(&mut *tx)
-        .await?;
+    let prev_hash: String = sqlx::query_scalar(LAST_HASH_SQL)
+        .fetch_optional(&mut *tx)
+        .await?
+        .unwrap_or_else(|| GENESIS_HASH.to_string());
+    let mut id = 0;
+    for (e, row) in events.iter().zip(prepare_audit(prev_hash, events)) {
+        id = sqlx::query_scalar(INSERT_SQL)
+            .bind(canonical_timestamp(&row.timestamp))
+            .bind(e.event_type)
+            .bind(e.object_id)
+            .bind(e.requester)
+            .bind(e.destination)
+            .bind(e.data_left_node)
+            .bind(e.bytes_transferred)
+            .bind(&row.prev_hash)
+            .bind(&row.entry_hash)
+            .fetch_one(&mut *tx)
+            .await?;
+    }
     tx.commit().await?;
     Ok(id)
 }
 
-async fn append_postgres(
-    pool: &sqlx::PgPool,
-    event_type: &str,
-    drs_id: Option<&str>,
-    requester: Option<&str>,
-    destination: Option<&str>,
-    data_left_node: bool,
-    bytes_transferred: Option<i64>,
-) -> Result<i64> {
+/// One statement for all rows. `ORDER BY` gives the ids in the order of the chain.
+const INSERT_MANY_SQL: &str = "WITH added AS (
+    INSERT INTO residency_audit
+    (timestamp, event_type, drs_id, requester, destination, data_left_node, bytes_transferred, prev_hash, entry_hash)
+    SELECT timestamp, event_type, drs_id, requester, destination, data_left_node, bytes_transferred, prev_hash, entry_hash
+    FROM UNNEST($1::timestamptz[], $2::text[], $3::text[], $4::text[], $5::text[], $6::bool[], $7::bigint[], $8::text[], $9::text[])
+        WITH ORDINALITY AS r (timestamp, event_type, drs_id, requester, destination, data_left_node, bytes_transferred, prev_hash, entry_hash, position)
+    ORDER BY position
+    RETURNING id)
+    SELECT MAX(id) FROM added";
+
+async fn append_postgres(pool: &sqlx::PgPool, events: &[AuditEvent<'_>]) -> Result<i64> {
     let mut tx = pool.begin().await?;
     sqlx::query("SELECT pg_advisory_xact_lock($1)")
         .bind(RESIDENCY_APPEND_LOCK)
         .execute(&mut *tx)
         .await?;
-    let prev_hash: String =
-        sqlx::query_scalar("SELECT entry_hash FROM residency_audit ORDER BY id DESC LIMIT 1")
-            .fetch_optional(&mut *tx)
-            .await?
-            .unwrap_or_else(|| GENESIS_HASH.to_string());
-    let row = prepare_audit(
-        prev_hash,
-        event_type,
-        drs_id,
-        requester,
-        destination,
-        data_left_node,
-        bytes_transferred,
-    );
-    let id: i64 = sqlx::query_scalar(INSERT_SQL)
-        .bind(row.timestamp)
-        .bind(event_type)
-        .bind(drs_id)
-        .bind(requester)
-        .bind(destination)
-        .bind(data_left_node)
-        .bind(bytes_transferred)
-        .bind(&row.prev_hash)
-        .bind(&row.entry_hash)
+    let prev_hash: String = sqlx::query_scalar(LAST_HASH_SQL)
+        .fetch_optional(&mut *tx)
+        .await?
+        .unwrap_or_else(|| GENESIS_HASH.to_string());
+    let rows = prepare_audit(prev_hash, events);
+    fn column<'a, S, T>(from: &'a [S], get: impl Fn(&'a S) -> T) -> Vec<T> {
+        from.iter().map(get).collect()
+    }
+    let id: i64 = sqlx::query_scalar(INSERT_MANY_SQL)
+        .bind(column(&rows, |r| r.timestamp))
+        .bind(column(events, |e| e.event_type))
+        .bind(column(events, |e| e.object_id))
+        .bind(column(events, |e| e.requester))
+        .bind(column(events, |e| e.destination))
+        .bind(column(events, |e| e.data_left_node))
+        .bind(column(events, |e| e.bytes_transferred))
+        .bind(column(&rows, |r| r.prev_hash.as_str()))
+        .bind(column(&rows, |r| r.entry_hash.as_str()))
         .fetch_one(&mut *tx)
         .await?;
     tx.commit().await?;
@@ -927,6 +904,10 @@ impl ferrum_core::AuditSink for ResidencyAuditLog {
         )
         .await
         .map(|_| ())
+    }
+
+    async fn append_all(&self, events: &[AuditEvent<'_>]) -> Result<()> {
+        ResidencyAuditLog::append_all(self, events).await
     }
 
     async fn append_warn(

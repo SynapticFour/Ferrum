@@ -66,6 +66,25 @@ async fn upload_is_an_ingest_node_upstream_of_its_object() {
         .edges
         .iter()
         .any(|e| e.edge_type.as_str() == "ingested" && e.from_id == rec.id));
+    // Many at once: every object gets its own node.
+    let batch: Vec<_> = ["obj-2", "obj-3"]
+        .map(|id| {
+            let by = Some(format!("for-{id}"));
+            let record = IngestRecord::new(IngestChannel::UrlRegister, by, None);
+            (id.to_string(), record)
+        })
+        .to_vec();
+    store.record_ingests(&batch).await.expect("many");
+    store.record_ingests(&[]).await.expect("none");
+    for (id, expected) in &batch {
+        let up = store.upstream(id, 1).await.expect("upstream");
+        let found = up
+            .nodes
+            .iter()
+            .any(|n| matches!(n, ProvenanceNode::Ingest(r) if r.id == expected.id && r.by == expected.by));
+        assert!(found, "ingest node of {id}");
+    }
+
     let cy = g.to_cytoscape_json().to_string();
     assert!(cy.contains("\"type\":\"ingest\""), "{cy}");
     assert!(g.to_mermaid().contains("usb_import by field-collector"));

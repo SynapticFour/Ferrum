@@ -240,6 +240,13 @@ jobs:
           HELIXTEST_DIR: ${{ github.workspace }}/helixtest-repo
           PROFILE_DATABASE_URL: postgresql://ferrum:ferrum@127.0.0.1:5432/ferrum_compute
         run: bash deploy/scripts/ci-profile.sh compute
+      # These skip themselves without a database, so the job `rust` never ran them.
+      - name: Residency log and provenance on Postgres
+        env:
+          FERRUM_TEST_DATABASE_URL: postgresql://ferrum:ferrum@127.0.0.1:5432/ferrum_tests
+        run: |
+          docker exec "${{ job.services.postgres.id }}" createdb -U ferrum ferrum_tests
+          cargo test --locked -p ferrum-audit -p ferrum-provenance
 
   # F5: edge -> hub sync between two gateways, through a proxy that cuts the link once.
   # Proves push with sample metadata, 409 without merge, resume from the byte the link

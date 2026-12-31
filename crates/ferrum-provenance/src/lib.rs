@@ -114,6 +114,39 @@ impl ProvenanceStore {
         .await
     }
 
+    /// [`Self::record_ingest`] for many objects, in one statement.
+    pub async fn record_ingests(&self, records: &[(String, IngestRecord)]) -> Result<()> {
+        if records.is_empty() {
+            return Ok(());
+        }
+        let metadata = records
+            .iter()
+            .map(|(_, r)| serde_json::to_value(r))
+            .collect::<std::result::Result<Vec<_>, _>>()
+            .map_err(|e| ferrum_core::FerrumError::ValidationError(e.to_string()))?;
+        let ids: Vec<String> = records
+            .iter()
+            .map(|_| ulid::Ulid::new().to_string())
+            .collect();
+        let from: Vec<&str> = records.iter().map(|(_, r)| r.id.as_str()).collect();
+        let to: Vec<&str> = records.iter().map(|(id, _)| id.as_str()).collect();
+        sqlx::query(
+            r#"INSERT INTO provenance_edges (id, from_type, from_id, to_type, to_id, edge_type, metadata)
+               SELECT id, $5, from_id, $6, to_id, $7, metadata
+               FROM UNNEST($1::text[], $2::text[], $3::text[], $4::jsonb[]) AS r (id, from_id, to_id, metadata)"#,
+        )
+        .bind(&ids)
+        .bind(&from)
+        .bind(&to)
+        .bind(&metadata)
+        .bind(NodeType::Ingest.as_str())
+        .bind(NodeType::DrsObject.as_str())
+        .bind(EdgeType::Ingested.as_str())
+        .execute(&self.pool)
+        .await?;
+        Ok(())
+    }
+
     /// Fetch edges and build graph with node details from DB (drs_objects, wes_runs).
     async fn edges_to_graph(
         pool: &PgPool,
@@ -352,6 +385,9 @@ impl ferrum_core::Provenance for ProvenanceStore {
 
     async fn record_ingest(&self, object_id: &str, record: &IngestRecord) -> Result<()> {
         ProvenanceStore::record_ingest(self, object_id, record).await
+    }
+    async fn record_ingests(&self, records: &[(String, IngestRecord)]) -> Result<()> {
+        ProvenanceStore::record_ingests(self, records).await
     }
     async fn upstream(&self, object_id: &str, max_depth: u32) -> Result<ProvenanceGraph> {
         ProvenanceStore::upstream(self, object_id, max_depth).await

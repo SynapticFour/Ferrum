@@ -6,12 +6,12 @@ use crate::types::{
     AccessUrl, ContentsObject, CreateObjectRequest, DrsObject, UpdateObjectRequest,
 };
 use base64::Engine;
+use ferrum_core::dialect::empty_json_array;
 use ferrum_core::timefmt::WireTime;
 use ferrum_core::{
     publish_staged_file, sql_alias_lookup, sql_ingest_job_failed, sql_ingest_job_succeeded,
-    sql_insert_access_method, sql_insert_drs_object, sql_list_bundle_contents_page,
-    sql_list_objects, sql_update_drs_object, stage_bytes_beside, stage_file_beside, AccessMethod,
-    AccessType, Checksum, DbDialect, FerrumPool,
+    sql_list_bundle_contents_page, sql_list_objects, sql_update_drs_object, stage_bytes_beside,
+    stage_file_beside, AccessMethod, AccessType, Checksum, DbDialect, FerrumPool,
 };
 use time::OffsetDateTime;
 
@@ -65,6 +65,18 @@ macro_rules! pool_transaction {
             }
         }
     }};
+}
+
+/// Rows in one INSERT. SQLite allows 32766 parameters in a statement, the widest one here has 13
+/// for each row.
+const OBJECTS_PER_INSERT: usize = 500;
+
+/// An object for [`DrsRepo::create_registered_objects`].
+pub struct NewObject {
+    pub id: String,
+    pub request: CreateObjectRequest,
+    /// The storage's version mark at this moment (see [`crate::unchanged`]).
+    pub version_mark: Option<String>,
 }
 
 pub struct DrsRepo {
@@ -915,56 +927,105 @@ impl DrsRepo {
         version_mark: Option<&str>,
     ) -> Result<String> {
         let id = optional_id.unwrap_or_else(|| ulid::Ulid::new().to_string());
-        let aliases = req
-            .aliases
-            .as_ref()
-            .map(|a| serde_json::to_value(a).unwrap_or(serde_json::Value::Array(vec![])));
+        self.create_registered_objects(
+            &[NewObject {
+                id: id.clone(),
+                request: req.clone(),
+                version_mark: version_mark.map(str::to_string),
+            }],
+            None,
+        )
+        .await?;
+        Ok(id)
+    }
+
+    /// Create all of `objects` in one transaction: every one of them, or none. `owner` is the
+    /// creator's subject and team, as in [`Self::set_owner`].
+    ///
+    /// The rows go in [`OBJECTS_PER_INSERT`] at a time. Registering an archive of millions of
+    /// files would otherwise spend its time on round trips and commits.
+    pub async fn create_registered_objects(
+        &self,
+        objects: &[NewObject],
+        owner: Option<(&str, Option<&str>)>,
+    ) -> Result<()> {
+        let (owner_sub, owner_team) = owner.map_or((None, None), |(sub, team)| (Some(sub), team));
+        let empty = empty_json_array(self.dialect);
         pool_transaction!(self, |tx| {
-            sqlx::query(sqlx::AssertSqlSafe(sql_insert_drs_object(self.dialect)))
-                .bind(&id)
-                .bind(&req.name)
-                .bind(&req.description)
-                .bind(&req.mime_type)
-                .bind(req.size)
-                .bind(&aliases)
-                .bind(req.workspace_id.as_deref())
-                .bind(req.ont_metrics.as_ref())
-                .bind(req.gisaid_metadata.as_ref())
-                .bind(req.metadata_ref.as_deref())
+            for part in objects.chunks(OBJECTS_PER_INSERT) {
+                sqlx::QueryBuilder::new(
+                    "INSERT INTO drs_objects (id, name, description, mime_type, size, is_bundle, aliases, workspace_id, ont_metrics, gisaid_metadata, metadata_ref, owner_sub, owner_team) ",
+                )
+                .push_values(part, |mut row, NewObject { id, request: r, .. }| {
+                    row.push_bind(id)
+                        .push_bind(&r.name)
+                        .push_bind(&r.description)
+                        .push_bind(&r.mime_type)
+                        .push_bind(r.size)
+                        .push_bind(false);
+                    match &r.aliases {
+                        Some(a) => row.push_bind(serde_json::json!(a)),
+                        None => row.push(empty),
+                    };
+                    row.push_bind(&r.workspace_id)
+                        .push_bind(&r.ont_metrics)
+                        .push_bind(&r.gisaid_metadata)
+                        .push_bind(&r.metadata_ref)
+                        .push_bind(owner_sub)
+                        .push_bind(owner_team);
+                })
+                .build()
                 .execute(&mut *tx)
                 .await?;
-            for c in &req.checksums {
-                sqlx::query(
-                    "INSERT INTO drs_checksums (object_id, type, checksum) VALUES ($1, $2, $3)",
+                let checksums: Vec<_> = part
+                    .iter()
+                    .flat_map(|o| o.request.checksums.iter().map(move |c| (&o.id, c)))
+                    .collect();
+                for some in checksums.chunks(OBJECTS_PER_INSERT) {
+                    sqlx::QueryBuilder::new(
+                        "INSERT INTO drs_checksums (object_id, type, checksum) ",
+                    )
+                    .push_values(some, |mut row, (id, c)| {
+                        row.push_bind(*id)
+                            .push_bind(&c.r#type)
+                            .push_bind(&c.checksum);
+                    })
+                    .build()
+                    .execute(&mut *tx)
+                    .await?;
+                }
+                sqlx::QueryBuilder::new(
+                    "INSERT INTO storage_references (object_id, storage_backend, storage_key, is_encrypted, crypt4gh_key_id, version_mark) ",
                 )
-                .bind(&id)
-                .bind(&c.r#type)
-                .bind(&c.checksum)
+                .push_values(part, |mut row, o| {
+                    row.push_bind(&o.id)
+                        .push_bind(&o.request.storage_backend)
+                        .push_bind(&o.request.storage_key)
+                        .push_bind(o.request.is_encrypted.unwrap_or(false))
+                        .push_bind(&o.request.crypt4gh_key_id)
+                        .push_bind(&o.version_mark);
+                })
+                .build()
+                .execute(&mut *tx)
+                .await?;
+                sqlx::QueryBuilder::new(
+                    "INSERT INTO drs_access_methods (object_id, type, access_id, access_url, headers) ",
+                )
+                .push_values(part, |mut row, NewObject { id, .. }| {
+                    let access_id = format!("access-{id}");
+                    let url = serde_json::json!({"url": format!("https://{}/ga4gh/drs/v1/objects/{id}/access/{access_id}", self.hostname)});
+                    row.push_bind(id)
+                        .push_bind("https")
+                        .push_bind(access_id)
+                        .push_bind(url)
+                        .push(empty);
+                })
+                .build()
                 .execute(&mut *tx)
                 .await?;
             }
-            sqlx::query(
-                "INSERT INTO storage_references (object_id, storage_backend, storage_key, is_encrypted, crypt4gh_key_id, version_mark) VALUES ($1, $2, $3, $4, $5, $6)",
-            )
-            .bind(&id)
-            .bind(&req.storage_backend)
-            .bind(&req.storage_key)
-            .bind(req.is_encrypted.unwrap_or(false))
-            .bind(req.crypt4gh_key_id.as_deref())
-            .bind(version_mark)
-            .execute(&mut *tx)
-            .await?;
-            let access_id = format!("access-{}", id);
-            let access_url_json = serde_json::json!({"url": format!("https://{}/ga4gh/drs/v1/objects/{}/access/{}", self.hostname, id, access_id)});
-            sqlx::query(sqlx::AssertSqlSafe(sql_insert_access_method(self.dialect)))
-                .bind(&id)
-                .bind(&access_id)
-                .bind(access_url_json)
-                .execute(&mut *tx)
-                .await?;
             Ok::<(), DrsError>(())
-        })?;
-        Ok(id)
+        })
     }
 
     /// Copy `src` beside the local key, commit the DRS row, then rename.

@@ -1,5 +1,22 @@
 ## [Unreleased]
 
+### Changed
+
+- **Registering many files is about 80 times faster.** `POST /api/v1/ingest/register` wrote every
+  file of a request on its own: the object, its owner, its line in the residency log and its node
+  in the provenance graph, each with a commit. The log is a chain, so all requests also queued for
+  it, one entry at a time. On a cloud server that gave about 250 files per second, however many
+  requests ran side by side. A request is now written in a few steps, whatever its size. One
+  million files of 1 kB, 1,000 in a request, 8 requests at a time, Postgres 16: 244 files per
+  second before, 20,600 after, measured on one machine whose disk was slowed down to the speed of
+  that server. The order of the log and its chain are the same as before. Requests with a single
+  file are as fast as they were. Object storage (S3) was not measured: Ferrum asks it about every
+  file first, which takes its own time.
+
+- **A request with a mistake registers nothing.** A file that is missing or has another size already
+  refused the whole request. Other mistakes, such as a key that is not allowed in the middle of the
+  list, left the files before it registered. Now nothing is written before every item was checked.
+
 ## [0.5.21] - 2026-12-30
 
 ### Fixed

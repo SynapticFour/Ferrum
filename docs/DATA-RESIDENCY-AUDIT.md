@@ -123,7 +123,7 @@ archive_dir = "/data/residency-archive"
 | DRS `/stream` | `data_downloaded` | true |
 | DRS `/stream` by the in-node compute reader (R1) | `compute_input_read` | false |
 | ONT multipart ingest | `data_uploaded` | false, when a residency log is configured and the insert succeeds. Uses `append_warn`: a failed insert is logged and the object can still be stored. That path is not fail-closed. |
-| `POST /api/v1/ingest/register` | `data_uploaded` | false. When a residency log is configured, uses `append`. A failed insert fails the request and the new object row is deleted. If that delete also fails, the request is still an error and the object may remain. There is no setting that makes register ignore the error. When no log is configured, no row is written. This path does not use `append_warn`. |
+| `POST /api/v1/ingest/register` | `data_uploaded` | false, one entry for each object. When a residency log is configured, uses `append_all`: the entries of a request go into the chain in one step, in the order of the request. A failed insert fails the request and the new object rows are deleted. If that delete also fails, the request is still an error and objects may remain. There is no setting that makes register ignore the error. When no log is configured, no row is written. This path does not use `append_warn`. |
 | ONT ingest with provenance | `collection_recorded` | false (`destination` holds JSON: collector, geo, metadata_ref). Uses `append_warn`. |
 | Beacon query | `beacon_query` | false |
 | Federation fan-out | `peer_query_sent` | false |
