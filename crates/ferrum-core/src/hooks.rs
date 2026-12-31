@@ -528,6 +528,17 @@ pub trait HubRewrap: Send + Sync {
 
 // --- Audit, power and Outbreak Mode (ADR-043 phase 3) ------------------------------------
 
+/// One line of the data-residency audit, see [`AuditSink::append_all`].
+#[derive(Debug, Clone, Copy)]
+pub struct AuditEvent<'a> {
+    pub event_type: &'a str,
+    pub object_id: Option<&'a str>,
+    pub requester: Option<&'a str>,
+    pub destination: Option<&'a str>,
+    pub data_left_node: bool,
+    pub bytes_transferred: Option<i64>,
+}
+
 /// Data-residency audit (ADR-032): DRS and Beacon record who read, uploaded or sent what.
 /// `ferrum-audit`'s `ResidencyAuditLog` implements it; without one nothing is recorded.
 #[async_trait]
@@ -543,6 +554,25 @@ pub trait AuditSink: Send + Sync {
         data_left_node: bool,
         bytes_transferred: Option<i64>,
     ) -> crate::Result<()>;
+
+    /// Append the events of one request, in their order, and report a failure.
+    ///
+    /// A log that every write has to queue for should write them in one step, all or none:
+    /// that is what makes registering many files fast. This default writes one after another.
+    async fn append_all(&self, events: &[AuditEvent<'_>]) -> crate::Result<()> {
+        for e in events {
+            self.append(
+                e.event_type,
+                e.object_id,
+                e.requester,
+                e.destination,
+                e.data_left_node,
+                e.bytes_transferred,
+            )
+            .await?;
+        }
+        Ok(())
+    }
 
     /// Append one event. Failures are logged by the sink, never returned to the caller.
     #[allow(clippy::too_many_arguments)]
@@ -651,6 +681,17 @@ pub trait Provenance: Send + Sync {
         _object_id: &str,
         _record: &crate::provenance::IngestRecord,
     ) -> crate::Result<()> {
+        Ok(())
+    }
+    /// [`Self::record_ingest`] for all objects of one request. This default records one after
+    /// another.
+    async fn record_ingests(
+        &self,
+        records: &[(String, crate::provenance::IngestRecord)],
+    ) -> crate::Result<()> {
+        for (object_id, record) in records {
+            self.record_ingest(object_id, record).await?;
+        }
         Ok(())
     }
     async fn upstream(

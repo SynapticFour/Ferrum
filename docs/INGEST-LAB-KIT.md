@@ -155,6 +155,17 @@ own working directory, so the bytes land once per run (see
 [WORKFLOWS.md](WORKFLOWS.md)). Measured 2026-12-28. For a large registered input that is the
 cost to plan for, and it is not avoided by registering instead of ingesting.
 
+### Many files
+
+Send many items in one request. A request is written in a few steps, whatever its size, and each
+step waits for the disk once. One million files of 1 kB on local storage, 1,000 in a request and 8
+requests at a time, took 49 seconds with Postgres 16 on a machine with 2 CPUs and a disk slowed down to the speed of a
+cloud server's (2026-12-31). With one file in a request the same machine managed about 240 per
+second, because every request waits for the disk.
+
+For object storage (S3) Ferrum asks the storage about every file first. How long that takes
+depends on the storage and was not measured.
+
 ### What a registered object is checked against
 
 A registered object is not copied, so its file can change afterwards. Ferrum compares two facts from the storage's metadata, without reading the content:
@@ -164,7 +175,7 @@ A registered object is not copied, so its file can change afterwards. Ferrum com
 | Size | from the request | a file that grew or shrank |
 | Modification time (disk) or ETag (S3) | at registration | a file that was written again, also with the same length |
 
-**At registration** every file of the batch is looked at first. A file that is not there, or has another size than the request says, refuses the whole batch with 400, and nothing of it is registered.
+**At registration** every item of the request is checked first. A file that is not there, or has another size than the request says, refuses the whole request with 400, and nothing of it is registered. The same holds for every other mistake in an item, such as a key that is not allowed.
 
 **When somebody reads** (`/stream`, a presigned link) a file that no longer fits is refused with 409. No byte of it is sent. **When a workflow is submitted** with such a file as a `drs://` input, the run is refused and the message says why.
 

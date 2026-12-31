@@ -247,23 +247,51 @@ pub async fn record_ingest(
     }
 }
 
-/// Record the creator of a new object: the caller's subject and the team a
-/// registered policy derives for them. Anonymous creates record nothing.
+/// [`record_ingest`] for all objects of one request.
+pub async fn record_ingests(
+    state: &AppState,
+    object_ids: &[String],
+    auth: Option<&AuthClaims>,
+    channel: ferrum_core::provenance::IngestChannel,
+) {
+    let Some(store) = state.provenance_store.as_ref() else {
+        return;
+    };
+    let by = auth.and_then(|c| c.sub()).map(str::to_string);
+    let team = auth.and_then(|c| state.access_policies.owner_team(c));
+    let records: Vec<_> = object_ids
+        .iter()
+        .map(|id| {
+            let record =
+                ferrum_core::provenance::IngestRecord::new(channel, by.clone(), team.clone());
+            (id.clone(), record)
+        })
+        .collect();
+    if let Err(e) = store.record_ingests(&records).await {
+        tracing::warn!(objects = object_ids.len(), error = %e, "provenance: ingest nodes not recorded");
+    }
+}
+
+/// Who owns what this caller creates: the subject, and the team a registered policy derives.
+/// Nobody for an anonymous caller.
+pub fn owner_of(state: &AppState, auth: Option<&AuthClaims>) -> Option<(String, Option<String>)> {
+    let claims = auth?;
+    let sub = claims.sub()?.to_string();
+    Some((sub, state.access_policies.owner_team(claims)))
+}
+
+/// Record the creator of a new object, see [`owner_of`]. Anonymous creates record nothing.
 pub async fn record_owner(
     state: &AppState,
     object_id: &str,
     auth: Option<&AuthClaims>,
 ) -> Result<()> {
-    let Some(claims) = auth else {
+    let Some((sub, team)) = owner_of(state, auth) else {
         return Ok(());
     };
-    let Some(sub) = claims.sub() else {
-        return Ok(());
-    };
-    let team = state.access_policies.owner_team(claims);
     state
         .repo
-        .set_owner(object_id, Some(sub), team.as_deref())
+        .set_owner(object_id, Some(&sub), team.as_deref())
         .await
 }
 /// How long a resolved workflow input stays valid. A run that queues behind others must

@@ -56,17 +56,16 @@ pub use dialect::{
     chromosomes_json, empty_json_array, now, sql_alias_lookup, sql_beacon_variant_count_coord,
     sql_beacon_variant_count_exact, sql_beacon_variant_exists_coord,
     sql_beacon_variant_exists_exact, sql_beacon_variant_match_ids, sql_ingest_job_failed,
-    sql_ingest_job_succeeded, sql_insert_access_method, sql_insert_drs_object,
-    sql_list_bundle_contents_page, sql_list_objects, sql_pathogen_count, sql_pathogen_exists,
-    sql_update_drs_object,
+    sql_ingest_job_succeeded, sql_list_bundle_contents_page, sql_list_objects, sql_pathogen_count,
+    sql_pathogen_exists, sql_update_drs_object,
 };
 pub use error::{FerrumError, Result};
 pub use health::{health_router, set_health_clock_config, set_health_data_path};
 pub use hooks::{
-    AccessDenied, AccessPolicies, AccessPolicy, AuditSink, BackgroundWork, BeaconFederation,
-    BeaconQueryParams, CatalogObject, CatalogStorageRef, CreateRequest, DeniedAccessSink,
-    DeniedReason, EmergencyAccess, FederatedBeaconAnswer, HubRewrap, ObjectAccess,
-    ObjectByteAccess, ObjectCatalog, ObjectCreated, ObjectEventHooks, ObjectEvents,
+    AccessDenied, AccessPolicies, AccessPolicy, AuditEvent, AuditSink, BackgroundWork,
+    BeaconFederation, BeaconQueryParams, CatalogObject, CatalogStorageRef, CreateRequest,
+    DeniedAccessSink, DeniedReason, EmergencyAccess, FederatedBeaconAnswer, HubRewrap,
+    ObjectAccess, ObjectByteAccess, ObjectCatalog, ObjectCreated, ObjectEventHooks, ObjectEvents,
     PlaintextOpener, Provenance, ReadRequest, RecipientIdentity, ReferenceLookup,
     ResolveInputError, ResolvedWorkflowInput, RunAccessPolicy, RunHooks, RunSubmission,
     RunSubmitAccess, RunSubmitHooks, RunWarning, WorkflowInputResolver,

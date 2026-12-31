@@ -31,23 +31,6 @@ pub fn sql_alias_lookup(d: DbDialect) -> &'static str {
     }
 }
 
-/// INSERT drs_objects with dialect-specific JSON default.
-pub fn sql_insert_drs_object(d: DbDialect) -> String {
-    let empty = empty_json_array(d);
-    let null_json = match d {
-        DbDialect::Postgres => "NULL::jsonb",
-        DbDialect::Sqlite => "NULL",
-    };
-    let is_bundle_false = match d {
-        DbDialect::Postgres => "FALSE",
-        DbDialect::Sqlite => "0",
-    };
-    format!(
-        "INSERT INTO drs_objects (id, name, description, version, mime_type, size, is_bundle, aliases, workspace_id, ont_metrics, gisaid_metadata, metadata_ref)
-         VALUES ($1, $2, $3, NULL, $4, $5, {is_bundle_false}, COALESCE($6, {empty}), $7, COALESCE($8, {null_json}), COALESCE($9, {null_json}), $10)"
-    )
-}
-
 /// Count pathogen annotations matching optional filters.
 ///
 /// Binds: `$1` organism (normalized; compared case-insensitively, stored `_` read as space), `$2` AMR gene, `$3` serotype,
@@ -200,14 +183,6 @@ pub fn sql_list_objects(d: DbDialect) -> String {
          ORDER BY created_time DESC LIMIT $4 OFFSET $5",
         min = null_bigint("2"),
         max = null_bigint("3"),
-    )
-}
-
-/// INSERT drs_access_methods with empty headers default.
-pub fn sql_insert_access_method(d: DbDialect) -> String {
-    let empty = empty_json_array(d);
-    format!(
-        "INSERT INTO drs_access_methods (object_id, type, access_id, access_url, headers) VALUES ($1, 'https', $2, $3, {empty})"
     )
 }
 
