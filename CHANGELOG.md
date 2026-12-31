@@ -1,5 +1,29 @@
 ## [Unreleased]
 
+### Added
+
+- **nf-core pipelines can read stored objects.** They name their data in a table of samples, and
+  Ferrum replaced `drs://` only in the parameters. It now does so in attached tables too, under the
+  same access check, and the objects appear in the run's origin graph. nf-core also refuses an
+  address that does not end in `.fastq.gz`. Links for tables and for Nextflow's parameters now end
+  in the object's file name, with the token before it. Other engines get the same links as before.
+  **Update HELIOS to 0.3.1 first:** older versions would write that token into their reports.
+
+- **A Nextflow run can choose its profile and the pipeline's version**, with `profile` and
+  `revision` in `workflow_engine_parameters`. Where `allowed_workflow_sources` is set, a revision has
+  to be on the list itself.
+
+### Fixed
+
+- **Parameters were dropped without a word** for Snakemake, and for Nextflow and CWL on Slurm. Such a
+  run computed on the workflow's defaults. They now get their parameters.
+
+- **The documentation named the engine settings `workflow_engine_params`**, which was ignored in a
+  JSON request. The standard's name is `workflow_engine_parameters`. Both work now, and settings that
+  never had an effect are gone from the page.
+
+- **A shutdown now waits for downloads with a file name in the address**, as it did for the others.
+
 ## [0.5.22] - 2026-12-31
 
 ### Added

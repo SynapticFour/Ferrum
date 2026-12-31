@@ -742,9 +742,13 @@ async fn ui_placeholder() -> &'static str {
     "UI not built. Add frontend to services/ui and rebuild."
 }
 
+/// Also with a file name, or a workflow's link, behind `/stream`. Those were not counted as
+/// running transfers, so a shutdown did not wait for them.
 fn is_drs_stream_path(path: &str) -> bool {
-    (path.starts_with("/api/v1/drs/objects/") && path.ends_with("/stream"))
-        || (path.starts_with("/objects/") && path.ends_with("/stream"))
+    let rest = path
+        .strip_prefix("/api/v1/drs/objects/")
+        .or_else(|| path.strip_prefix("/objects/"));
+    rest.and_then(|r| r.split('/').nth(1)) == Some("stream")
 }
 
 static EXTERNAL_SHUTDOWN_FLAG: std::sync::atomic::AtomicBool =
@@ -1140,4 +1144,23 @@ pub fn crate_migration_sets() -> Vec<ferrum_core::migrate::CrateMigrations> {
     #[cfg(feature = "workspaces")]
     sets.push(ferrum_workspaces::migrations());
     sets
+}
+
+#[cfg(test)]
+mod stream_path_tests {
+    #[test]
+    fn every_form_of_a_download_counts_as_one() {
+        for yes in ["stream", "stream/a.bam", "stream/fwi1.x.y/a.fastq.gz"] {
+            assert!(super::is_drs_stream_path(&format!(
+                "/api/v1/drs/objects/01A/{yes}"
+            )));
+        }
+        for no in [
+            "/api/v1/drs/objects/stream",
+            "/api/v1/drs/objects/01A/provenance",
+            "/x/stream",
+        ] {
+            assert!(!super::is_drs_stream_path(no), "{no}");
+        }
+    }
 }

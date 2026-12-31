@@ -313,7 +313,12 @@ struct RunRequestJson {
     workflow_url: String,
     #[serde(default)]
     workflow_params: serde_json::Value,
-    #[serde(default, rename = "workflow_engine_parameters")]
+    // The second name stood in Ferrum's own documentation until v0.5.22.
+    #[serde(
+        default,
+        rename = "workflow_engine_parameters",
+        alias = "workflow_engine_params"
+    )]
     workflow_engine_params: serde_json::Value,
     #[serde(default)]
     tags: serde_json::Value,
@@ -533,6 +538,22 @@ pub async fn post_runs(
                 "workflow_url not in allowed_workflow_sources".into(),
             ));
         }
+        // A revision is another workflow: GitHub serves the commits of a fork under the address
+        // of the original. So the list has to name it, as `<workflow_url>@<revision>`.
+        if let Some(revision) = ["revision", "-r"]
+            .iter()
+            .find_map(|n| workflow_engine_params.get(n))
+        {
+            let named = format!(
+                "{url_trim}@{}",
+                revision.as_str().unwrap_or_default().trim()
+            );
+            if !app.allowed_workflow_sources.contains(&named) {
+                return Err(WesError::Validation(format!(
+                    "{named} is not in allowed_workflow_sources; a revision has to be listed itself"
+                )));
+            }
+        }
         crate::run_manager::refuse_engine_config(&attachments)?;
     }
 
@@ -588,6 +609,15 @@ pub async fn post_runs(
         }));
     }
 
+    let is_nextflow = matches!(
+        workflow_type.trim().to_ascii_lowercase().as_str(),
+        "nextflow" | "nxf" | "nfl"
+    );
+    if is_nextflow {
+        // Refused here, before a run exists.
+        crate::executors::nextflow::run_options(&workflow_engine_params)?;
+    }
+
     let disposition = crate::helixtest_ferrum::classify_trs_workflow(
         &workflow_url,
         &workflow_type,
@@ -639,9 +669,12 @@ pub async fn post_runs(
     }
 
     if let Some(ref store) = app.provenance_store {
-        for object_id in
-            crate::provenance_helpers::extract_drs_object_ids_from_json(&workflow_params)
-        {
+        // Parameters and attached tables alike: both name what the run reads.
+        let named = serde_json::json!([
+            &workflow_params,
+            crate::drs_inputs::drs_uris_in_tables(&attachments)
+        ]);
+        for object_id in crate::provenance_helpers::extract_drs_object_ids_from_json(&named) {
             let _ = store.record_wes_input(&run_id, &object_id).await;
         }
     }
@@ -649,16 +682,18 @@ pub async fn post_runs(
     // ADR-047: turn each drs:// input into a URL the engine opens itself. This must come
     // AFTER the provenance scan above -- that scan reads the drs:// ids, and once they
     // are replaced there is nothing left for it to find.
-    let workflow_params = match crate::drs_inputs::resolve_params(
+    let (workflow_params, attachments) = match crate::drs_inputs::resolve_inputs(
         app.workflow_input_resolver.as_ref(),
         &workflow_params,
+        attachments,
         &run_id,
         auth.as_ref().map(|e| &e.0),
         app.workflow_input_link_base.as_deref(),
+        is_nextflow,
     )
     .await
     {
-        Ok(params) => params,
+        Ok(inputs) => inputs,
         Err(failures) => {
             // Refuse the run. Before this existed the drs:// reached the engine unchanged
             // and the run failed inside it with a message about a file name, which is a
