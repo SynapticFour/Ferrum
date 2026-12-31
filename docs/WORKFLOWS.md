@@ -136,7 +136,7 @@ set. An unencrypted object in a bucket then goes through Ferrum instead of strai
 because a presigned address ends in its signature.
 
 A log or a report that removes only the part behind the question mark would show this token. HELIOS
-does it right from 0.3.1 on.
+does it right from 0.4.0 on.
 
 Attachments reach engines that Ferrum starts itself, not tasks on a TES.
 
@@ -189,7 +189,8 @@ Use `location: "drs://host/ga4gh/drs/v1/objects/{id}"` in workflow params. WES r
 
 ### Engine
 
-Ferrum uses **cwltool**. It takes no engine parameters.
+Ferrum uses **cwltool**. It takes no engine parameters. The
+[official conformance tests](../tools/cwl-over-wes/README.md) can be run through WES.
 
 ---
 
@@ -217,6 +218,11 @@ curl -X POST "https://ferrum.example.com/ga4gh/wes/v1/runs" \
 every other engine (ADR-047), so a WDL workflow reads stored objects directly. Until
 2026-12-28 they reached the engine unchanged and neither could open them; that is fixed, and
 `docs/WORKFLOWS.md` describes what the engine receives.
+
+**Cromwell started by Ferrum gives every fetched file a number for a name** (seen with 91), whatever
+the address looks like. A task that looks for `.fastq.gz` or `.bam` in the name then fails. miniwdl
+keeps the names. So does Cromwell where the file is hard-linked instead of fetched, see
+`drs.workflow_input_local_roots` above.
 
 ---
 

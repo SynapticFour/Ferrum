@@ -1,0 +1,130 @@
+# The official CWL v1.2 conformance tests, with cwltool alone and through Ferrum's WES: once with input
+# files on disk, once with inputs behind an address, which for Ferrum are Crypt4GH objects in DRS. See tools/cwl-over-wes/README.md.
+
+name: CWL conformance (through WES)
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - ".github/workflows/cwl-conformance.yml"
+      - "tools/cwl-over-wes/**"
+      - "crates/ferrum-wes/src/executors/cwltool.rs"
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  CWL_TESTS_TAG: v1.2.1
+  CWL_TESTS_COMMIT: ae6899d159b5d62411f5f16d797f1d8e2176c5ba
+  CWLTOOL_VERSION: "3.3.20261216133330"
+  CWLTEST_VERSION: "2.7.20261106145043"
+
+jobs:
+  cwl:
+    name: CWL v1.2 conformance
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    services:
+      postgres:
+        image: public.ecr.aws/docker/library/postgres:16-alpine
+        env:
+          POSTGRES_USER: ferrum
+          POSTGRES_PASSWORD: only-for-this-job
+          POSTGRES_DB: ferrum
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U ferrum" --health-interval 5s --health-retries 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: ./.github/actions/rust-deps
+
+      - name: Build the gateway
+        run: cargo build --locked --release -p ferrum-gateway
+
+      - name: Install cwltool and cwltest
+        run: |
+          python3 -m venv "$RUNNER_TEMP/cwl"
+          "$RUNNER_TEMP/cwl/bin/pip" install -q "cwltool==$CWLTOOL_VERSION" "cwltest==$CWLTEST_VERSION"
+          echo "$RUNNER_TEMP/cwl/bin" >> "$GITHUB_PATH"
+
+      - name: Fetch the conformance tests
+        run: |
+          set -euo pipefail
+          git clone -q --depth 1 --branch "$CWL_TESTS_TAG" https://github.com/common-workflow-language/cwl-v1.2 "$RUNNER_TEMP/tests"
+          test "$(git -C "$RUNNER_TEMP/tests" rev-parse HEAD)" = "$CWL_TESTS_COMMIT"
+
+      - name: Start Ferrum
+        env:
+          FERRUM_AUTH__REQUIRE_AUTH: "false"
+          FERRUM_DATABASE__URL: postgres://ferrum:only-for-this-job@127.0.0.1:5432/ferrum
+          FERRUM_WES_EXECUTOR: local
+          FERRUM_PUBLIC_BASE_URL: http://127.0.0.1:8080
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/ferrum" "$RUNNER_TEMP/out"
+          cat > "$RUNNER_TEMP/ferrum/config.toml" <<EOF
+          bind = "127.0.0.1:8080"
+          [auth]
+          require_auth = false
+          [database]
+          driver = "postgres"
+          url = "$FERRUM_DATABASE__URL"
+          run_migrations = true
+          [storage]
+          backend = "local"
+          base_path = "$RUNNER_TEMP/ferrum/objects"
+          EOF
+          FERRUM_CONFIG="$RUNNER_TEMP/ferrum/config.toml" \
+          FERRUM_WES_WORK_DIR="$RUNNER_TEMP/ferrum/runs" \
+          FERRUM_DRS__WORKFLOW_INPUT_SECRET="$(openssl rand -hex 32)" \
+            nohup target/release/ferrum-gateway > "$RUNNER_TEMP/out/gateway.log" 2>&1 &
+          for _ in $(seq 60); do
+            curl -sf http://127.0.0.1:8080/health > /dev/null && exit 0
+            sleep 1
+          done
+          tail -50 "$RUNNER_TEMP/out/gateway.log"
+          exit 1
+
+      - name: Run the tests four times
+        env:
+          FERRUM_URL: http://127.0.0.1:8080
+        run: |
+          set -uo pipefail
+          runner="$GITHUB_WORKSPACE/tools/cwl-over-wes/ferrum-cwl-runner"
+          out="$RUNNER_TEMP/out"
+          cd "$RUNNER_TEMP/tests"
+          t() { cwltest --test conformance_tests.yaml -j 4 --timeout 600 --junit-xml "$out/$1.xml" --tool "$2" > "$out/$1.txt" 2>&1 || true; tail -1 "$out/$1.txt"; }
+          t alone cwltool
+          FERRUM_CWL_LOG="$out/through.log" t through "$runner"
+          # The same with inputs behind an address: a plain web server, then Ferrum with Crypt4GH.
+          python3 -m http.server -d / -b 127.0.0.1 8398 > /dev/null 2>&1 &
+          FERRUM_CWL_HTTP=http://127.0.0.1:8398 t web "$runner"
+          FERRUM_CWL_LOG="$out/drs.log" FERRUM_CWL_DRS=1 t drs "$runner"
+
+      - name: Compare
+        run: |
+          set -uo pipefail
+          out="$RUNNER_TEMP/out"
+          c() { python "$GITHUB_WORKSPACE/tools/cwl-over-wes/compare.py" "${@:3}" "$RUNNER_TEMP/tests/conformance_tests.yaml" "$out/$1" "$out/$2" "$out/$2.log"; }
+          {
+            echo "CWL v1.2 conformance tests $CWL_TESTS_TAG ($CWL_TESTS_COMMIT), cwltool $CWLTOOL_VERSION, Ferrum $(git rev-parse HEAD)"
+            echo; echo "## Input files as they lie on disk"; echo
+            c alone through || true
+            echo; echo "## Every input file behind an address: a plain web server, and Ferrum with Crypt4GH"; echo
+            c web drs --not-worse || true
+          } | tee "$out/RESULT.md"
+          cat "$out/RESULT.md" >> "$GITHUB_STEP_SUMMARY"
+          test "$(grep -c 'RESULT: PASS' "$out/RESULT.md")" = 2
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: cwl-conformance
+          path: ${{ runner.temp }}/out
+          retention-days: 90

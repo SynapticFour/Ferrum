@@ -173,6 +173,9 @@ pub struct ResolvedWorkflowInput {
     /// signature or a capability, and nf-core pipelines refuse an address that does not end in
     /// ".fastq.gz". None if the object has no name, or this node may not issue such a link.
     pub named_url: Option<String>,
+    /// The object's size, where the catalogue knows it. CWL workflows ask for it to choose memory
+    /// and disk, and cwltool does not know it for a file behind an address.
+    pub size: Option<u64>,
     /// RFC3339 expiry of `url`, when it has one.
     pub expires_at: Option<String>,
     /// Where the object's bytes are on this host, when an engine sharing this filesystem may

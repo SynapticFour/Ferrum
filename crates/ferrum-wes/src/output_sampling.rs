@@ -150,6 +150,7 @@ pub fn classify_output(rel_path: &str, file_name: &str) -> &'static str {
         || file_name == "Snakefile"
         || file_name == "inputs.json"
         || file_name == "params.json"
+        || file_name == "cromwell-metadata.json"
         || file_name == "state.json"
         || file_name.starts_with("MANIFEST-")
         || matches!(file_name, "CURRENT" | "LOCK" | "history")

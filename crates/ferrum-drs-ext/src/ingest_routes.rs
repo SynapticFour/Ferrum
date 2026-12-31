@@ -38,7 +38,7 @@ pub async fn ingest_file(
     let max_bytes = state.ingest.effective_max_upload_bytes();
     let (parsed, spooled) = parse_multipart_upload_spooled(&mut multipart, max_bytes).await?;
     let spooled = spooled
-        .filter(|f| f.size > 0)
+        .filter(|f| !parsed.nothing_sent(f.size))
         .ok_or_else(|| DrsError::Validation("no file in multipart".into()))?;
     let res = process_upload_from_spooled(
         state,

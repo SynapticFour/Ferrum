@@ -115,6 +115,13 @@ impl WdlEngine {
                 workflow,
                 "--inputs".into(),
                 inputs,
+                // Cromwell's version, its containers and the files each call read stand in no
+                // log. HELIOS reads them here.
+                "--metadata-output".into(),
+                work_dir
+                    .join("cromwell-metadata.json")
+                    .display()
+                    .to_string(),
             ],
             Self::Miniwdl => vec![
                 "miniwdl".into(),

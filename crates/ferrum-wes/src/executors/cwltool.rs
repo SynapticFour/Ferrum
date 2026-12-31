@@ -65,6 +65,12 @@ impl WorkflowExecutor for CwltoolExecutor {
         .stdout(std::process::Stdio::piped())
         .stderr(std::process::Stdio::piped())
         .kill_on_drop(true);
+        // cwltool fetches a file into the temporary folder and leaves it there. For an encrypted
+        // object that is its plaintext, in /tmp, for good. In the run's folder it goes with
+        // the run, and HELIOS can hash what the steps read.
+        let tmp = work_dir.join("tmp");
+        std::fs::create_dir_all(&tmp).map_err(crate::error::WesError::Io)?;
+        cmd.env("TMPDIR", &tmp).env("XDG_CACHE_HOME", &tmp);
         if params_file.exists() {
             cmd.arg(params_file);
         }

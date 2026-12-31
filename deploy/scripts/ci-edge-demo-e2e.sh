@@ -136,9 +136,11 @@ if [ "$complete" != "True" ] && [ "$complete" != "true" ]; then
 fi
 echo "ci-edge-demo-e2e: chunked upload OK"
 
-# Failed ingest job returns structured error body (encrypt without Crypt4GH keys)
-touch "$TMP/empty-fail.bin"
-fail_resp="$(curl -s -F "file=@${TMP}/empty-fail.bin;type=application/octet-stream" -F "encrypt=true" \
+# A refused upload answers with a structured error body: here the checksum does not fit. This used to
+# send an empty file and expected it to fail for want of a key, but an empty file was refused before.
+echo "not what was announced" > "$TMP/fail.bin"
+fail_resp="$(curl -s -F "file=@${TMP}/fail.bin;type=application/octet-stream" \
+  -F "expected_sha256=0000000000000000000000000000000000000000000000000000000000000000" \
   "${BASE}/api/v1/ingest/upload" || true)"
 fail_status="$(printf '%s' "$fail_resp" | python3 -c 'import json,sys; d=json.load(sys.stdin); print(d.get("status",""))' 2>/dev/null || echo "")"
 if [ "$fail_status" = "failed" ]; then
@@ -147,7 +149,7 @@ if [ "$fail_status" = "failed" ]; then
 elif printf '%s' "$fail_resp" | python3 -c 'import json,sys; d=json.load(sys.stdin); assert d.get("code")' 2>/dev/null; then
   echo "ci-edge-demo-e2e: ingest validation error JSON OK"
 else
-  echo "ci-edge-demo-e2e: expected failed job or validation error for encrypt=true, got: ${fail_resp}" >&2
+  echo "ci-edge-demo-e2e: expected failed job or validation error for a wrong checksum, got: ${fail_resp}" >&2
   exit 1
 fi
 

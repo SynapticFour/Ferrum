@@ -1,0 +1,179 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
+"""A CWL runner that lets Ferrum's WES run the workflow.
+
+It takes the same arguments as `cwltool`, so the official CWL conformance tests can be run through
+Ferrum: `cwltest --tool ferrum-cwl-runner ...`. See README.md next to this file.
+
+    ferrum-cwl-runner [--outdir DIR] [--quiet] WORKFLOW.cwl [INPUTS]
+
+FERRUM_URL       address of the gateway (default http://127.0.0.1:8080)
+FERRUM_TOKEN     access token, if the gateway wants one
+FERRUM_CWL_DRS   1: every local input file is stored in Ferrum first (encrypted, as uploads are by
+                 default) and the workflow gets `drs://` instead of the file
+FERRUM_CWL_HTTP  address of a web server that serves this machine's `/`. The runner then starts
+                 cwltool itself, without Ferrum, and gives it that address for every input file.
+                 This is the fair comparison for FERRUM_CWL_DRS: cwltool can do less with a file
+                 behind an address than with one on disk
+FERRUM_CWL_LOG   file that gets one line per run: exit code, run id, workflow
+"""
+
+import argparse
+import json
+import mimetypes
+import os
+import subprocess
+import sys
+import tempfile
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+import uuid
+from pathlib import Path
+
+BASE = os.environ.get("FERRUM_URL", "http://127.0.0.1:8080").rstrip("/")
+WES = f"{BASE}/ga4gh/wes/v1"
+END = {"COMPLETE", "EXECUTOR_ERROR", "SYSTEM_ERROR", "CANCELED", "PREEMPTED"}
+BROKEN = 70  # nothing was learned about the workflow; the log tells it from a workflow's failure
+
+
+class Broken(Exception):
+    """Ferrum could not be used."""
+
+
+def call(url, data=None, content_type="application/json"):
+    request = urllib.request.Request(url, data=data)
+    if data is not None:
+        request.add_header("Content-Type", content_type)
+    if token := os.environ.get("FERRUM_TOKEN"):
+        request.add_header("Authorization", f"Bearer {token}")
+    try:
+        with urllib.request.urlopen(request, timeout=600) as answer:
+            return answer.read()
+    except urllib.error.HTTPError as e:
+        raise Broken(f"{url} answered {e.code}: {e.read()[:500].decode(errors='replace')}") from e
+    except OSError as e:
+        raise Broken(f"{url}: {e}") from e
+
+
+def load(path):
+    text = path.read_text(encoding="utf-8")
+    try:
+        return json.loads(text)
+    except ValueError:
+        from ruamel.yaml import YAML  # comes with cwltool and cwltest
+
+        return YAML(typ="safe", pure=True).load(text) or {}
+
+
+def store(path, name):
+    """Upload a file and give back its drs:// address."""
+    boundary = uuid.uuid4().hex
+    kind = mimetypes.guess_type(name)[0] or "application/octet-stream"
+    head = (
+        f'--{boundary}\r\nContent-Disposition: form-data; name="file"; filename="{name}"\r\n'
+        f"Content-Type: {kind}\r\n\r\n"
+    ).encode()
+    body = head + path.read_bytes() + f"\r\n--{boundary}--\r\n".encode()
+    made = json.loads(
+        call(f"{BASE}/api/v1/drs/ingest/file", body, f"multipart/form-data; boundary={boundary}")
+    )
+    return json.loads(call(f"{BASE}/ga4gh/drs/v1/objects/{made['id']}"))["self_uri"]
+
+
+def by_address(file, _name):
+    return os.environ["FERRUM_CWL_HTTP"].rstrip("/") + urllib.parse.quote(str(file))
+
+
+def absolute(value, folder, send):
+    """Addresses in an input file are relative to that file. Ferrum does not know where it lies."""
+    if isinstance(value, list):
+        return [absolute(v, folder, send) for v in value]
+    if not isinstance(value, dict):
+        return value
+    out = {k: absolute(v, folder, send) for k, v in value.items()}
+    kind = value.get("class")
+    if kind not in ("File", "Directory"):
+        return out
+    where = out.pop("path", None)
+    if where is not None:
+        where = urllib.parse.quote(str(where))
+    where = out.get("location", where)
+    if where is None or urllib.parse.urlsplit(str(where)).scheme not in ("", "file"):
+        if where is not None:
+            out["location"] = where
+        return out
+    file = Path(folder, urllib.parse.unquote(urllib.parse.urlsplit(str(where)).path)).resolve()
+    out["location"] = file.as_uri()
+    if send and kind == "File" and file.is_file():
+        out.setdefault("basename", file.name)
+        out["location"] = send(file, out["basename"])
+    return out
+
+
+def without_ferrum(args, inputs):
+    with tempfile.NamedTemporaryFile("w", suffix=".json") as f:
+        json.dump(inputs, f, default=str)
+        f.flush()
+        words = ["cwltool", *(["--outdir", args.outdir] if args.outdir else []), *(["--quiet"] * args.quiet)]
+        return subprocess.run([*words, args.workflow, f.name]).returncode
+
+
+def run(args):
+    tool, _, part = args.workflow.partition("#")
+    url = tool if "://" in tool else Path(tool).resolve().as_uri()
+    http = os.environ.get("FERRUM_CWL_HTTP")
+    send = by_address if http else store if os.environ.get("FERRUM_CWL_DRS") == "1" else None
+    inputs = {}
+    if args.inputs:
+        file = Path(args.inputs)
+        inputs = absolute(load(file), file.resolve().parent, send)
+    if http:
+        return without_ferrum(args, inputs), "-"
+    request = {
+        "workflow_type": "CWL",
+        "workflow_type_version": "v1.2",
+        "workflow_url": url + (f"#{part}" if part else ""),
+        "workflow_params": inputs,
+    }
+    # `default=str`: YAML has dates, JSON has not.
+    run_id = json.loads(call(f"{WES}/runs", json.dumps(request, default=str).encode()))["run_id"]
+    while json.loads(call(f"{WES}/runs/{run_id}/status"))["state"] not in END:
+        time.sleep(0.5)
+    done = json.loads(call(f"{WES}/runs/{run_id}"))
+    log = done["run_log"]
+    code = log.get("exit_code")
+    if done["state"] == "COMPLETE":
+        code = 0
+        # What cwltool printed: the output object. Its files are in the run's folder, which this
+        # program has to be able to read.
+        print(call(f"{BASE}{log['stdout']}").decode())
+    elif not code:
+        raise Broken(f"run {run_id} ended as {done['state']} without an exit code")
+    if not args.quiet or code:
+        sys.stderr.write(call(f"{BASE}{log['stderr']}").decode(errors="replace"))
+    return code, run_id
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--outdir", help="used only with FERRUM_CWL_HTTP; else the results stay in the run's folder")
+    ap.add_argument("--quiet", action="store_true")
+    ap.add_argument("workflow")
+    ap.add_argument("inputs", nargs="?")
+    args = ap.parse_args()
+    run_id = "-"
+    try:
+        code, run_id = run(args)
+    except Broken as e:
+        print(f"ferrum-cwl-runner: {e}", file=sys.stderr)
+        code = BROKEN
+    if log := os.environ.get("FERRUM_CWL_LOG"):
+        with open(log, "a", encoding="utf-8") as f:
+            f.write(f"{code}\t{run_id}\t{args.workflow}\t{args.inputs or ''}\n")
+    return code
+
+
+if __name__ == "__main__":
+    sys.exit(main())

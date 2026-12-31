@@ -385,6 +385,7 @@ impl ferrum_core::WorkflowInputResolver for AppState {
         // plain segment, and without a size no link is made.
         let object_row = self.repo.get_object(&canonical, false).await.ok().flatten();
         let recorded_size = object_row.as_ref().map(|o| o.size).unwrap_or(0);
+        let size = object_row.as_ref().and_then(|o| u64::try_from(o.size).ok());
         let object_name = object_row.and_then(|o| o.name);
 
         let expires_at =
@@ -417,6 +418,8 @@ impl ferrum_core::WorkflowInputResolver for AppState {
             return Ok(ferrum_core::ResolvedWorkflowInput {
                 url: key,
                 named_url: None,
+                // Registration of an address may record 0 for "not known".
+                size: size.filter(|s| *s > 0),
                 // The registered URL carries no expiry of its own; this is the run's window,
                 // for provenance, not something the URL enforces.
                 expires_at: Some(expires_at.wire_rfc3339()),
@@ -503,6 +506,7 @@ impl ferrum_core::WorkflowInputResolver for AppState {
                     url,
                     // Without a secret there is no such link, and the bucket's still works.
                     named_url: node_link().ok().and_then(|(_, named)| named),
+                    size,
                     expires_at: Some(expires_at.wire_rfc3339()),
                     local_path,
                 });
@@ -517,6 +521,7 @@ impl ferrum_core::WorkflowInputResolver for AppState {
         Ok(ferrum_core::ResolvedWorkflowInput {
             url,
             named_url,
+            size,
             expires_at: Some(expires_at.wire_rfc3339()),
             local_path,
         })

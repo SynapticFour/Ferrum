@@ -669,9 +669,10 @@ pub async fn process_upload_from_parts(
         parsed.file_name.as_deref(),
     )
     .map(str::to_string);
+    let nothing = parsed.nothing_sent(parsed.data.len() as u64);
     let source_name = parsed.file_name.clone();
     let object_name = parsed.explicit_name.or(parsed.file_name);
-    if parsed.data.is_empty() {
+    if nothing {
         return Err(DrsError::Validation("no file in multipart".into()));
     }
     let max_bytes = state.ingest.effective_max_upload_bytes();
@@ -826,6 +827,14 @@ pub async fn process_upload_from_parts(
     })
 }
 
+impl ParsedMultipartUpload {
+    /// A browser sends an empty part without a file name when no file was chosen. An empty file
+    /// has a name, and pipelines write them all the time.
+    pub fn nothing_sent(&self, size: u64) -> bool {
+        size == 0 && self.file_name.as_deref().unwrap_or("").is_empty()
+    }
+}
+
 /// Streamed upload: file already spooled to disk (avoids buffering large multipart bodies in RAM).
 pub async fn process_upload_from_spooled(
     state: Arc<AppState>,
@@ -841,7 +850,7 @@ pub async fn process_upload_from_spooled(
         .storage
         .clone()
         .ok_or_else(|| DrsError::Validation("ingest not configured: no storage".into()))?;
-    if spool_size == 0 {
+    if parsed.nothing_sent(spool_size) {
         return Err(DrsError::Validation("no file in multipart".into()));
     }
     let max_bytes = state.ingest.effective_max_upload_bytes();

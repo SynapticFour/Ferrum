@@ -165,7 +165,13 @@ impl SlurmExecutor {
                 let inputs = Self::params_file(work_dir, "params.json", run)?
                     .map(|file| format!(" {file}"))
                     .unwrap_or_default();
-                format!("cwltool --outdir {outdir} {workflow}{inputs} 2>&1")
+                // See the cwltool executor: fetched files stay in the temporary folder.
+                let tmp = work_dir.join("tmp");
+                std::fs::create_dir_all(&tmp).map_err(WesError::Io)?;
+                let tmp = Self::posix_quote(&tmp.display().to_string())?;
+                format!(
+                    "TMPDIR={tmp} XDG_CACHE_HOME={tmp} cwltool --outdir {outdir} {workflow}{inputs} 2>&1"
+                )
             }
             "wdl" => Self::wdl_line(&super::wdl::WdlEngine::from_env()?, run, work_dir)?,
             "snakemake" => {

@@ -90,6 +90,7 @@ pub fn substitute(value: &Value, resolved: &std::collections::HashMap<String, St
 /// file (ADR-048) cannot stand. That one ends in the file's name if there is such a link.
 #[derive(Debug, Clone)]
 struct Opened {
+    size: Option<u64>,
     value: String,
     linked: bool,
     in_table: String,
@@ -164,6 +165,27 @@ fn substitute_in_table(text: &str, resolved: &std::collections::HashMap<String, 
     out
 }
 
+/// Give each CWL file object that names a stored object its size, unless the caller did.
+fn add_sizes(value: &mut Value, resolved: &std::collections::HashMap<String, Opened>) {
+    match value {
+        Value::Array(items) => items.iter_mut().for_each(|v| add_sizes(v, resolved)),
+        Value::Object(map) => {
+            map.values_mut().for_each(|v| add_sizes(v, resolved));
+            if map.get("class").and_then(Value::as_str) != Some("File") {
+                return;
+            }
+            let size = ["location", "path"]
+                .iter()
+                .find_map(|k| map.get(*k)?.as_str())
+                .and_then(|uri| resolved.get(uri)?.size);
+            if let Some(size) = size {
+                map.entry("size").or_insert_with(|| size.into());
+            }
+        }
+        _ => {}
+    }
+}
+
 /// Resolve every `drs://` in `params` and in the attached tables, and give back what an engine
 /// can run. One input that cannot be resolved refuses the whole run.
 ///
@@ -230,6 +252,7 @@ pub async fn resolve_inputs(
                 resolved.insert(
                     uri,
                     Opened {
+                        size: input.size,
                         linked: value != *address,
                         value,
                         in_table,
@@ -268,8 +291,10 @@ pub async fn resolve_inputs(
             None => a,
         })
         .collect();
+    let mut params = params.clone();
+    add_sizes(&mut params, &resolved);
     let values = resolved.into_iter().map(|(k, o)| (k, o.value)).collect();
-    Ok((substitute(params, &values), attachments))
+    Ok((substitute(&params, &values), attachments))
 }
 
 #[cfg(test)]
@@ -402,6 +427,7 @@ mod tests {
                     Ok(ferrum_core::ResolvedWorkflowInput {
                         local_path: None,
                         url: "https://x/a".into(),
+                        size: None,
                         named_url: None,
                         expires_at: None,
                     })
@@ -702,6 +728,7 @@ mod table_tests {
                 },
                 named_url: (id == "bucket")
                     .then(|| "https://n/objects/bucket/stream/TOKEN/bucket.fastq.gz".into()),
+                size: Some(42),
                 expires_at: None,
                 local_path: self.0.clone(),
             })
@@ -844,6 +871,27 @@ mod table_tests {
             assert_eq!(given.contains("X-Amz-Signature"), !nextflow, "{given}");
             assert_eq!(&files[0].data[..], format!("A,{with_name}\n").as_bytes());
         }
+    }
+
+    #[tokio::test]
+    async fn a_cwl_file_gets_the_size_that_the_catalogue_knows() {
+        let node: std::sync::Arc<dyn ferrum_core::WorkflowInputResolver> =
+            std::sync::Arc::new(Node(None));
+        let params = json!({
+            "f": {"class": "File", "location": "drs://n/a", "secondaryFiles":
+                [{"class": "File", "path": "drs://n/b"}]},
+            "own": {"class": "File", "location": "drs://n/c", "size": 7},
+            "other": {"class": "File", "location": "https://x/y"},
+            "text": "drs://n/a",
+        });
+        let (got, _) = resolve_inputs(Some(&node), &params, vec![], "r", None, None, false)
+            .await
+            .expect("resolves");
+        assert_eq!(got["f"]["size"], 42);
+        assert_eq!(got["f"]["secondaryFiles"][0]["size"], 42);
+        assert_eq!(got["own"]["size"], 7, "what the caller says stays");
+        assert!(got["other"].get("size").is_none());
+        assert!(got["text"].is_string());
     }
 
     #[test]
