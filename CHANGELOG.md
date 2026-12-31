@@ -1,5 +1,7 @@
 ## [Unreleased]
 
+## [0.5.22] - 2026-12-31
+
 ### Added
 
 - **A signed record of every run without a command.** HELIOS 0.3.0 has `helios ferrum-watch`, which
