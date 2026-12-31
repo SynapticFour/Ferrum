@@ -74,7 +74,7 @@ The graph needs PostgreSQL. A gateway that runs with PostgreSQL keeps it without
 
 ## A signed record of every run (HELIOS)
 
-[HELIOS](https://github.com/SynapticFour/HELIOS) is a separate program under the same licence. Its command `helios ferrum-watch` runs next to Ferrum, asks for finished runs over the standard WES API and writes one signed report for each, also for failed runs. The workflow is not changed and does not know about it, and nobody has to start a command per run. It needs HELIOS 0.3.0 or newer.
+[HELIOS](https://github.com/SynapticFour/HELIOS) is a separate program under the same licence. Its command `helios ferrum-watch` runs next to Ferrum, asks for finished runs over the standard WES API and writes one signed report for each, also for failed runs. The workflow is not changed and does not know about it, and nobody has to start a command per run. Use HELIOS 0.4.1 or newer. Older versions do not know the engine and the containers of CWL and Cromwell runs, and with Nextflow they would write the token of a link into the report.
 
 A report names the input files with their checksums, the workflow files with their source, the engine and its version, the containers with their digests, the parameters, the result files with their checksums, the exit code and the time. What could not be found out stands in the report as a gap. An input that differs from the checksum Ferrum has registered fails the report.
 
@@ -83,7 +83,7 @@ A report names the input files with their checksums, the workflow files with the
 Run it on Ferrum's machine, as a user that may read the run folders (`FERRUM_WES_WORK_DIR`), but not as Ferrum's own user, so that Ferrum cannot reach the signing key.
 
 ```bash
-pip install 'helios-audit>=0.3.0'
+pip install 'helios-audit>=0.4.1'
 export HELIOS_KEY_PASSPHRASE=...        # protects the key file
 helios key generate
 helios ferrum-watch --url http://127.0.0.1:8080 --runs-dir "$FERRUM_WES_WORK_DIR" --token-file /etc/helios/ferrum-token

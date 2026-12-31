@@ -7,11 +7,15 @@
   same access check, and the objects appear in the run's origin graph. nf-core also refuses an
   address that does not end in `.fastq.gz`. Links for tables and for Nextflow's parameters now end
   in the object's file name, with the token before it. Other engines get the same links as before.
-  **Update HELIOS to 0.4.0 first:** older versions would write that token into their reports.
+  **Update HELIOS to 0.4.1 first:** older versions would write that token into their reports.
 
 - **A Nextflow run can choose its profile and the pipeline's version**, with `profile` and
   `revision` in `workflow_engine_parameters`. Where `allowed_workflow_sources` is set, a revision has
   to be on the list itself.
+
+- **nf-core/viralrecon runs through Ferrum on GitHub**, unchanged, with its own small test data stored
+  encrypted, and is compared with Nextflow alone. Consensus sequences, variants and lineages are equal
+  byte by byte. HELIOS seals the run.
 
 - **The official CWL conformance tests run through Ferrum.** `tools/cwl-over-wes` lets `cwltest` use
   Ferrum's WES as if it were `cwltool`. A workflow on GitHub runs the 378 tests with cwltool alone,

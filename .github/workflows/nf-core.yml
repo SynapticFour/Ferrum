@@ -26,7 +26,7 @@ env:
   PIPELINE_TAG: "3.0.0"
   PIPELINE_COMMIT: 395079f1d24dce731ac22e03d7a5e71f110103fc
   TABLE: https://raw.githubusercontent.com/nf-core/test-datasets/viralrecon/samplesheet/v2.6/samplesheet_test_amplicon_illumina.csv
-  HELIOS_VERSION: "0.4.0"
+  HELIOS_VERSION: "0.4.1"
 
 jobs:
   viralrecon:
@@ -93,6 +93,8 @@ jobs:
           cp "$RUNNER_TEMP/keys/helios.pub" .
           "$helios" verify "helios-reports/$run.json" --keys .
           if grep -q 'fwi1\.' "helios-reports/$run.json"; then echo "::error::the record contains an input token"; exit 1; fi
+          # What the pipeline read has to be what Ferrum has registered.
+          jq -e '[.gaps[].what] | index("integrity") == null' "helios-reports/$run.json" > /dev/null
           {
             echo; echo "## Signed record"; echo
             jq -r '"\(.engine.name) \(.engine.version), \(.platform.name) \(.platform.version), \(.pipeline_name) at commit \(.workflow.commit)",
