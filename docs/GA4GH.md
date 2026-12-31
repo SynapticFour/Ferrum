@@ -267,7 +267,7 @@ The same router also serves Swagger UI at `/swagger-ui` and OpenAPI JSON at `/op
 
 `GET /individuals`, `GET /biosamples`, `GET /datasets` and single-entry paths are not mounted.
 
-The three access tiers (public, registered, controlled) are not implemented. The `beacon_datasets` table has no tier column (`id`, `name`, `description`, `assembly_id`, `created_at` only); `/configuration` therefore reports `PUBLIC` only.
+Each dataset has an access level: public, registered or controlled. An admin sets it with `PUT /api/v1/beacon/datasets/{id}/access`. `/configuration` lists the levels that the datasets of this node use, `PUBLIC` always among them.
 
 **Assemblies, chromosomes, and filters:** Coordinate queries accept human assemblies and human chromosomes only. The assembly whitelist is `GRCh37`, `GRCh38`, `hg19`, `hg38`, and `T2T-CHM13v2.0`. Chromosomes are `1`–`22`, `X`, `Y`, and `M` (stored with a `chr` prefix). Entry-type ids follow the default model (`genomicVariant`).
 

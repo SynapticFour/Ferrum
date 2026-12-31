@@ -1,0 +1,37 @@
+[Unit]
+Description=HELIOS: a signed record of every finished Ferrum run
+Documentation=https://github.com/SynapticFour/Ferrum/blob/main/docs/PROVENANCE.md
+After=network-online.target ferrum-gateway.service
+Wants=network-online.target
+
+# Before the first start:
+#   useradd --system --home /var/lib/helios --create-home helios
+#   usermod -aG ferrum helios        # to read the run folders
+#   HELIOS_KEY_PASSPHRASE=... in /etc/helios/env (root:helios, 0640)
+#   sudo -u helios sh -c 'set -a; . /etc/helios/env; HELIOS_KEY_DIR=/var/lib/helios/keys helios key generate'
+
+[Service]
+Type=simple
+User=helios
+Group=helios
+EnvironmentFile=/etc/helios/env
+Environment=FERRUM_URL=http://127.0.0.1:8080
+# The same folder as FERRUM_WES_WORK_DIR of the gateway. Without it failed runs lack details.
+Environment=FERRUM_RUNS_DIR=/var/lib/ferrum/wes-runs
+# With sign-in: a file with the access token. It is read again in every round.
+# Environment=FERRUM_TOKEN_FILE=/etc/helios/ferrum-token
+Environment=HELIOS_KEY_DIR=/var/lib/helios/keys
+Environment=HELIOS_AUDIT_DB=/var/lib/helios/helios.db
+Environment=HELIOS_EXPORT__OUTPUT_DIR=/var/lib/helios/reports
+WorkingDirectory=/var/lib/helios
+ExecStart=/usr/local/bin/helios ferrum-watch
+Restart=always
+RestartSec=30
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths=/var/lib/helios
+
+[Install]
+WantedBy=multi-user.target

@@ -68,7 +68,7 @@ These pages are technical orientation. They are not legal advice. The licence fi
 | [MII-MODULE-MAPPING.md](MII-MODULE-MAPPING.md) | Module mapping used by the MII checks. |
 | [REFERENCE-GENOMES.md](REFERENCE-GENOMES.md) | Reference genome registry. |
 | [DATA-RESIDENCY-AUDIT.md](DATA-RESIDENCY-AUDIT.md) | Fields of the residency audit chain. |
-| [PROVENANCE.md](PROVENANCE.md) | Provenance records and export. |
+| [PROVENANCE.md](PROVENANCE.md) | Where data came from, and a signed record of every run with HELIOS. |
 | [FERRUM-UI-AUTH.md](FERRUM-UI-AUTH.md) | What ferrum-ui expects from authentication. |
 | [PERFORMANCE-CRYPT4GH.md](PERFORMANCE-CRYPT4GH.md) | Plain and Crypt4GH stream timings recorded in this tree. |
 | [GOVERNANCE.md](GOVERNANCE.md) | Who maintains the tree. |

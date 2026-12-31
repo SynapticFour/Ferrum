@@ -1,0 +1,34 @@
+# Optional overlay: HELIOS writes a signed record of every finished run.
+# Usage: docker compose -f docker-compose.yml -f docker-compose.tes.yml -f docker-compose.helios.yml up -d
+#
+# HELIOS has its own volume with its own key. The gateway does not mount it, so it cannot sign.
+# Reports: docker compose cp helios:/var/lib/helios/reports ./helios-reports
+# What a record proves and what not: docs/PROVENANCE.md.
+
+services:
+  helios:
+    image: ghcr.io/synapticfour/helios:${HELIOS_VERSION:-0.3.0}
+    environment:
+      FERRUM_URL: http://ferrum-gateway:8080
+      FERRUM_RUNS_DIR: /wes-runs
+      # With sign-in: an access token. An administrator's token shows all runs.
+      FERRUM_TOKEN: ${HELIOS_FERRUM_TOKEN:-}
+      HELIOS_KEY_PASSPHRASE: ${HELIOS_KEY_PASSPHRASE:?Set HELIOS_KEY_PASSPHRASE, it protects the signing key}
+      HELIOS_KEY_DIR: /var/lib/helios/keys
+      HELIOS_AUDIT_DB: /var/lib/helios/helios.db
+      HELIOS_EXPORT__OUTPUT_DIR: /var/lib/helios/reports
+    command:
+      - sh
+      - -c
+      - "[ -f $$HELIOS_KEY_DIR/helios.key ] || helios key generate; exec helios ferrum-watch"
+    volumes:
+      - helios:/var/lib/helios
+      # The run folders, under the same path as in the gateway. Without them the record holds
+      # what the API says, and names the rest as gaps.
+      - ${FERRUM_WES_TES_WORK_HOST_PREFIX:-.wes-runs}:/wes-runs:ro
+    depends_on:
+      ferrum-gateway: { condition: service_healthy }
+    restart: unless-stopped
+
+volumes:
+  helios:

@@ -144,7 +144,14 @@ impl WesRepo {
         let s = state.as_str();
         sqlx::query(
             r#"UPDATE wes_runs SET state = $1,
-               start_time = CASE WHEN $1 = 'RUNNING' AND start_time IS NULL THEN NOW() ELSE start_time END,
+               start_time = CASE
+                   WHEN start_time IS NOT NULL THEN start_time
+                   WHEN $1 = 'RUNNING' THEN NOW()
+                   -- Over TES a short run can end before anyone saw it running. It did run (it
+                   -- has a folder), and it was handed over right after it was created.
+                   WHEN $1 IN ('COMPLETE', 'EXECUTOR_ERROR', 'SYSTEM_ERROR', 'CANCELED')
+                        AND work_dir IS NOT NULL THEN created_at
+               END,
                end_time = CASE WHEN $1 IN ('COMPLETE', 'EXECUTOR_ERROR', 'SYSTEM_ERROR', 'CANCELED') THEN NOW() ELSE end_time END
                WHERE run_id = $2"#,
         )

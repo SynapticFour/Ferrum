@@ -1,5 +1,36 @@
 ## [Unreleased]
 
+### Added
+
+- **A signed record of every run without a command.** HELIOS 0.3.0 has `helios ferrum-watch`, which
+  runs next to Ferrum and seals each finished run over the standard API. Here are the service file
+  (`deploy/systemd/helios-ferrum-watch.service`), a compose overlay
+  (`deploy/docker-compose.helios.yml`) and a page that says what such a record proves and what it
+  does not (`docs/PROVENANCE.md`).
+
+- **A warning when the secret key lies with the data.** Without a setting the Crypt4GH key is kept
+  inside the folder of the objects it opens. That protects a single copied file, not a stolen disk
+  or backup. The gateway now says so at every start and names the setting that changes it.
+
+### Fixed
+
+- **A node no longer offers a workflow type whose engine image it forbids.** With
+  `FERRUM_TES_ALLOWED_IMAGES` set and Cromwell not on it, `service-info` still listed WDL, and such
+  a run was accepted and then failed with 500. The type is now left out, the reason stands in
+  `ferrum_workflow_types_unavailable`, and a run is refused with 400 and that reason. The same
+  holds for CWL, Nextflow and Snakemake, and for engines that cannot hand their jobs to TES.
+
+- **`GET /ga4gh/beacon/v2/` was 404.** The root document only answered without the last slash. Both
+  work now, for every GA4GH service that has one.
+
+- **A run over TES always has a start time.** One that ended before anyone asked for its state had
+  only an end time. It now gets the time at which it was submitted.
+
+- **A run that is refused because of its input is marked as failed at once.** It stood in the list
+  as `QUEUED` for two minutes or more.
+
+- `docs/GA4GH.md` said that Beacon has no access levels. It has had them since v0.4.1.
+
 ### Changed
 
 - **Registering many files is about 80 times faster.** `POST /api/v1/ingest/register` wrote every

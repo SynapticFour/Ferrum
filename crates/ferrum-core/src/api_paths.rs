@@ -57,8 +57,16 @@ pub fn mount_service(
     routers: ServiceRouters,
 ) -> Router {
     let ServiceRouters { spec, ext, .. } = routers;
-    app.nest(ga4gh_prefix, with_prefixed_redirects(spec, ga4gh_prefix))
-        .nest(api_prefix, with_prefixed_redirects(ext, api_prefix))
+    // A nested "/" answers at the prefix without a trailing slash only. Clients also join a base
+    // URL and "/", so that address leads there too (Beacon's root was 404 until v0.5.21).
+    app.route(
+        &format!("{ga4gh_prefix}/"),
+        axum::routing::get(
+            move || async move { axum::response::Redirect::permanent(ga4gh_prefix) },
+        ),
+    )
+    .nest(ga4gh_prefix, with_prefixed_redirects(spec, ga4gh_prefix))
+    .nest(api_prefix, with_prefixed_redirects(ext, api_prefix))
 }
 
 /// Repair a redirect a nested router built without knowing where it is mounted.
@@ -152,6 +160,21 @@ mod tests {
         assert_eq!(
             call(&app, Method::GET, "/api/v1/x/service-info").await,
             StatusCode::NOT_FOUND
+        );
+    }
+
+    /// Beacon's framework has its root document at "/". Both spellings of the base lead to it.
+    #[tokio::test]
+    async fn the_root_document_answers_with_and_without_a_slash() {
+        let r = ServiceRouters::new(
+            Router::new().route("/", get(|| async { "root" })),
+            Router::new(),
+        );
+        let app = mount_service(Router::new(), "/ga4gh/x/v2", "/api/v1/x", r);
+        assert_eq!(call(&app, Method::GET, "/ga4gh/x/v2").await, StatusCode::OK);
+        assert_eq!(
+            location(&app, "/ga4gh/x/v2/").await.as_deref(),
+            Some("/ga4gh/x/v2")
         );
     }
 

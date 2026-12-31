@@ -19,6 +19,7 @@ Apache License, Version 2.0. The software is free under that licence. Paid are s
 | Workspace tests | `make prove` (`cargo test --workspace --all-targets`) in CI |
 | Demo HelixTest | Conformance workflow, **NON-PILOT**: auth off, TES noop, stubs on |
 | Docker TES | `test-tes` CI job / `make up-tes` — not the default demo |
+| Signed record per run | Not in Ferrum itself. HELIOS reads the finished run over the API and signs it. What a record proves and what not: [PROVENANCE.md](PROVENANCE.md#a-signed-record-of-every-run-helios) |
 | cargo-deny | `deny.toml` in CI |
 | SBOM | Generated on release (`cargo cyclonedx`); see [RELEASING.md](../RELEASING.md) |
 

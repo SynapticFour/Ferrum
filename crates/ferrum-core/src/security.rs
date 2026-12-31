@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //! OWASP security: event logging, path sanitization, resource authorization.
 
+pub mod image_allowlist;
+
 use crate::error::{FerrumError, Result};
 use async_trait::async_trait;
 use serde::Serialize;
