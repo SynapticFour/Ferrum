@@ -37,6 +37,14 @@
   JSON request. The standard's name is `workflow_engine_parameters`. Both work now, and settings that
   never had an effect are gone from the page.
 
+- **A run is COMPLETE only when its output is in the log files.** Ferrum looked at the engine's process
+  alone. A client that asked for stdout at once could get it without the last lines. For CWL that is
+  the result itself.
+
+- **One byte that is not UTF-8 no longer ends the engine's log.** Ferrum stopped reading there, and an
+  engine whose output nobody reads can be stopped by the operating system. Output is now kept byte
+  for byte.
+
 - **An empty file can be uploaded.** It was refused with "no file in multipart". Pipelines write them
   all the time: a list without hits, a marker, an error log.
 
