@@ -73,7 +73,7 @@ See [TESTING.md](../TESTING.md) and [TES-DOCKER-BACKEND.md](./TES-DOCKER-BACKEND
 
 1. Auf einem Online-Rechner: Release-Artefakt `ferrum-offline-<version>.tar.gz` laden und Prüfsumme mit `SHA256SUMS.txt` verifizieren.
 2. Bundle auf den Zielserver kopieren, entpacken, `./import.sh --bundle-dir .` ausführen.
-3. In `.env` **`FERRUM_VERSION`** auf dieselbe Version setzen wie im Bundle, dann `./install.sh --offline` ausführen.
+3. In `.env` **`FERRUM_VERSION`** auf dieselbe Version setzen wie im Bundle, dann `sh install.sh --offline` ausführen.
 
 **Ersten Start prüfen:** Browser oder `curl` → `http://<server>:8080/health` muss **200 OK** liefern. Weboberfläche: `http://<server>:8082`.
 
@@ -106,7 +106,7 @@ Ohne ga4gh-infra läuft Ferrum im Demo-Modus (Keycloak lokal, ohne Clearinghouse
 
 **Update:** Neue Version in `.env` (`FERRUM_VERSION`, z. B. `v0.2.1`) — **muss gesetzt sein**, sonst verweigert `./install.sh` den Start. Anschließend `./install.sh` oder `docker compose -f deploy/docker-compose.yml up -d`. Details: `docs/deployment/UPDATE-SOP.md`.
 
-**Update offline:** Neues Bundle in einen eigenen Ordner entpacken, die bisherige `.env` hineinkopieren und darin `FERRUM_VERSION` anpassen, dann `./import.sh --bundle-dir .` und `./install.sh --offline`. Die Daten liegen in Docker-Volumes und bleiben erhalten. Vorher Datenbank und Objektspeicher sichern.
+**Update offline:** Neues Bundle in einen eigenen Ordner entpacken, die bisherige `.env` hineinkopieren und darin `FERRUM_VERSION` anpassen, dann `./import.sh --bundle-dir .` und `sh install.sh --offline`. Die Daten liegen in Docker-Volumes und bleiben erhalten. Vorher Datenbank und Objektspeicher sichern.
 
 **Rollback (2 Schritte):** Vorherige `FERRUM_VERSION` in `.env` setzen → `./install.sh` (oder `docker compose … up -d`). Bei Fehlern vorheriges Offline-Bundle erneut importieren.
 

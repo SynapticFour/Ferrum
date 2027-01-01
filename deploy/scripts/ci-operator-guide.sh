@@ -103,7 +103,7 @@ bundle() { # bundle TAG: unpack, import, start, as in the handbook; each version
   ./import.sh --bundle-dir .
   cp deploy/.env.example .env
   sed -i "s|^FERRUM_VERSION=.*|FERRUM_VERSION=$1|" .env
-  ./install.sh --offline
+  sh install.sh --offline
 }
 
 handbook() {

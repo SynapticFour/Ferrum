@@ -1,5 +1,20 @@
 ## [Unreleased]
 
+### Fixed
+
+Found by following the operator guides on empty machines, which CI now does
+(`customer-guides.yml`, job "Operator guide").
+
+- **A list setting works as an environment variable.** `FERRUM_AUTH__TRUSTED_ISSUERS`, by which a
+  node accepts the brokers of other nodes, stopped the start with "expected a sequence", filled
+  in or empty. So did every other list, except two. They all take one text with commas now.
+- **The lean node starts.** Its example file set that variable to an empty text, and Caddy waited
+  for a health check that the image, which holds no shell, could not answer.
+  In `.env` the setting is now called `FERRUM_AUTH__TRUSTED_ISSUERS`, as everywhere else.
+- **The offline bundle installs as the handbook says.** `import.sh` looked for a folder that the
+  bundle does not have, and `install.sh` was not executable. With the bundles up to v0.5.26 use
+  `./import.sh --bundle-dir .` and `sh install.sh --offline`.
+
 ## [0.5.26] - 2027-01-01
 
 Found by following the guides as a new user on an empty account.

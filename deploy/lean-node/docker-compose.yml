@@ -44,7 +44,8 @@ services:
       FERRUM_AUTH__JWKS_URL: ${BROKER_JWKS_URL:?set BROKER_JWKS_URL}
       # N2: brokers of other nodes this one accepts, as issuer=jwks_url pairs. Empty is
       # fine for a node whose researchers all sign in at its own broker.
-      FERRUM_AUTH__TRUSTED_ISSUERS: ${TRUSTED_ISSUERS:-}
+      # No value here: it is taken from .env, and not set at all when .env has none.
+      FERRUM_AUTH__TRUSTED_ISSUERS:
       # Objects are Crypt4GH at rest. The key stays on this node's disk.
       FERRUM_ENCRYPTION__CRYPT4GH_KEY_DIR: /data/keys
       FERRUM_ENCRYPTION__CRYPT4GH_MASTER_KEY_ID: node

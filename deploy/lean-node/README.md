@@ -17,7 +17,7 @@ It exists for two situations:
 
 WES, TES, TRS, Passports, cohorts and workspaces are not in this image. A node that runs
 workflows or issues visas runs the full profile, `deploy/docker-compose.yml`. The lean node
-can **accept** visas from other brokers (see `TRUSTED_ISSUERS` below) — it just does not
+can **accept** visas from other brokers (see `FERRUM_AUTH__TRUSTED_ISSUERS` below) — it just does not
 mint them.
 
 Nor is it a cluster: one process, one disk. It is backed up by copying one volume, and it
@@ -54,7 +54,7 @@ curl -fsS https://$NODE_DOMAIN/ga4gh/drs/v1/service-info
 | `NODE_DOMAIN` | The name the node answers on, the name in its DRS ids, and the certificate Caddy fetches. Changing it later changes the ids. |
 | `NODE_NAME`, `NODE_JURISDICTION` | Who this node is in its own audit trail, and under whose law it holds data. They are written into every audit entry, so an auditor can tell this node's records from a partner's. |
 | `BROKER_ISSUER`, `BROKER_JWKS_URL` | The broker your researchers sign in at. The node verifies tokens against that JWKS and accepts nothing else unless you list more below. |
-| `TRUSTED_ISSUERS` | Brokers of other nodes this one accepts, as `issuer=jwks_url` pairs separated by commas. This is what makes the node a federation member rather than an island. Empty is the right value for a node whose researchers all sign in at its own broker. |
+| `FERRUM_AUTH__TRUSTED_ISSUERS` | Brokers of other nodes this one accepts, as `issuer=jwks_url` pairs separated by commas. This is what makes the node a federation member rather than an island. Leave it out for a node whose researchers all sign in at its own broker. |
 
 Two things are not optional and have no setting: objects are Crypt4GH-encrypted at rest
 with a key that stays on this node's disk, and an upload that is not what it claims to be
