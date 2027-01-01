@@ -58,12 +58,8 @@ services:
     cpus: ${LEAN_NODE_CPUS:-1.00}
     volumes:
       - node-data:/data
-    healthcheck:
-      test: ["CMD", "wget", "-q", "-O", "-", "http://localhost:8080/health"]
-      interval: 30s
-      timeout: 5s
-      retries: 5
-      start_period: 30s
+    # No healthcheck here: the image holds one program, and no shell or wget to ask with.
+    # From outside ask https://NODE_DOMAIN/health.
     logging: *logging
     networks: [lean]
 
@@ -80,9 +76,7 @@ services:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy-data:/data
       - caddy-config:/config
-    depends_on:
-      ferrum:
-        condition: service_healthy
+    depends_on: [ferrum]
     logging: *logging
     networks: [lean]
 

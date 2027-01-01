@@ -383,7 +383,7 @@ Outbreak Mode is **off by default** (`[outbreak] enabled = false`). When enabled
 
 1. Download the new binary from [Releases](https://github.com/SynapticFour/Ferrum/releases).
 2. Replace `/usr/local/bin/ferrum-gateway` (or your install path).
-3. Run migrations if needed: `ferrum migrate` (or restart with `run_migrations = true`).
+3. Nothing to do for the database: it is migrated at the start (`run_migrations = true`). Back it up first.
 4. Restart the service: `sudo systemctl restart ferrum-gateway`.
 
 Migrations are backward compatible within a major version. For major upgrades, check the release notes.

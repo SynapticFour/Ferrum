@@ -17,6 +17,8 @@ on:
       - "deploy/scripts/follow-guide.py"
       - "install.sh"
       - "demo/**"
+      - "deploy/lean-node/**"
+      - "deploy/scripts/ci-operator-guide.sh"
 
 permissions:
   contents: read
@@ -26,6 +28,33 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  operator:
+    name: Operator guide, ${{ matrix.guide }}
+    strategy:
+      fail-fast: false
+      matrix:
+        guide: [lean, eval, handbook]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+      - name: In the order of the guide, with an update from the release before
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GUIDE: ${{ matrix.guide }}
+        run: |
+          gh api "repos/SynapticFour/Ferrum/releases?per_page=30" --jq '.[].tag_name' |
+            grep -E '^v[0-9]+[.][0-9]+[.][0-9]+$' | sort -Vr >tags.txt
+          new="$(sed -n 1p tags.txt)"; old="$(sed -n 2p tags.txt)"
+          case "$GUIDE" in
+            lean) bash deploy/scripts/ci-operator-guide.sh lean "ghcr.io/synapticfour/ferrum:$old-edge" "ghcr.io/synapticfour/ferrum:$new-edge" ;;
+            eval) bash deploy/scripts/ci-operator-guide.sh eval ;;
+            handbook) bash deploy/scripts/ci-operator-guide.sh handbook "$old" "$new" ;;
+          esac
+      - name: Logs
+        if: failure()
+        run: df -h /; docker ps -a; docker ps -aq | while read -r c; do docker logs --tail 40 "$c" 2>&1 | sed "s/^/$c /"; done
+
   first-hour:
     name: First hour, ${{ matrix.way }} on ${{ matrix.os }}
     strategy:

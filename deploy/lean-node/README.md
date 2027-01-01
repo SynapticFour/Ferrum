@@ -32,12 +32,16 @@ $EDITOR .env
 docker compose up -d
 ```
 
+To try it on your own machine first, set `NODE_DOMAIN=localhost`: Caddy then signs its own
+certificate, and `curl` needs `-k`.
+
 Caddy fetches the certificate for `NODE_DOMAIN` by itself, so that name has to point at
 the machine and ports 80 and 443 have to reach it before the first start.
 
 Check it:
 
 ```sh
+. ./.env
 curl -fsS https://$NODE_DOMAIN/health
 curl -fsS https://$NODE_DOMAIN/ga4gh/drs/v1/service-info
 ```
@@ -124,6 +128,18 @@ not swallowed -- but it is a confusing thing to read if you did not expect it.)
 Signed visas are still not minted here: the ADS needs a visa-registry for those, which is
 the full stack. `GET /researchers/:id/signed-visas` refuses and says so. Decisions arrive
 over the API; a committee that wants a browser needs admin-ui, also the full stack.
+
+## Updating it
+
+Back it up (below), put the new image into `FERRUM_IMAGE` in `.env`, and start again:
+
+```sh
+docker compose pull
+docker compose up -d
+```
+
+The database is migrated at the start, and the data stays in its volume. To go back, put the
+old image in again; if that does not serve you, restore the backup.
 
 ## Backing it up
 

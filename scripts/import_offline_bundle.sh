@@ -1,7 +1,11 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+# A release bundle carries the images beside import.sh; an export of your own is a folder.
 BUNDLE_DIR="./offline-bundle"
+if [[ ! -d "${BUNDLE_DIR}" && -f ./checksums.sha256 ]]; then
+  BUNDLE_DIR="."
+fi
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
