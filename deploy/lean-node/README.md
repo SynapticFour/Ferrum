@@ -72,8 +72,8 @@ does not become a DRS object (`FERRUM_INGEST__CONTENT_CHECK=reject`).
 
 Two numbers, and they say different things.
 
-**Measured: 19 MB.** A node at rest and under light traffic (service-info, the DRS
-catalog, health) reaches a peak resident size of about 19 MB. That is not an estimate:
+**Measured: 23 MB.** A node at rest and under light traffic (service-info, the DRS
+catalog, health) reaches a peak resident size of about 23 MB. That is not an estimate:
 `check-memory.sh` starts a node the way the compose file starts it, puts requests through
 it, and reads the highest resident memory the kernel recorded for the process (`VmHWM`).
 The check fails above **128 MB**, which is tight enough to catch a regression.

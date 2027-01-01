@@ -13,12 +13,13 @@ step() { printf '\n== %s\n' "$*"; }
 ready() { for _ in $(seq 1 60); do curl -fsSk "$1" >/dev/null 2>&1 && return 0; sleep 2; done; fail "no answer at $1"; }
 status() { curl -sk -o /dev/null -w '%{http_code}' "$@"; }
 printf '>c\nACGTACGT\n' >"$work/probe.fasta"
+as() { [ -z "$1" ] || printf 'Authorization: Bearer %s' "$1"; } # an empty header is none to curl
 put() { # put BASE TOKEN: uploads, prints the id
-  curl -fsSk -H "Authorization: Bearer $2" -F file=@"$work/probe.fasta" "$1/api/v1/drs/ingest/file" |
+  curl -fsSk -H "$(as "$2")" -F file=@"$work/probe.fasta" "$1/api/v1/drs/ingest/file" |
     python3 -c 'import json,sys; print(json.load(sys.stdin)["id"])'
 }
 same() { # same BASE TOKEN ID
-  curl -fsSk -H "Authorization: Bearer $2" "$1/api/v1/drs/objects/$3/stream" |
+  curl -fsSk -H "$(as "$2")" "$1/api/v1/drs/objects/$3/stream" |
     cmp - "$work/probe.fasta" || fail "the file is not the same"
 }
 
@@ -120,12 +121,12 @@ handbook() {
   bundle "$1"
   curl -fsS "$base/health"; echo
   ready http://localhost:8082
-  id="$(put "$base" none)"
-  same "$base" none "$id"
+  id="$(put "$base" "")"
+  same "$base" "" "$id"
   step "update to $2"
   bundle "$2"
   docker ps | grep -F "ferrum-gateway:$2" || fail "it does not run $2"
-  same "$base" none "$id"
+  same "$base" "" "$id"
 }
 
 case "${1:-}" in
