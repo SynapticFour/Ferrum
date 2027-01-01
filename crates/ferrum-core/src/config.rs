@@ -1661,8 +1661,8 @@ fn default_ferrum_home() -> Option<PathBuf> {
 }
 
 /// Node key directory (ADR-041): `FERRUM_ENCRYPTION__CRYPT4GH_KEY_DIR`, then
-/// `[encryption].crypt4gh_key_dir`, then `<local objects root>/.crypt4gh-keys` when
-/// the object storage is local. S3-compatible storage has no default.
+/// `[encryption].crypt4gh_key_dir`, then [`default_key_dir`] when the object storage is
+/// local. S3-compatible storage has no default.
 ///
 /// `storage` must be the effective storage config (environment applied); the
 /// gateway passes its merged config, [`crypt4gh_key_dir`] applies the two
@@ -1686,7 +1686,65 @@ pub fn crypt4gh_key_dir_for(enc: &EncryptionConfig, storage: &StorageConfig) -> 
         return None;
     }
     let base = storage.base_path.as_deref().unwrap_or("./ferrum-blobs");
-    Some(PathBuf::from(base).join(".crypt4gh-keys"))
+    Some(default_key_dir(std::path::Path::new(base)))
+}
+
+/// Where the node key goes when nobody said so: beside the objects root, in `<root>-keys`.
+/// Who copies the objects folder then does not have the key.
+///
+/// It stays inside the root, in `.crypt4gh-keys`, where
+/// - a key already lies there (installations from before 0.5.24), or
+/// - the root is a mount of its own. The folder beside it would be on another file system,
+///   in a container one that is gone after the next start, and the objects with it, or
+/// - Ferrum may not create a folder beside it.
+pub fn default_key_dir(objects_root: &std::path::Path) -> PathBuf {
+    let inside = objects_root.join(".crypt4gh-keys");
+    if inside.exists() {
+        return inside;
+    }
+    let root = objects_root
+        .canonicalize()
+        .or_else(|_| std::path::absolute(objects_root))
+        .unwrap_or_else(|_| objects_root.to_path_buf());
+    let (Some(parent), Some(name)) = (root.parent(), root.file_name()) else {
+        return inside;
+    };
+    let mut beside_name = name.to_os_string();
+    beside_name.push("-keys");
+    let beside = parent.join(beside_name);
+    if beside.exists() || can_hold_the_key(parent, &root) {
+        beside
+    } else {
+        inside
+    }
+}
+
+/// Whether a folder beside `root` lasts as long as `root` and can be created. A parent that
+/// does not exist yet is judged by the folder it will be created in.
+#[cfg(unix)]
+fn can_hold_the_key(parent: &std::path::Path, root: &std::path::Path) -> bool {
+    use std::os::unix::fs::MetadataExt;
+    let Some(there) = parent.ancestors().find(|p| p.exists()) else {
+        return false;
+    };
+    let Ok(beside) = there.metadata() else {
+        return false;
+    };
+    let same_file_system = match root.metadata() {
+        Ok(objects) => objects.dev() == beside.dev(),
+        Err(_) => true,
+    };
+    same_file_system
+        && rustix::fs::access(
+            there,
+            rustix::fs::Access::WRITE_OK | rustix::fs::Access::EXEC_OK,
+        )
+        .is_ok()
+}
+
+#[cfg(not(unix))]
+fn can_hold_the_key(_parent: &std::path::Path, _root: &std::path::Path) -> bool {
+    false
 }
 
 /// Whether the secret key lies inside the folder of the objects it opens. Encryption at rest
@@ -1788,6 +1846,59 @@ mod key_place_tests {
         }
         storage.backend = "s3".into();
         assert!(!key_dir_is_with_the_data(&beside, &storage));
+        std::fs::remove_dir_all(&tmp).unwrap();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_new_key_goes_beside_the_objects_and_an_old_one_stays_where_it_is() {
+        let tmp = std::env::temp_dir().join(format!("ferrum-key-default-{}", std::process::id()));
+        let root = tmp.join("objects");
+        std::fs::create_dir_all(&tmp).unwrap();
+        let tmp = tmp.canonicalize().unwrap();
+        let beside = tmp.join("objects-keys");
+        // Before the first start the objects root does not exist. The answer is the same after it.
+        assert_eq!(default_key_dir(&root), beside);
+        std::fs::create_dir_all(&root).unwrap();
+        assert_eq!(default_key_dir(&root), beside);
+        // A path with a slash at its end, or several folders still to be created.
+        assert_eq!(default_key_dir(&tmp.join("objects/")), beside);
+        assert_eq!(
+            default_key_dir(&tmp.join("a/b/objects")),
+            tmp.join("a/b/objects-keys")
+        );
+        // An installation that already has its key keeps it, also when both folders exist.
+        let inside = root.join(".crypt4gh-keys");
+        std::fs::create_dir_all(&inside).unwrap();
+        std::fs::create_dir_all(&beside).unwrap();
+        assert_eq!(default_key_dir(&root), inside);
+        std::fs::remove_dir_all(&tmp).unwrap();
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_mounted_objects_root_keeps_its_key_inside() {
+        // /dev/shm is a file system of its own, as a volume in a container is.
+        let shm = std::path::Path::new("/dev/shm");
+        if !shm.is_dir() || shm.join(".crypt4gh-keys").exists() {
+            return;
+        }
+        assert_eq!(default_key_dir(shm), shm.join(".crypt4gh-keys"));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_parent_that_cannot_be_written_keeps_the_key_inside() {
+        use std::os::unix::fs::PermissionsExt;
+        let tmp = std::env::temp_dir().join(format!("ferrum-key-locked-{}", std::process::id()));
+        let root = tmp.join("objects");
+        std::fs::create_dir_all(&root).unwrap();
+        std::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(0o555)).unwrap();
+        // root may write everywhere, so there is nothing to see as root.
+        if std::fs::create_dir(tmp.join("probe")).is_err() {
+            assert_eq!(default_key_dir(&root), root.join(".crypt4gh-keys"));
+        }
+        std::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(0o755)).unwrap();
         std::fs::remove_dir_all(&tmp).unwrap();
     }
 }

@@ -1,5 +1,16 @@
 ## [Unreleased]
 
+### Changed
+
+- **A new installation keeps the encryption key beside the objects, not among them.** With local
+  storage and no key folder configured, the key pair is now created in `<objects root>-keys`. Until
+  now it lay in `<objects root>/.crypt4gh-keys`, so a copy of the objects folder held the key too.
+  **Nothing changes for existing installations:** a key that lies in the old place is used there.
+  The old place also stays in use where the objects root is a mount of its own, such as a container
+  volume, because a folder beside it would be lost with the container. **If you back up the objects
+  folder of a new installation, back up the key folder too, in another place.** Without the key the
+  objects cannot be read.
+
 ## [0.5.23] - 2027-01-01
 
 ### Added

@@ -169,7 +169,7 @@ if "$FERRUM_CLI" sync export --output "$TMP/refused.tar.gz" 2>"$TMP/export.err";
   echo "ci-field-sync-e2e: export of encrypted objects without the hub key must fail" >&2; exit 1
 fi
 grep -q "hub's public key" "$TMP/export.err"
-FERRUM_SYNC__HUB_PUBLIC_KEY="$TMP/hub/objects/.crypt4gh-keys/node.pub" \
+FERRUM_SYNC__HUB_PUBLIC_KEY="$TMP/hub/objects-keys/node.pub" \
   "$FERRUM_CLI" sync export --output "$EXPORT"
 test -s "$EXPORT"
 python3 - "$TMP" "$EXPORT" <<'PY'

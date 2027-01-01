@@ -38,6 +38,12 @@ pub fn backup_create(
         output.display(),
         manifest.includes_objects
     );
+    if let Some(dir) = &manifest.key_not_included {
+        eprintln!(
+            "The encryption key is NOT in this backup. It lies in {}. Copy that folder to another place: without it nobody can read the encrypted files again.",
+            dir.display()
+        );
+    }
     Ok(())
 }
 

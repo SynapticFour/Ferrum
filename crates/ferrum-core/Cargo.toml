@@ -46,6 +46,7 @@ sha2 = "0.10"
 hex = "0.4"
 tempfile = "3"
 libc = "0.2"
+rustix = { version = "1", features = ["fs"] }
 # Git pin (not a sibling path) so `cargo metadata` / default builds work without cloning ga4gh-infra.
 # Enable with `--features clearinghouse` (gateway: `external-auth`).
 # Keep in sync with VERSIONS.lock GA4GH_INFRA_REF / deploy Dockerfile ARG defaults.
