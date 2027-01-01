@@ -19,8 +19,8 @@ pip install helios-audit
 ./tools/check-records.sh      # from the root of this repository
 ```
 
-There are 44 records (`*.json`), each next to the public key it was signed with (`helios.pub`). HELIOS
-0.3.0 wrote them while the runs finished, without a command for each run. Change one character in a
+There are 45 records (`*.json`), each next to the public key it was signed with (`helios.pub`). HELIOS
+wrote them (0.3.0, and 0.4.1 for nf-core) from the finished runs, without a command for each run. Change one character in a
 record and the check fails.
 
 - A valid signature shows that the record was not changed after signing. It does not show that the

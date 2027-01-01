@@ -1,7 +1,8 @@
 # nf-core/viralrecon 3.0.0 through Ferrum: PASS
 
 - Date: 2027-01-01, Ferrum tag v0.5.23 (f2470058), HELIOS 0.4.1
-- [Run on GitHub](https://github.com/SynapticFour/Ferrum/actions/runs/53115791658), with the signed record and its key as a download for 90 days
+- [Run on GitHub](https://github.com/SynapticFour/Ferrum/actions/runs/53115791658)
+- Signed record: [encrypted-samples.json](encrypted-samples.json), key [helios.pub](helios.pub). Nextflow names its 32 containers without a digest, so the record has none and says so as a failed check
 - Repeat it: [the workflow](../../../../.github/workflows/nf-core.yml), [the program](../../../../tools/nf-core-over-wes/README.md)
 
 4 sample files stored in Ferrum with Crypt4GH, named as `drs://` in the sample table. The pipeline is unchanged. Compared with Nextflow alone.

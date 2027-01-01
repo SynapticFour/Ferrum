@@ -1,7 +1,8 @@
 # CWL v1.2.1 conformance tests through Ferrum: PASS
 
 - Date: 2027-01-01, Ferrum tag v0.5.23 (f2470058)
-- [Run on GitHub](https://github.com/SynapticFour/Ferrum/actions/runs/53115789585), with all single results as a download for 90 days
+- [Run on GitHub](https://github.com/SynapticFour/Ferrum/actions/runs/53115789585)
+- Every single result, as `cwltest` wrote it: [single-results.tar.gz](single-results.tar.gz). `alone` and `web` are cwltool by itself, `through` and `drs` are Ferrum. Access tokens of the finished test machine are masked
 - Repeat it: [the workflow](../../../../.github/workflows/cwl-conformance.yml), [the program](../../../../tools/cwl-over-wes/README.md)
 
 ## Input files as they lie on disk
