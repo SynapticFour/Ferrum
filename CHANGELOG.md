@@ -11,6 +11,20 @@
   folder of a new installation, back up the key folder too, in another place.** Without the key the
   objects cannot be read.
 
+### Fixed
+
+- **`security.allowed_origins` now works for the APIs, and every answer carries the security
+  headers.** Both covered only `/health` and unknown paths. So a web page on an address you had
+  allowed could still not read from Ferrum, and answers from the APIs came without
+  `Content-Security-Policy`, `X-Frame-Options` and the others. No page on an address you had not
+  allowed could read anything. With this, the genome viewer igv.js shows regions of an encrypted
+  BAM file straight from Ferrum: [docs/HTSGET.md](docs/HTSGET.md).
+- **htsget tickets name the caller's sign-in for the data addresses.** Clients send with each
+  address what the ticket names, and nothing more. So a signed-in person got the ticket, but a 401
+  for protected data. Such tickets are sent with `Cache-Control: no-store`.
+- **An uploaded HTML report opens in a sandbox** (`/objects/{id}/view`). Its scripts run, but they
+  reach neither Ferrum nor the session of the person who opens it.
+
 ## [0.5.23] - 2027-01-01
 
 ### Added

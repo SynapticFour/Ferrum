@@ -638,6 +638,15 @@ pub async fn get_object_view(
             "Content-Type",
             HeaderValue::from_static("text/html; charset=utf-8"),
         )
+        // Somebody uploaded this page. `sandbox` gives it an address of its own, so its
+        // scripts (reports need theirs) reach neither Ferrum nor a signed-in session.
+        .header(
+            "Content-Security-Policy",
+            HeaderValue::from_static(
+                "sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline'; \
+                 style-src 'unsafe-inline'; img-src data:; font-src data:",
+            ),
+        )
         .body(axum::body::Body::from(body))
         .map_err(|e| DrsError::Other(e.into()))?;
     Ok(res)

@@ -443,3 +443,66 @@ async fn test_laptop_mode_drs_list_objects() {
         .expect("list");
     assert!(resp.status().is_success());
 }
+
+/// Until 2027-01-01 both covered /health and unknown paths only, so `allowed_origins` had no
+/// effect on any API and a genome viewer on another address could not read.
+#[tokio::test]
+async fn security_headers_and_cors_cover_the_apis() {
+    let dir = TempDir::new().unwrap();
+    let objects_dir = dir.path().join("objects");
+    std::fs::create_dir_all(&objects_dir).unwrap();
+    let storage = SqliteStorage::connect_path(&dir.path().join("ferrum.db"))
+        .await
+        .expect("sqlite connect");
+    storage.migrate().await.expect("migrate");
+    let mut cfg = edge_config(&dir);
+    // With sign-in on: the preflight has no token, and the 401 must carry the CORS header.
+    cfg.auth.require_auth = true;
+    cfg.security = Some(ferrum_core::config::SecurityConfig {
+        allowed_origins: Some(vec!["https://portal.example".into()]),
+        allow_credentials: None,
+    });
+    let addr = spawn_edge_gateway(&cfg, storage.pool().clone(), &objects_dir).await;
+    let client = reqwest::Client::new();
+    let url = format!("http://{addr}/ga4gh/drs/v1/objects/none");
+
+    let allowed = client
+        .get(&url)
+        .header("Origin", "https://portal.example")
+        .send()
+        .await
+        .unwrap();
+    let h = allowed.headers();
+    assert_eq!(h["access-control-allow-origin"], "https://portal.example");
+    assert_eq!(h["x-frame-options"], "DENY");
+    assert_eq!(h["x-content-type-options"], "nosniff");
+    assert!(h.contains_key("content-security-policy"));
+
+    let other = client
+        .get(&url)
+        .header("Origin", "https://elsewhere.example")
+        .send()
+        .await
+        .unwrap();
+    assert!(!other.headers().contains_key("access-control-allow-origin"));
+
+    let preflight = client
+        .request(reqwest::Method::OPTIONS, &url)
+        .header("Origin", "https://portal.example")
+        .header("Access-Control-Request-Method", "GET")
+        .header(
+            "Access-Control-Request-Headers",
+            "authorization,cache-control,range",
+        )
+        .send()
+        .await
+        .unwrap();
+    assert!(preflight.status().is_success(), "{}", preflight.status());
+    let headers = preflight.headers()["access-control-allow-headers"]
+        .to_str()
+        .unwrap()
+        .to_ascii_lowercase();
+    for name in ["authorization", "cache-control", "range"] {
+        assert!(headers.contains(name), "{name} missing in {headers}");
+    }
+}
