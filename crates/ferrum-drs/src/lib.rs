@@ -3,6 +3,7 @@
 
 pub mod access;
 pub mod access_url;
+pub mod anonymous_read;
 pub mod catalog;
 pub mod checkpoint;
 pub mod content_check;

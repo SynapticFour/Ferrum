@@ -1,6 +1,33 @@
 ## [Unreleased]
 
+### Security
+
+Found on 2027-01-01 by asking every read address of a new node without signing in. All three were in
+v0.5.23 and earlier. **Update if other people can reach your node.**
+
+- **Beacon: a `controlled` or `registered` dataset answered variant queries of everyone.** The level
+  was checked for pathogen queries only. Who knew a position could ask whether that human variant is
+  in the dataset. Variant queries now answer 401 or 403. Datasets that are `public`, which was the
+  default, are not affected: check yours with `GET /api/v1/beacon/datasets`.
+- **An uploaded VCF file went into a public Beacon dataset**, also on a node with sign-in on. On a
+  new node such a dataset is now `controlled` until an administrator opens it. Existing datasets keep
+  their level. `ferrum beacon-index` without `--access-level` now creates a `controlled` dataset, as
+  its documentation said.
+- **The origin graph of an object named files without asking who the caller is**
+  (`/objects/{id}/provenance` and `/api/v1/wes/provenance/graph`), if the caller knew the object's
+  id. Both now ask the same questions as the object and the run, and leave out other files the caller
+  may not see. The list of recent uploads (`/api/v1/ingest/jobs`) needs a sign-in as well.
+
 ### Changed
+
+- **A new node shows nothing to callers who are not signed in.** Until now, a file that belonged to
+  no dataset and no workspace could be listed and read by everyone who reached the node, also with
+  `require_auth = true`. The new setting `auth.anonymous_read` (`none`, `metadata`, `all`) decides
+  this. Unset, a new node with sign-in on answers `none`.
+  **Existing nodes stay as they are** and log a warning at every start. Set
+  `FERRUM_AUTH__ANONYMOUS_READ=none` to close yours. The shipped `pilot.toml` and `production.toml`
+  now contain `none`. `require_passport_for_bytes` still works. See
+  [docs/GA4GH.md](docs/GA4GH.md) and ADR-049.
 
 - **A new installation keeps the encryption key beside the objects, not among them.** With local
   storage and no key folder configured, the key pair is now created in `<objects root>-keys`. Until
@@ -19,6 +46,7 @@
   `Content-Security-Policy`, `X-Frame-Options` and the others. No page on an address you had not
   allowed could read anything. With this, the genome viewer igv.js shows regions of an encrypted
   BAM file straight from Ferrum: [docs/HTSGET.md](docs/HTSGET.md).
+- **Addresses for administrators answer 401 instead of 500** to callers who are not signed in.
 - **htsget tickets name the caller's sign-in for the data addresses.** Clients send with each
   address what the ticket names, and nothing more. So a signed-in person got the ticket, but a 401
   for protected data. Such tickets are sent with `Cache-Control: no-store`.

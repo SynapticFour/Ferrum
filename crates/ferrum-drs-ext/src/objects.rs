@@ -316,6 +316,7 @@ pub async fn list_objects(
     // (dataset and workspace binding, Outbreak Mode, consent, …). `offset` and
     // `limit` count visible objects, so pages stay full.
     let claims = auth.as_ref().map(|e| &e.0);
+    ferrum_drs::access::check_may_list(&state, claims)?;
     let mut visible = Vec::new();
     let mut skipped = 0usize;
     let mut raw_offset = 0u32;
@@ -395,13 +396,22 @@ pub async fn get_object_provenance(
         .resolve_id_or_uri(&object_id)
         .await?
         .ok_or_else(|| DrsError::NotFound(format!("object not found: {}", object_id)))?;
+    let claims = auth.as_ref().map(|e| &e.0);
+    // Until v0.5.23 the graph, with file names, was given to anyone who knew the id.
+    check_object_metadata_access(&state, &canonical, claims, None).await?;
     let depth = q.depth.unwrap_or(10).clamp(1, 20);
     let mut graph = match q.direction.as_str() {
         "downstream" => store.downstream(&canonical, depth).await?,
         "both" => store.both(&canonical, depth).await?,
         _ => store.upstream(&canonical, depth).await?,
     };
-    let claims = auth.as_ref().map(|e| &e.0);
+    let mut hidden = std::collections::HashSet::new();
+    for id in graph.object_ids() {
+        if !ferrum_drs::access::is_object_visible(&state, &id, claims).await? {
+            hidden.insert(id);
+        }
+    }
+    graph.remove_objects(&hidden);
     graph.redact_people(
         claims.and_then(|c| c.sub()),
         claims.is_some_and(|c| c.is_admin()),

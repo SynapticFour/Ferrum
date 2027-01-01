@@ -31,6 +31,7 @@ echo "Running database migrations..."
 MIGRATIONS_DIR="${MIGRATIONS_DIR:-/migrations}"
 SHARED_MIGRATIONS_DIR="${SHARED_MIGRATIONS_DIR:-/shared-migrations}"
 AUDIT_MIGRATIONS_DIR="${AUDIT_MIGRATIONS_DIR:-/audit-migrations}"
+DRS_MIGRATIONS_DIR="${DRS_MIGRATIONS_DIR:-/drs-migrations}"
 PGHOST="${POSTGRES_HOST:-postgres}"
 PGPORT="${POSTGRES_PORT:-5432}"
 PGUSER="${POSTGRES_USER:-ferrum}"
@@ -135,7 +136,7 @@ bootstrap_migration_journal
 # on an existing database its columns are genuinely missing and must be applied, not
 # marked done. Its statements carry IF NOT EXISTS, so applying twice is harmless.
 for f in $(ls -1 "$MIGRATIONS_DIR"/*.up.sql "$SHARED_MIGRATIONS_DIR"/*.up.sql \
-                 "$AUDIT_MIGRATIONS_DIR"/*.up.sql 2>/dev/null | sort); do
+                 "$AUDIT_MIGRATIONS_DIR"/*.up.sql "$DRS_MIGRATIONS_DIR"/*.up.sql 2>/dev/null | sort); do
   [ -f "$f" ] || continue
   version="$(migration_version "$f")"
   filename="$(basename "$f")"

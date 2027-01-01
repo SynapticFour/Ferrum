@@ -5,11 +5,11 @@ use axum::http::StatusCode;
 use axum::{
     extract::{Path, State},
     routing::{get, post},
-    Extension, Json, Router,
+    Json, Router,
 };
 use ferrum_access::is_workspace_editor_or_owner;
 use ferrum_beacon::repo::BeaconRepo;
-use ferrum_core::{AuthClaims, FerrumConfig, FerrumPool};
+use ferrum_core::{FerrumConfig, FerrumPool};
 use ferrum_drs::repo::DrsRepo;
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
@@ -129,7 +129,13 @@ async fn index_beacon_for_publish(
     };
 
     if beacon
-        .ensure_dataset(ads_dataset_id, display_name, description, "unknown")
+        .ensure_dataset(
+            ads_dataset_id,
+            display_name,
+            description,
+            "unknown",
+            ferrum_beacon::repo::AccessLevel::Public,
+        )
         .await
         .is_err()
     {
@@ -199,6 +205,7 @@ pub async fn index_variants_for_publish(
             name.as_deref().unwrap_or(object_id),
             None,
             "GRCh38",
+            ferrum_beacon::repo::AccessLevel::Public,
         )
         .await
         .is_err()
@@ -281,7 +288,7 @@ fn spawn_vcf_index_job(
 
 async fn publish_dataset(
     State(state): State<Arc<PublishState>>,
-    Extension(auth): Extension<AuthClaims>,
+    crate::SignedIn(auth): crate::SignedIn,
     Json(body): Json<PublishDatasetRequest>,
 ) -> Result<Json<PublishDatasetResponse>, (StatusCode, String)> {
     if body.duo_codes.is_empty() {

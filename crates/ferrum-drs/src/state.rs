@@ -53,6 +53,7 @@ impl AppState {
             background_gate: None,
             ingest_require_auth: false,
             require_passport_for_bytes: false,
+            require_sign_in_for_metadata: false,
             public_base_url: None,
             workflow_input_secret: None,
             workflow_input_local_roots: Vec::new(),
@@ -95,6 +96,9 @@ pub struct AppState {
     pub ingest_require_auth: bool,
     /// When true, `/stream` and `/access/*` require a Passport even for unbound objects (ADR-030).
     pub require_passport_for_bytes: bool,
+    /// When true, names and details of unbound objects need a sign-in as well (ADR-049).
+    /// Only together with `require_passport_for_bytes`.
+    pub require_sign_in_for_metadata: bool,
     /// Base URL this node is reached at from outside, without a trailing slash
     /// (`FERRUM_PUBLIC_BASE_URL`, else `https://<drs hostname>`). A workflow input link
     /// is built from this: a node served over plain HTTP, or behind a proxy on another

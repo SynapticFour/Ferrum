@@ -49,7 +49,7 @@ Constraints that follow from this:
 
 - `FERRUM_AUTH__ISSUER` must equal the `iss` the broker puts in tokens, which is the **browser-visible** broker URL. `FERRUM_AUTH__JWKS_URL` may use an in-network hostname.
 - `return_url` must be on a host the broker allows. Configure that on the broker side (ga4gh-infra), not in Ferrum.
-- Anonymous catalog reads still work with `require_auth=true`; see [GA4GH.md](GA4GH.md#require_passport_for_bytes-adr-030).
+- Whether the catalog shows anything without signing in is a setting of its own; on a new node it does not. See [GA4GH.md](GA4GH.md#reading-without-signing-in-anonymous_read-adr-049).
 
 ## Related gateway behaviour (v0.3.4)
 

@@ -5,7 +5,7 @@
 //! behaviour is unchanged.
 
 use async_trait::async_trait;
-use ferrum_beacon::repo::BeaconRepo;
+use ferrum_beacon::repo::{AccessLevel, BeaconRepo};
 use ferrum_core::{is_vcf_like, ObjectCreated, ObjectEvents, PipelineConfig};
 use ferrum_drs::repo::DrsRepo;
 
@@ -20,6 +20,9 @@ pub struct VcfBeaconIndexer {
     key_dir: Option<PathBuf>,
     master_key_id: String,
     pipeline: PipelineConfig,
+    /// Level of a dataset an upload creates: `controlled` on a node that is closed to
+    /// callers who are not signed in (ADR-049), else `public` as before.
+    new_dataset_level: AccessLevel,
     /// Root of local object storage, from the configured storage (`[storage] base_path`).
     local_root: Option<PathBuf>,
 }
@@ -34,6 +37,11 @@ impl VcfBeaconIndexer {
             key_dir: state.crypt4gh_key_dir.clone(),
             master_key_id: state.crypt4gh_master_key_id.clone(),
             pipeline: state.pipeline.clone(),
+            new_dataset_level: if state.require_passport_for_bytes {
+                AccessLevel::Controlled
+            } else {
+                AccessLevel::Public
+            },
             local_root: state
                 .storage
                 .as_ref()
@@ -77,6 +85,7 @@ impl ObjectEvents for VcfBeaconIndexer {
             &self.pipeline.default_beacon_dataset,
             self.key_dir.as_deref(),
             &self.master_key_id,
+            self.new_dataset_level,
         )
         .await
         {
@@ -129,6 +138,7 @@ async fn index_vcf_object(
     dataset_id: &str,
     key_dir: Option<&Path>,
     master_key_id: &str,
+    level_if_new: AccessLevel,
 ) -> Result<usize, String> {
     let Some((backend, storage_key, encrypted)) = repo
         .get_storage_ref(object_id)
@@ -154,7 +164,7 @@ async fn index_vcf_object(
     }
     let beacon = BeaconRepo::new(repo.pool().clone());
     beacon
-        .ensure_dataset(dataset_id, object_id, None, "GRCh38")
+        .ensure_dataset(dataset_id, object_id, None, "GRCh38", level_if_new)
         .await
         .map_err(|e| e.to_string())?;
     index_stored_vcf(

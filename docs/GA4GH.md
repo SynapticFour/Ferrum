@@ -66,7 +66,7 @@ Not implemented from DRS 1.4: bulk retrieval (`POST /objects`), bulk authorizati
 
 | Method | Path | Description | Auth required |
 |--------|------|-------------|----------------|
-| GET | `/api/v1/drs/objects` | List objects (paginated) | Optional |
+| GET | `/api/v1/drs/objects` | List objects (paginated) | See `anonymous_read` |
 | POST | `/api/v1/drs/objects` | Create object (admin) | Yes |
 | PUT | `/api/v1/drs/objects/{object_id}` | Update object (admin) | Yes |
 | DELETE | `/api/v1/drs/objects/{object_id}` | Delete object (admin) | Yes |
@@ -80,11 +80,29 @@ Not implemented from DRS 1.4: bulk retrieval (`POST /objects`), bulk authorizati
 
 When `FERRUM_AUTH__REQUIRE_AUTH=true` (or config `require_auth`, which defaults on), `POST`, `PUT`, and `DELETE` on `/api/v1/drs/objects`, and `POST` on `/ingest/file`, `/ingest/url`, and `/ingest/batch`, return **401** if the bearer token is missing. Omitting `workspace_id` does not skip that check (ADR-027). A token that is present still has to be a workspace editor or owner when `workspace_id` is set. `require_auth=false` is the explicit non-pilot switch. It is not the default.
 
-### `require_passport_for_bytes` (ADR-030)
+### Reading without signing in: `anonymous_read` (ADR-049)
 
-`require_auth=true` gates **mutations** (and objects bound to a dataset or workspace). It does **not** by itself require a bearer for reads of unbound objects: the auth middleware only injects claims when a token is present, and `check_object_byte_access` demands a Passport only when the object has a `dataset_id` or `workspace_id`. Seed/demo objects usually have neither, so anonymous `GET .../stream` and `GET .../access/{access_id}` succeed even with `require_auth=true`.
+Objects bound to a dataset or a workspace always need the matching permission. For all other objects, `auth.anonymous_read` (env `FERRUM_AUTH__ANONYMOUS_READ`) says what a caller who is not signed in may read:
 
-Set `auth.require_passport_for_bytes = true` (env `FERRUM_AUTH__REQUIRE_PASSPORT_FOR_BYTES`, which wins over config; default **false**) to return **401** on those two byte paths when no valid bearer is sent. Catalog and metadata `GET`s (`/objects`, `/objects/{id}`) stay anonymous for unbound objects. Controlled objects keep their dataset/workspace rules either way. This is a Ferrum policy knob, not a GA4GH requirement.
+| Value | List and details | File contents |
+|---|---|---|
+| `none` | 401 | 401 |
+| `metadata` | yes | 401 |
+| `all` | yes | yes |
+
+When the setting is missing:
+
+- **A new node** with `require_auth = true` answers `none`. It decides this at its first start and keeps it.
+- **A node that already held objects before v0.5.24** keeps `all`, as before, and logs a warning at every start. Set `none` to close it, or `all` to keep it and silence the warning.
+- With `require_auth = false` (trials only) everyone reads everything.
+
+It covers the DRS routes, `/stream`, `/view`, `/contents`, `/sequence`, `/provenance` and htsget. `service-info` and `/health` stay open.
+
+Beacon has [its own levels](#beacon-v2) for each dataset. On a node with `none` or `metadata`, the dataset that an uploaded VCF creates starts as `controlled`, and pathogen queries need a sign-in. An administrator can open a dataset.
+
+**Signed in does not mean allowed to see one file and not another.** With `none`, everyone whose sign-in this node accepts reads every object that belongs to no dataset and no workspace. At a node that accepts a large identity provider, that can be many people. To limit files to certain people, bind them to a dataset or workspace, or use [owner isolation](#owner-isolation-drsisolation-bra-standalone).
+
+The older switch `auth.require_passport_for_bytes` (ADR-030) still works: `true` is `metadata`, `false` is `all`. `anonymous_read` wins when both are set.
 
 With external auth, Visas that Ferrum fetches from the issuer's UserInfo endpoint (Passports without embedded Visas, ADR-034) are reused for at most `FERRUM_AUTH__USERINFO_CACHE_SECS` seconds (default **60**, `0` turns the cache off, max 3600), and never past the token's `exp`. A Visa revoked at the broker or visa-registry stops working within that time (ADR-038).
 
@@ -289,15 +307,15 @@ Filters are AND-ed; pathogen filters inside an OR group are rejected (400). The 
 
 v0.5.0 (G7) removed the v0.4.x legacy form: `requestParameters` / GET fields `organism`, `amrGene`, `serotype`, `minQscore` and the filter id `PathoGenFilter` no longer select pathogen data; `federate=true` on `/ga4gh/beacon/v2/g_variants` no longer fans out (use `GET /api/v1/beacon/federated/g_variants`). Responses no longer carry `meta.referenceGenome`, `meta.warnings`, `meta.peerResults` or the `response.exists` / `response.count` object; read `info.referenceGenome`, `info.federation` and `responseSummary`. Federated queries send the filters only, so peers older than v0.4.0 do not see pathogen constraints.
 
-**Who sees which dataset (F11).** Each Beacon dataset has an access level, and a pathogen answer (boolean or count) only counts annotations in datasets the requester may see. `/configuration` lists the levels in use as Beacon `securityLevels`.
+**Who sees which dataset (F11).** Each Beacon dataset has an access level. A pathogen answer (boolean or count) only counts annotations in datasets the requester may see. A variant query reads one dataset, and answers 401 or 403 when the requester may not see it. **Up to v0.5.23 variant queries ignored the level.** `/configuration` lists the levels in use as Beacon `securityLevels`.
 
 | Level | Beacon `securityLevels` | Who sees the dataset |
 |-------|-------------------------|----------------------|
-| `public` (default) | `PUBLIC` | Anyone, without a token |
+| `public` | `PUBLIC` | Anyone, without a token |
 | `registered` | `REGISTERED` | Any signed-in user (a valid token; not the placeholder identity an auth-off node injects) |
 | `controlled` | `CONTROLLED` | A `ControlledAccessGrants` visa whose value is the dataset id, a Ferrum admin, or an emergency recipient under an active Outbreak Mode policy for the queried organism (each such query is written to `outbreak_audit`) |
 
-Annotations without a dataset (`dataset_id` empty in `POST /api/v1/drs/pathogen-annotations`) are public. An admin lists datasets with `GET /api/v1/beacon/datasets` and sets a level with `PUT /api/v1/beacon/datasets/{id}/access` and `{"access_level": "registered"}` (Ferrum API, not Beacon). Existing datasets stay `public`.
+Annotations without a dataset (`dataset_id` empty in `POST /api/v1/drs/pathogen-annotations`) are public on a node with `anonymous_read = "all"`, and need a sign-in otherwise. The level of a new dataset: `controlled` with `ferrum beacon-index` unless `--access-level` is given, and for uploads as described [above](#reading-without-signing-in-anonymous_read-adr-049); `public` for datasets published over `/api/v1/datasets/publish`, because publishing is the request. An admin lists datasets with `GET /api/v1/beacon/datasets` and sets a level with `PUT /api/v1/beacon/datasets/{id}/access` and `{"access_level": "registered"}` (Ferrum API, not Beacon). Existing datasets stay `public`.
 
 **Limitations:** Large deployments may require indexing tuning. Resistance genes are matched by symbol (alphanumeric filter); ARO ontology ids are not mapped yet.
 

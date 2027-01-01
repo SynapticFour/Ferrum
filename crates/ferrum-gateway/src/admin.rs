@@ -2,7 +2,7 @@
 //! A07/A09: Admin routes — token revocation, security events, config. Config is public (sanitized).
 
 use axum::{
-    extract::{Extension, State},
+    extract::State,
     http::StatusCode,
     response::IntoResponse,
     routing::{get, post},
@@ -176,7 +176,7 @@ pub struct RevokeResponse {
 
 async fn revoke_token(
     State(state): State<Arc<AdminState>>,
-    Extension(auth): Extension<ferrum_core::AuthClaims>,
+    crate::SignedIn(auth): crate::SignedIn,
     Json(req): Json<RevokeRequest>,
 ) -> impl IntoResponse {
     if !auth.is_admin() {
@@ -249,7 +249,7 @@ pub struct EventsResponse {
 
 async fn list_security_events(
     State(state): State<Arc<AdminState>>,
-    Extension(auth): Extension<ferrum_core::AuthClaims>,
+    crate::SignedIn(auth): crate::SignedIn,
     axum::extract::Query(q): axum::extract::Query<EventsQuery>,
 ) -> impl IntoResponse {
     if !auth.is_admin() {

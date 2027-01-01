@@ -21,6 +21,8 @@ postgres_user = "ferrum"
 # jwt_issuer = "https://auth.example.com"
 # jwt_jwks_url = "https://auth.example.com/.well-known/jwks.json"
 require_auth = true
+# Callers who are not signed in see no object, not even its name (ADR-049).
+anonymous_read = "none"
 
 [services]
 enable_drs = true

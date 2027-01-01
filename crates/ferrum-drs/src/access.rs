@@ -103,6 +103,9 @@ pub async fn is_object_visible(
     canonical_object_id: &str,
     auth: Option<&AuthClaims>,
 ) -> Result<bool> {
+    if state.require_sign_in_for_metadata && auth.is_none() {
+        return Ok(false);
+    }
     if state.access_policies.is_empty() {
         return Ok(!is_bound(state, canonical_object_id).await?);
     }
@@ -173,15 +176,28 @@ pub(crate) async fn check_not_quarantined(
     }
 }
 
+/// May a caller who is not signed in see any object at all (ADR-049)?
+pub fn check_may_list(state: &AppState, auth: Option<&AuthClaims>) -> Result<()> {
+    if state.require_sign_in_for_metadata && auth.is_none() {
+        return Err(missing_bearer(
+            state,
+            "Sign-in required: this node shows objects to signed-in callers only \
+             (auth.anonymous_read)",
+        ));
+    }
+    Ok(())
+}
+
 /// Metadata GET: controlled objects use the same rules as bytes, but
 /// `require_passport_for_bytes` does **not** close anonymous catalog/metadata
-/// for unbound objects (ADR-030).
+/// for unbound objects (ADR-030); `require_sign_in_for_metadata` does (ADR-049).
 pub async fn check_object_metadata_access(
     state: &AppState,
     canonical_object_id: &str,
     auth: Option<&AuthClaims>,
     federated_ads_base: Option<&str>,
 ) -> Result<()> {
+    check_may_list(state, auth)?;
     if state.require_passport_for_bytes
         && auth.is_none()
         && is_bound(state, canonical_object_id).await?
@@ -339,6 +355,13 @@ fn safe_last_segment(name: &str) -> String {
 /// an object id in `workflow_params` is a request for bytes like any other.
 #[async_trait::async_trait]
 impl ferrum_core::WorkflowInputResolver for AppState {
+    async fn object_visible(&self, object_id: &str, auth: Option<&AuthClaims>) -> bool {
+        // A check that fails hides the name.
+        is_object_visible(self, object_id, auth)
+            .await
+            .unwrap_or(false)
+    }
+
     async fn resolve_drs_uri(
         &self,
         uri: &str,

@@ -12,6 +12,14 @@ Track important architectural and operational decisions here.
 
 ---
 
+### 2027-01-01 - ADR-049: A new node shows nothing to callers who are not signed in
+
+- **Status:** Accepted 2027-01-01.
+- **Context:** With `require_auth = true`, objects without a dataset and a workspace could still be listed and read by everyone who reached the node (ADR-030 left that as the default). Uploads have neither unless somebody sets it. So a laboratory that switched sign-in on and uploaded a patient's reads had published them to its network, and the file names with them. The setting that closed the bytes existed, but nobody is told about it, and it left the names open.
+- **Decision:** One setting, `auth.anonymous_read` = `none` | `metadata` | `all`. Unset, a node with `require_auth` on decides at its first start: `none` when it holds no objects, `all` when it does. The decision is stored in `drs_node_settings`, so neither the first upload nor a later release changes it. An open node from before says so at every start. `require_passport_for_bytes` keeps its meaning as `metadata` / `all`.
+- **Consequences:** Nothing changes for existing nodes and for nodes with sign-in off. Scripts that read from a new node need a token. A public node sets `all`. If the stored decision cannot be read, the node is closed to anonymous callers, not open.
+- **Alternatives considered:** Closing every node with the update (rejected: it breaks nodes that publish reference data on purpose, without warning); only documenting the old setting (rejected: a default that publishes patient data is wrong however well it is documented).
+
 ### 2026-12-29 - ADR-048: A shared filesystem gets a hard link, not a copy and not the storage path
 
 - **Status:** Accepted 2026-12-29.

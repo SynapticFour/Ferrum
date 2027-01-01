@@ -1293,10 +1293,29 @@ async fn do_upload(
     }
 }
 
+fn sign_in_to_see_jobs(
+    state: &AppState,
+    auth: Option<&Extension<ferrum_core::AuthClaims>>,
+) -> Option<axum::response::Response> {
+    (state.ingest_require_auth && auth.is_none()).then(|| {
+        IngestApiError {
+            status: StatusCode::UNAUTHORIZED,
+            code: "unauthorized",
+            message: "sign-in required to see uploads".into(),
+            details: None,
+        }
+        .into_response()
+    })
+}
+
 pub async fn get_job(
     State(state): State<Arc<AppState>>,
     AxPath(job_id): AxPath<String>,
-) -> impl IntoResponse {
+    auth: Option<Extension<ferrum_core::AuthClaims>>,
+) -> axum::response::Response {
+    if let Some(refusal) = sign_in_to_see_jobs(&state, auth.as_ref()) {
+        return refusal;
+    }
     match state.repo.ingest_job_get(&job_id).await {
         Ok(Some(row)) => Json(job_row_to_response(&row)).into_response(),
         Ok(None) => IngestApiError {
@@ -1313,7 +1332,10 @@ pub async fn get_job(
 pub async fn list_jobs(
     State(state): State<Arc<AppState>>,
     auth: Option<Extension<ferrum_core::AuthClaims>>,
-) -> impl IntoResponse {
+) -> axum::response::Response {
+    if let Some(refusal) = sign_in_to_see_jobs(&state, auth.as_ref()) {
+        return refusal;
+    }
     let result = if let Some(sub) = auth.as_ref().and_then(|e| e.0.sub()) {
         state.repo.ingest_job_list_for_subject(sub, 50).await
     } else {

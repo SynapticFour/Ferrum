@@ -326,26 +326,6 @@ pub fn require_auth_from_env_or(fallback: bool) -> bool {
     env_require_auth().unwrap_or(fallback)
 }
 
-/// `FERRUM_AUTH__REQUIRE_PASSPORT_FOR_BYTES` wins when set to a recognised boolean; otherwise
-/// `fallback` (typically `config.auth.require_passport_for_bytes`). ADR-030.
-pub fn require_passport_for_bytes_from_env_or(fallback: bool) -> bool {
-    let Ok(v) = std::env::var("FERRUM_AUTH__REQUIRE_PASSPORT_FOR_BYTES") else {
-        return fallback;
-    };
-    match v.trim().to_ascii_lowercase().as_str() {
-        "true" | "1" | "yes" | "on" => true,
-        "false" | "0" | "no" | "off" => false,
-        "" => fallback,
-        other => {
-            tracing::warn!(
-                value = %other,
-                "invalid FERRUM_AUTH__REQUIRE_PASSPORT_FOR_BYTES; expected true/false, using config value"
-            );
-            fallback
-        }
-    }
-}
-
 /// Best-effort client address for audit minimization (headers are client-controlled).
 fn client_ip_hint(request: &Request) -> Option<String> {
     let headers = request.headers();

@@ -240,3 +240,74 @@ async fn admin_sets_access_level_and_configuration_reports_it() {
         &serde_json::json!(["PUBLIC", "REGISTERED", "CONTROLLED"])
     );
 }
+
+/// Until v0.5.23 the level counted for pathogen queries only: a `controlled` dataset told
+/// everyone whether a human variant is in it. Both query forms, each requester, each level.
+#[tokio::test]
+async fn variant_queries_respect_the_dataset_level() {
+    let fp = pool().await;
+    let FerrumPool::Sqlite(p) = &fp else {
+        unreachable!()
+    };
+    let repo = ferrum_beacon::repo::BeaconRepo::new(fp.clone());
+    use ferrum_beacon::repo::AccessLevel::{Controlled, Public, Registered};
+    repo.ensure_dataset("default", "cohort", None, "GRCh38", Controlled)
+        .await
+        .unwrap();
+    sqlx::query(
+        "INSERT INTO beacon_variants (dataset_id, chromosome, start, \"end\", reference, alternate, variant_type)
+         VALUES ('default', 'chr1', 1000, 1000, 'A', 'T', 'SNV')",
+    )
+    .execute(p)
+    .await
+    .unwrap();
+
+    let ok = StatusCode::OK;
+    let (no_sign_in, no_grant) = (StatusCode::UNAUTHORIZED, StatusCode::FORBIDDEN);
+    for (level, anonymous, signed_in) in [
+        (Controlled, no_sign_in, no_grant),
+        (Registered, no_sign_in, ok),
+        (Public, ok, ok),
+    ] {
+        repo.set_dataset_access("default", level).await.unwrap();
+        // A later upload renames the dataset and must not reopen it.
+        repo.ensure_dataset("default", "next upload", None, "GRCh38", Public)
+            .await
+            .unwrap();
+        for (who, expected) in [
+            (None, anonymous),
+            (Some(injected_demo_user()), anonymous),
+            (Some(passport("alice", &[], &[])), signed_in),
+            (Some(passport("bob", &[], &["default"])), ok),
+            (Some(passport("root", &["ferrum:admin"], &[])), ok),
+        ] {
+            for assembly in ["", "&assemblyId=GRCh38"] {
+                let uri = format!(
+                    "/g_variants?referenceName=1&start=1000&referenceBases=A&alternateBases=T{assembly}"
+                );
+                let app = router(fp.clone());
+                let (status, body) = send(app, Method::GET, &uri, None, who.clone()).await;
+                assert_eq!(status, expected, "GET {level:?} {assembly} {who:?}: {body}");
+                if expected == ok {
+                    assert_eq!(body["responseSummary"]["exists"], true, "{body}");
+                } else {
+                    assert!(body["responseSummary"].is_null(), "{body}");
+                }
+            }
+            let post = serde_json::json!({
+                "meta": { "apiVersion": "v2.0.0" },
+                "query": { "requestParameters": { "referenceName": "1", "start": [1000],
+                    "referenceBases": "A", "alternateBases": "T" } }
+            });
+            let (status, body) = send(
+                router(fp.clone()),
+                Method::POST,
+                "/g_variants",
+                Some(post),
+                who.clone(),
+            )
+            .await;
+            assert_eq!(status, expected, "POST {level:?} {who:?}: {body}");
+        }
+    }
+}

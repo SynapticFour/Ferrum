@@ -379,18 +379,21 @@ impl BeaconRepo {
     }
 
     /// Ensure a Beacon dataset row exists (idempotent).
+    /// Creates the dataset with `level_if_new`, or updates its name. The level of a dataset
+    /// that exists stays what an administrator made it.
     pub async fn ensure_dataset(
         &self,
         id: &str,
         name: &str,
         description: Option<&str>,
         assembly_id: &str,
+        level_if_new: AccessLevel,
     ) -> Result<()> {
         match &self.pool {
             FerrumPool::Postgres(p) => {
                 sqlx::query(
-                    "INSERT INTO beacon_datasets (id, name, description, assembly_id)
-                     VALUES ($1, $2, $3, $4)
+                    "INSERT INTO beacon_datasets (id, name, description, assembly_id, access_level)
+                     VALUES ($1, $2, $3, $4, $5)
                      ON CONFLICT (id) DO UPDATE SET
                        name = EXCLUDED.name,
                        description = COALESCE(EXCLUDED.description, beacon_datasets.description)",
@@ -399,13 +402,14 @@ impl BeaconRepo {
                 .bind(name)
                 .bind(description)
                 .bind(assembly_id)
+                .bind(level_if_new.as_str())
                 .execute(p)
                 .await?;
             }
             FerrumPool::Sqlite(p) => {
                 sqlx::query(
-                    "INSERT INTO beacon_datasets (id, name, description, assembly_id)
-                     VALUES (?1, ?2, ?3, ?4)
+                    "INSERT INTO beacon_datasets (id, name, description, assembly_id, access_level)
+                     VALUES (?1, ?2, ?3, ?4, ?5)
                      ON CONFLICT (id) DO UPDATE SET
                        name = excluded.name,
                        description = COALESCE(excluded.description, beacon_datasets.description)",
@@ -414,6 +418,7 @@ impl BeaconRepo {
                 .bind(name)
                 .bind(description)
                 .bind(assembly_id)
+                .bind(level_if_new.as_str())
                 .execute(p)
                 .await?;
             }

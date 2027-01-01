@@ -228,6 +228,38 @@ impl ProvenanceGraph {
         }
     }
 
+    /// Ids of the objects in this graph.
+    pub fn object_ids(&self) -> Vec<String> {
+        self.nodes
+            .iter()
+            .filter_map(|n| match n {
+                ProvenanceNode::DrsObject { id, .. } => Some(id.clone()),
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// Take out objects the viewer may not see, with their edges and the uploads that lead
+    /// only to them: a graph names files, and an upload its original file name.
+    pub fn remove_objects(&mut self, hidden: &std::collections::HashSet<String>) {
+        if hidden.is_empty() {
+            return;
+        }
+        let gone = |ty: &NodeType, id: &String| *ty == NodeType::DrsObject && hidden.contains(id);
+        self.edges
+            .retain(|e| !gone(&e.from_type, &e.from_id) && !gone(&e.to_type, &e.to_id));
+        let linked: std::collections::HashSet<String> = self
+            .edges
+            .iter()
+            .flat_map(|e| [e.from_id.clone(), e.to_id.clone()])
+            .collect();
+        self.nodes.retain(|n| match n {
+            ProvenanceNode::DrsObject { id, .. } => !hidden.contains(id),
+            ProvenanceNode::Ingest(r) => linked.contains(&r.id),
+            ProvenanceNode::WesRun { .. } => true,
+        });
+    }
+
     /// Serialize to Mermaid flowchart syntax.
     pub fn to_mermaid(&self) -> String {
         let mut lines = vec!["flowchart LR".to_string()];
