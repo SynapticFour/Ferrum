@@ -42,14 +42,14 @@ pub use auth::{
 };
 pub use clock::{clock_status, ClockStatus, DEFAULT_MAX_SKEW_SECS, DEFAULT_NTP_HOST};
 pub use config::{
-    crypt4gh_key_dir, crypt4gh_key_dir_for, default_bind_for_profile, key_dir_is_with_the_data,
-    resolve_objects_root, AfricaProfile, AggregateStrategy, AppConfig, AuditConfig, AuthConfig,
-    AuthMode, BandwidthConfig, DatabaseConfig, DiscoveryConfig, DrsConfig, DrsIsolationConfig,
-    DrsIsolationMode, EmailConfig, EncryptionConfig, FederationConfig, FerrumConfig,
-    FerrumPeerConfig, IngestConfig, MetadataStoreConfig, MultiQCConfig, OperationsConfig,
-    OutbreakConfig, OutbreakPolicy, PathogenAccessConfig, PathogenDataset, PowerConfig,
-    PricingConfig, PricingTier, SecurityConfig, ServicesConfig, SolumConfig, StorageConfig,
-    SyncConfig, WesServiceConfig, DEFAULT_BIND, EDGE_DEFAULT_BIND,
+    crypt4gh_key_dir, crypt4gh_key_dir_for, default_bind_for_profile, default_key_dir,
+    key_dir_is_with_the_data, resolve_objects_root, AfricaProfile, AggregateStrategy, AppConfig,
+    AuditConfig, AuthConfig, AuthMode, BandwidthConfig, DatabaseConfig, DiscoveryConfig, DrsConfig,
+    DrsIsolationConfig, DrsIsolationMode, EmailConfig, EncryptionConfig, FederationConfig,
+    FerrumConfig, FerrumPeerConfig, IngestConfig, MetadataStoreConfig, MultiQCConfig,
+    OperationsConfig, OutbreakConfig, OutbreakPolicy, PathogenAccessConfig, PathogenDataset,
+    PowerConfig, PricingConfig, PricingTier, SecurityConfig, ServicesConfig, SolumConfig,
+    StorageConfig, SyncConfig, WesServiceConfig, DEFAULT_BIND, EDGE_DEFAULT_BIND,
 };
 pub use db::DatabasePool;
 pub use dialect::{

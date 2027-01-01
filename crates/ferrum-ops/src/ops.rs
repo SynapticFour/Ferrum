@@ -29,6 +29,10 @@ pub struct BackupManifest {
     pub includes_objects: bool,
     pub sqlite_entry: String,
     pub objects_prefix: String,
+    /// Where the Crypt4GH key lies when this archive does not hold it. Encrypted objects in the
+    /// archive cannot be read without it. Absent when the key lay among the objects.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub key_not_included: Option<PathBuf>,
 }
 
 #[derive(Debug, Clone, Default, Serialize)]
@@ -52,6 +56,14 @@ pub fn resolve_sqlite_path(cfg: &FerrumConfig) -> PathBuf {
     PathBuf::from(&cfg.database.sqlite_path)
 }
 
+/// The key folder, when it holds a key and lies outside the objects root.
+fn key_outside(cfg: &FerrumConfig, objects_root: &Path) -> Option<PathBuf> {
+    let dir = ferrum_core::crypt4gh_key_dir(cfg)?;
+    let secret = dir.join(format!("{}.sec", cfg.encryption.crypt4gh_master_key_id));
+    let real = |p: &Path| p.canonicalize().unwrap_or_else(|_| p.to_path_buf());
+    (secret.is_file() && !real(&dir).starts_with(real(objects_root))).then_some(dir)
+}
+
 /// Create a gzip-compressed tar backup of the Edge SQLite DB and optional local objects tree.
 pub fn create_field_backup(
     cfg: &FerrumConfig,
@@ -72,6 +84,7 @@ pub fn create_field_backup(
         includes_objects: include_objects,
         sqlite_entry: DB_ENTRY.into(),
         objects_prefix: OBJECTS_PREFIX.into(),
+        key_not_included: key_outside(cfg, &objects_root),
     };
     if let Some(parent) = output.parent() {
         fs::create_dir_all(parent).map_err(|e| FerrumError::StorageError(e.into()))?;
@@ -395,6 +408,26 @@ objects_path = "{objects}"
         }
     }
 
+    #[test]
+    fn a_backup_says_where_the_key_lies_that_it_does_not_hold() {
+        let tmp = tempfile::tempdir().unwrap();
+        let (db, objects) = (tmp.path().join("ferrum.db"), tmp.path().join("objects"));
+        fs::create_dir_all(&objects).unwrap();
+        fs::write(&db, b"").unwrap();
+        let cfg = test_config(tmp.path(), &db, &objects);
+        let beside = tmp.path().join("objects-keys");
+        fs::create_dir_all(&beside).unwrap();
+        fs::write(beside.join("node.sec"), b"secret").unwrap();
+        let made = create_field_backup(&cfg, &tmp.path().join("a.tar.gz"), true).unwrap();
+        let said = made.key_not_included.expect("the key is named");
+        assert_eq!(said.canonicalize().unwrap(), beside.canonicalize().unwrap());
+        // A key among the objects goes with them, as before.
+        let inside = objects.join(".crypt4gh-keys");
+        fs::rename(&beside, &inside).unwrap();
+        let made = create_field_backup(&cfg, &tmp.path().join("b.tar.gz"), true).unwrap();
+        assert_eq!(made.key_not_included, None);
+    }
+
     #[tokio::test]
     async fn backup_restore_round_trip() {
         let tmp = tempfile::tempdir().unwrap();
@@ -419,8 +452,9 @@ objects_path = "{objects}"
         seed_object(&pool, "obj1", key, &sha).await;
 
         let backup = tmp.path().join("backup.tar.gz");
-        create_field_backup(&cfg, &backup, true).unwrap();
+        let manifest = create_field_backup(&cfg, &backup, true).unwrap();
         assert!(backup.is_file());
+        assert_eq!(manifest.key_not_included, None, "there is no key yet");
 
         fs::write(objects.join(key), b"XXXX").unwrap();
         fs::remove_file(&db).unwrap();

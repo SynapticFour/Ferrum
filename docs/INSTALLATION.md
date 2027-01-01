@@ -361,7 +361,7 @@ Outbreak Mode is **off by default** (`[outbreak] enabled = false`). When enabled
 | Variable | Default | Description |
 |----------|---------|-------------|
 | `FERRUM_INGEST__DEFAULT_ENCRYPT_UPLOAD` | `true` | Same as `[ingest].default_encrypt_upload` |
-| `FERRUM_ENCRYPTION__CRYPT4GH_KEY_DIR` | local storage: `<objects root>/.crypt4gh-keys`; S3: none (required) | Node key directory (`{id}.sec`, `{id}.pub`) |
+| `FERRUM_ENCRYPTION__CRYPT4GH_KEY_DIR` | local storage: `<objects root>-keys`, or `<objects root>/.crypt4gh-keys` if that exists or the root is its own mount; S3: none (required) | Node key directory (`{id}.sec`, `{id}.pub`) |
 | `FERRUM_SYNC__HUB_PUBLIC_KEY` / `FERRUM_SYNC__HUB_KEY_ID` | unset / `node` | Hub Crypt4GH key for re-wrapping on `sync push` / `sync export` ([FIELD-SYNC-QUEUE.md](FIELD-SYNC-QUEUE.md)) |
 | `FERRUM_ENCRYPTION__GENERATE_NODE_KEY` | `true` | Create the node key on first start when none exists and no object is encrypted to it; never replaces a key |
 | `FERRUM_INGEST__MAX_UPLOAD_BYTES` | — | Same as `[ingest].max_upload_bytes` |

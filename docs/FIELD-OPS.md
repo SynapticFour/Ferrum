@@ -20,6 +20,16 @@ sudo systemctl start ferrum-gateway
 
 The archive contains `ferrum.db`, `manifest.json`, and (by default) the `objects/` tree.
 
+**Back up the encryption key as well, and keep it in another place.** Since 0.5.24 a new installation
+keeps it beside the objects (`~/.ferrum/objects-keys` by default), so it is not in the archive. `ferrum
+backup create` then says where it lies. Without `node.sec` nobody can read the encrypted files again.
+
+```bash
+cp -a ~/.ferrum/objects-keys /media/another-stick/ferrum-keys
+```
+
+On a new device, put that folder back beside the objects before the first start.
+
 ## Integrity verification
 
 DRS stores SHA-256 checksums after ingest. Verify local bytes against metadata:
