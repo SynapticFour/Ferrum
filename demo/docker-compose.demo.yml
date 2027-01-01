@@ -23,7 +23,8 @@ services:
       # This demo asks nobody to sign in, so it answers on this computer only.
       - "127.0.0.1:8080:8080"
     environment:
-      DATABASE_URL: postgres://ferrum:ferrum-demo@postgres/ferrumdb
+      FERRUM_DATABASE__URL: postgres://ferrum:ferrum-demo@postgres:5432/ferrumdb
+      FERRUM_DATABASE__RUN_MIGRATIONS: "true"
       FERRUM_ENVIRONMENT: demo
       FERRUM_AUTH__REQUIRE_AUTH: "false"
       FERRUM_STORAGE__BACKEND: local

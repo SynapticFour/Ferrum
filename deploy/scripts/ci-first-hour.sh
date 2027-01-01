@@ -57,7 +57,7 @@ stop || fail "ferrum demo stop"
 sleep 2
 if curl -fsS -m 3 "$base/health" >/dev/null 2>&1; then fail "still answers after stop"; fi
 start
-curl -fsS "$base/api/v1/drs/objects/$id/stream" | cmp - probe.fasta || fail "the file is gone after a restart"
+curl -fsS "$base/api/v1/drs/objects/$id/stream" | cmp - probe.fasta || { [ "$way" = edge ] || docker logs --tail 40 demo-gateway-1; fail "the file is gone after a restart"; }
 stop
 
 step "remove the program, keep the data"
