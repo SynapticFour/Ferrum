@@ -136,9 +136,12 @@ set. An unencrypted object in a bucket then goes through Ferrum instead of strai
 because a presigned address ends in its signature.
 
 A log or a report that removes only the part behind the question mark would show this token. HELIOS
-does it right from 0.4.0 on.
+does it right from 0.4.0 on, and finds the inputs of nf-core pipelines from 0.4.1 on.
 
 Attachments reach engines that Ferrum starts itself, not tasks on a TES.
+
+[nf-core/viralrecon runs this way on GitHub](../tools/nf-core-over-wes/README.md) and is compared with
+Nextflow alone.
 
 ### Engine parameters
 

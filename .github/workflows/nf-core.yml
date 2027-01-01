@@ -1,0 +1,116 @@
+# nf-core/viralrecon with its own small test data, unchanged: by itself, and through Ferrum with every
+# sample file stored encrypted. Then HELIOS seals the run. See tools/nf-core-over-wes/README.md.
+
+name: nf-core (through WES)
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - ".github/workflows/nf-core.yml"
+      - ".github/actions/start-ferrum/**"
+      - "tools/nf-core-over-wes/**"
+      - "crates/ferrum-wes/src/drs_inputs.rs"
+      - "crates/ferrum-wes/src/executors/nextflow.rs"
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  NEXTFLOW_VERSION: "25.10.4"
+  PIPELINE: https://github.com/nf-core/viralrecon
+  PIPELINE_TAG: "3.0.0"
+  PIPELINE_COMMIT: 395079f1d24dce731ac22e03d7a5e71f110103fc
+  TABLE: https://raw.githubusercontent.com/nf-core/test-datasets/viralrecon/samplesheet/v2.6/samplesheet_test_amplicon_illumina.csv
+  HELIOS_VERSION: "0.4.1"
+
+jobs:
+  viralrecon:
+    name: nf-core/viralrecon, alone and through Ferrum
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    services:
+      postgres:
+        image: public.ecr.aws/docker/library/postgres:16-alpine
+        env:
+          POSTGRES_USER: ferrum
+          POSTGRES_PASSWORD: only-for-this-job
+          POSTGRES_DB: ferrum
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U ferrum" --health-interval 5s --health-retries 20
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Install Nextflow
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/bin"
+          curl -sfL --retry 3 -o "$RUNNER_TEMP/bin/nextflow" "https://github.com/nextflow-io/nextflow/releases/download/v$NEXTFLOW_VERSION/nextflow-$NEXTFLOW_VERSION-dist"
+          chmod +x "$RUNNER_TEMP/bin/nextflow"
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+          "$RUNNER_TEMP/bin/nextflow" -version
+          test "$(git ls-remote "$PIPELINE" "refs/tags/$PIPELINE_TAG" | cut -f1)" = "$PIPELINE_COMMIT"
+
+      - uses: ./.github/actions/start-ferrum
+
+      - name: Make room
+        run: |
+          rm -rf target
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc
+          df -h /
+
+      - name: Run the pipeline alone and through Ferrum
+        run: |
+          tools/nf-core-over-wes/compare-run.py \
+            --pipeline "$PIPELINE" --revision "$PIPELINE_TAG" --profile test,docker --table "$TABLE" \
+            --same '*.consensus.fa' --same 'variants_long_table.csv' --same '*.pangolin.csv' \
+            --runs-dir "$RUNNER_TEMP/ferrum/runs" --out "$RUNNER_TEMP/out"
+
+      - name: Seal the run with HELIOS and check the record
+        env:
+          HELIOS_KEY_DIR: ${{ runner.temp }}/keys
+          HELIOS_KEY_PASSPHRASE: only-for-this-job
+          FERRUM_URL: http://127.0.0.1:8080
+        run: |
+          set -euo pipefail
+          python3 -m venv "$RUNNER_TEMP/helios"
+          "$RUNNER_TEMP/helios/bin/pip" install -q "helios-audit==$HELIOS_VERSION"
+          helios="$RUNNER_TEMP/helios/bin/helios"
+          run="$(cat "$RUNNER_TEMP/out/run-id.txt")"
+          cd "$RUNNER_TEMP/out"
+          "$helios" key generate > /dev/null
+          "$helios" ferrum-watch --runs-dir "$RUNNER_TEMP/ferrum/runs" --once
+          cp "$RUNNER_TEMP/keys/helios.pub" .
+          "$helios" verify "helios-reports/$run.json" --keys .
+          if grep -q 'fwi1\.' "helios-reports/$run.json"; then echo "::error::the record contains an input token"; exit 1; fi
+          # What the pipeline read has to be what Ferrum has registered.
+          jq -e '[.gaps[].what] | index("integrity") == null' "helios-reports/$run.json" > /dev/null
+          {
+            echo; echo "## Signed record"; echo
+            jq -r '"\(.engine.name) \(.engine.version), \(.platform.name) \(.platform.version), \(.pipeline_name) at commit \(.workflow.commit)",
+              "\(.containers|length) containers, \(.input_files|length) files read, \(.output_files|length) files written, \(.reported_inputs|length) inputs from DRS",
+              (.gaps[] | "- not in the record: \(.what): \(.detail)")' "helios-reports/$run.json"
+          } | tee -a RESULT.md
+
+      - if: always()
+        run: cat "$RUNNER_TEMP/out/RESULT.md" >> "$GITHUB_STEP_SUMMARY" || true
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: nf-core-viralrecon
+          path: |
+            ${{ runner.temp }}/out/*.*
+            ${{ runner.temp }}/out/helios-reports
+            ${{ runner.temp }}/out/alone/nextflow.txt
+          retention-days: 90

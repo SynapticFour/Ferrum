@@ -11,13 +11,9 @@ use std::path::Path;
 use std::sync::Arc;
 use std::sync::RwLock;
 
-struct Tracker {
-    child: tokio::process::Child,
-}
-
 #[derive(Default)]
 pub struct CromwellExecutor {
-    processes: RwLock<HashMap<String, Tracker>>,
+    processes: RwLock<HashMap<String, log_stream::Engine>>,
 }
 
 impl CromwellExecutor {
@@ -61,16 +57,16 @@ impl WorkflowExecutor for CromwellExecutor {
             .stdout(std::process::Stdio::piped())
             .stderr(std::process::Stdio::piped())
             .kill_on_drop(true);
-        let mut child = cmd
+        let child = cmd
             .spawn()
             .map_err(|e| crate::error::WesError::Executor(format!("start {}: {}", argv[0], e)))?;
-        if let Some(ref sink) = log_sink {
-            log_stream::pipe_child_logs(child.stdout.take(), child.stderr.take(), Arc::clone(sink));
-        }
         self.processes
             .write()
             .map_err(|e| crate::error::WesError::Executor(format!("lock poisoned: {}", e)))?
-            .insert(run_id.clone(), Tracker { child });
+            .insert(
+                run_id.clone(),
+                log_stream::Engine::new(child, log_sink.as_ref()),
+            );
         Ok(ProcessHandle { run_id })
     }
 
@@ -99,7 +95,7 @@ impl WorkflowExecutor for CromwellExecutor {
             .write()
             .map_err(|e| crate::error::WesError::Executor(format!("lock poisoned: {}", e)))?;
         if let Some(t) = guard.get_mut(&handle.run_id) {
-            match t.child.try_wait().map_err(crate::error::WesError::Io)? {
+            match t.ended().map_err(crate::error::WesError::Io)? {
                 Some(s) => {
                     let code = s.code();
                     guard.remove(&handle.run_id);
