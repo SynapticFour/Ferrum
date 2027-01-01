@@ -1,5 +1,7 @@
 ## [Unreleased]
 
+## [0.5.25] - 2027-01-01
+
 ### Security
 
 Found on 2027-01-01 while looking at every address that Ferrum calls. All of it was in v0.5.24 and
