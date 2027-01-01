@@ -26,7 +26,7 @@ graph TD
   subgraph External["External"]
     PG[(PostgreSQL)]
     SQLITE[(SQLite file)]
-    MINIO[MinIO / S3]
+    OBJ[S3-compatible store]
     LOCAL[Local FS]
     KC[Keycloak]
   end
@@ -64,9 +64,9 @@ graph TD
   BEACON --> PG
   PASS --> PG
   DRS --> C4
-  STOR --> MINIO
+  STOR --> OBJ
   DRS --> STOR
-  C4 --> MINIO
+  C4 --> OBJ
   PASS --> KC
 ```
 
@@ -76,7 +76,7 @@ graph TD
 
 | `EmbedMode` | When | Database | Object storage |
 |---|---|---|---|
-| `Full` | `database.url` is PostgreSQL | PostgreSQL | S3 / MinIO |
+| `Full` | `database.url` is PostgreSQL | PostgreSQL | S3-compatible store |
 | `Sqlite` | `FERRUM_OFFLINE=1`, `[africa] offline_first`, or default sqlite driver | SQLite file | Local path |
 | `Auto` | Resolved from config (default) | — | — |
 
@@ -369,7 +369,7 @@ run_migrations = true
 
 [storage]
 backend = "s3"
-s3_endpoint = "http://minio:9000"
+s3_endpoint = "http://object-store:8333"
 s3_bucket = "ferrum"
 
 [auth]
@@ -386,6 +386,8 @@ enable_wes = true
 
 ## Deployment topologies
 
+The reference object store in the demo stack is SeaweedFS. Any other S3-compatible store, MinIO included, is one you bring yourself: see [TESTED-S3-BACKENDS.md](TESTED-S3-BACKENDS.md).
+
 ### a) Single-node (MacBook demo)
 
 ```mermaid
@@ -393,12 +395,12 @@ flowchart LR
   subgraph Mac["MacBook"]
     G[ferrum-gateway]
     PG[(PostgreSQL)]
-    M[MinIO]
+    S3[SeaweedFS]
     K[Keycloak]
   end
   Browser --> G
   G --> PG
-  G --> M
+  G --> S3
   G --> K
 ```
 
@@ -412,12 +414,12 @@ flowchart LR
     N[nginx TLS]
     G[ferrum-gateway]
     PG[(PostgreSQL)]
-    M[MinIO]
+    S3[S3-compatible store]
   end
   Internet --> N
   N --> G
   G --> PG
-  G --> M
+  G --> S3
 ```
 
 ### c) Distributed HPC cluster
@@ -434,13 +436,13 @@ flowchart TB
   end
   subgraph Data["Data layer"]
     PG[(PostgreSQL)]
-    M[MinIO cluster]
+    S3[S3-compatible store]
     NFS[NFS]
   end
   Users --> N
   N --> G
   G --> PG
-  G --> M
+  G --> S3
   G --> C1
   G --> C2
   C1 --> NFS
