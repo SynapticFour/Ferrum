@@ -18,7 +18,7 @@ services:
 
   gateway:
     # Pin to VERSIONS.lock FERRUM_VERSION + digest. Multi-arch index: linux/amd64 and linux/arm64.
-    image: ghcr.io/synapticfour/ferrum:v0.5.23-full-infra@sha256:2c7dcbb7511ee580527909ac7257d47c4d88f4d7f6b69f2adc76751a51f303f3
+    image: ghcr.io/synapticfour/ferrum:v0.5.25-full-infra@sha256:5696d2f7f4f0460303a62357d321fb291bfe1b3906de8bf00a1ba3b458c10b1b
     ports:
       # This demo asks nobody to sign in, so it answers on this computer only.
       - "127.0.0.1:8080:8080"
@@ -37,7 +37,7 @@ services:
         condition: service_healthy
 
   ui:
-    image: ghcr.io/synapticfour/ferrum-ui:v0.5.23@sha256:e55ff19208ed50ebc8f1bc30442cbf6bd79eee4ce87197800831a9325838ef98
+    image: ghcr.io/synapticfour/ferrum-ui:v0.5.25@sha256:245040572f25352db741534801a606fb09bc1676249b809c30399227b848c0c7
     depends_on:
       - gateway
 
