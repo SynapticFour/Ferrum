@@ -1,5 +1,7 @@
 ## [Unreleased]
 
+## [0.5.23] - 2027-01-01
+
 ### Added
 
 - **nf-core pipelines can read stored objects.** They name their data in a table of samples, and
