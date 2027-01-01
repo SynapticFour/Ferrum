@@ -53,7 +53,7 @@ members = [
 #
 # Bump this line and the whole workspace follows. deploy/scripts/pre-tag-gate.sh
 # refuses a tag whose version does not match it, so the two cannot drift again.
-version = "0.5.22"
+version = "0.5.23"
 
 [workspace.dependencies]
 # chrono replacement (#142, ADR-040); see docs/TIME-MIGRATION.md.

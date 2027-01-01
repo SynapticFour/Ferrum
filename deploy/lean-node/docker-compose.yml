@@ -25,7 +25,7 @@ x-logging: &logging
 services:
   ferrum:
     # Pin a digest for a node you run for real: a tag can move under you.
-    image: ${FERRUM_IMAGE:?set FERRUM_IMAGE, e.g. ghcr.io/synapticfour/ferrum:v0.5.22-edge@sha256:...}
+    image: ${FERRUM_IMAGE:?set FERRUM_IMAGE, e.g. ghcr.io/synapticfour/ferrum:v0.5.23-edge@sha256:...}
     restart: unless-stopped
     environment:
       FERRUM_BIND: 0.0.0.0:8080

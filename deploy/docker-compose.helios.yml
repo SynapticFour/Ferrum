@@ -7,7 +7,7 @@
 
 services:
   helios:
-    image: ghcr.io/synapticfour/helios:${HELIOS_VERSION:-0.3.0}
+    image: ghcr.io/synapticfour/helios:${HELIOS_VERSION:-0.4.1}
     environment:
       FERRUM_URL: http://ferrum-gateway:8080
       FERRUM_RUNS_DIR: /wes-runs
