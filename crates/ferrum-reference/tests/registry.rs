@@ -64,22 +64,25 @@ async fn test_load_reference_via_ingest() {
         index_drs_id: None,
     })
     .unwrap();
-    let request = |who: Option<&str>| {
+    let request = |group: Option<&str>| {
         let mut req = Request::builder()
             .method(Method::PUT)
             .uri("/Pf3D7_v3/load")
             .header("content-type", "application/json")
             .body(Body::from(body.clone()))
             .unwrap();
-        if let Some(scope) = who {
-            req.extensions_mut().insert(ferrum_core::AuthClaims::Jwt {
-                sub: "someone".into(),
-                iss: None,
-                exp: 0,
-                jti: None,
-                scope: Some(scope.into()),
-                raw_token: None,
-            });
+        if let Some(group) = group {
+            let claims = serde_json::from_value(serde_json::json!({
+                "sub": "someone",
+                "groups": [group],
+            }))
+            .unwrap();
+            req.extensions_mut()
+                .insert(ferrum_core::AuthClaims::Passport {
+                    claims,
+                    visas: vec![],
+                    raw_token: None,
+                });
         }
         req
     };
