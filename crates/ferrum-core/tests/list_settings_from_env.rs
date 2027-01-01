@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 //! A list setting given as an environment variable. One test, one process: the environment is
 //! shared, so this file holds nothing else.
 use ferrum_core::config::FerrumConfig;
