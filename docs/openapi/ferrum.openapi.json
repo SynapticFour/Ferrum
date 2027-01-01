@@ -230,7 +230,7 @@
         "tags": [
           "handlers"
         ],
-        "summary": "Create object (admin).",
+        "summary": "Register a stored file as an object (collector or admin).",
         "operationId": "post_object",
         "requestBody": {
           "content": {
@@ -261,7 +261,7 @@
         "tags": [
           "handlers"
         ],
-        "summary": "Update object (admin).",
+        "summary": "Update object (its owner, an editor of its workspace, or an admin).",
         "operationId": "put_object",
         "parameters": [
           {
@@ -303,7 +303,7 @@
         "tags": [
           "handlers"
         ],
-        "summary": "Delete object (admin).",
+        "summary": "Delete object (its owner, an editor of its workspace, or an admin).",
         "operationId": "delete_object",
         "parameters": [
           {
