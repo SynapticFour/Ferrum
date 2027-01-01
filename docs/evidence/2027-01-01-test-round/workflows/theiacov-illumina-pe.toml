@@ -1,0 +1,73 @@
+# TheiaCoV_Illumina_PE from raw reads: one sample of CDC's SARS-CoV-2 benchmark datasets.
+title = "Theiagen TheiaCoV_Illumina_PE, raw reads of a B.1.1.7 sample"
+
+[source]
+repo = "https://github.com/theiagen/public_health_bioinformatics.git"
+tag = "v5.0.0"
+commit = "b6414ab527884205c5260f92b0c34fd37f50345d"
+workflow = "workflows/theiacov/wf_theiacov_illumina_pe.wdl"
+
+# Largest step: Kraken2 asks for 32 GB. miniwdl lowers that to what the machine has.
+[needs]
+cpu = 4
+ram_gb = 32
+disk_gb = 60
+arch = "x86_64"
+
+# https://github.com/CDCgov/datasets-sars-cov-2, datasets/sars-cov-2-voivoc.tsv:
+# hCoV-19_Wales_PHWC-4C8F5E_2021, lineage B.1.1.7, primers ARTIC V3
+[[input]]
+name = "ERR5405022_1.fastq.gz"
+ena_run = "ERR5405022"
+mate = 1
+
+[[input]]
+name = "ERR5405022_2.fastq.gz"
+ena_run = "ERR5405022"
+mate = 2
+
+[params]
+"theiacov_illumina_pe.samplename" = "ERR5405022"
+"theiacov_illumina_pe.read1" = "{file:ERR5405022_1.fastq.gz}"
+"theiacov_illumina_pe.read2" = "{file:ERR5405022_2.fastq.gz}"
+"theiacov_illumina_pe.primer_bed" = "gs://theiagen-public-resources-rp/reference_data/viral/sars-cov-2/primer_schemes/ARTIC-v3_SARS-CoV-2.scheme.bed"
+# The workflow's own default, named here because miniwdl 1.16.0 does not download it otherwise:
+# the workflow passes an empty kraken_db on, and Kraken2 then gets the gs:// address itself.
+"theiacov_illumina_pe.read_QC_trim.kraken_db" = "gs://theiagen-public-resources-rp/reference_data/databases/kraken2/k2_viral-refseq_human-GRCh38_20260220.tar.gz"
+
+# PHB hands the Kraken2 report from one workflow to the next as text (String), then declares it
+# as a File. miniwdl refuses that unless this is set. It lets a workflow read any file of the
+# computer, so use it only with workflows you trust.
+[engine]
+allow_any_input = true
+
+# Requester-pays bucket: a Google sign-in and a billing project are needed.
+[references]
+uris = [
+  "gs://theiagen-public-resources-rp/empty_files/empty.gff3",
+  "gs://theiagen-public-resources-rp/reference_data/viral/sars-cov-2/MN908947.fasta",
+  "gs://theiagen-public-resources-rp/reference_data/viral/sars-cov-2/sc2_gene_locations.bed",
+  "gs://theiagen-public-resources-rp/reference_data/viral/sars-cov-2/primer_schemes/ARTIC-v3_SARS-CoV-2.scheme.bed",
+  "gs://theiagen-public-resources-rp/reference_data/databases/vadr_models/vadr-models-sarscov2-1.6.3-1.tar.gz",
+  "gs://theiagen-public-resources-rp/reference_data/databases/kraken2/k2_viral-refseq_human-GRCh38_20260220.tar.gz",
+]
+
+# The lineage comes from CDC's table. 20I is Nextclade's name for B.1.1.7 (Alpha).
+[[expect]]
+output = "theiacov_illumina_pe.pango_lineage"
+equals = "B.1.1.7"
+
+[[expect]]
+output = "theiacov_illumina_pe.nextclade_clade"
+contains = "20I"
+
+# 83 is Theiagen's own limit for this workflow and SARS-CoV-2, in
+# docs/assets/files/TheiaCoV_Illumina_PE_qc_check_template.tsv of the same release.
+# Until 2026-12-28 this spec asked for 90, a guess without a source. The sample reached 86.82.
+[[expect]]
+output = "theiacov_illumina_pe.percent_reference_coverage"
+at_least = 83
+
+[[expect]]
+output = "theiacov_illumina_pe.read_screen_clean"
+equals = "PASS"

@@ -1,0 +1,679 @@
+{
+  "run_id": "2678c3b1-e76c-4a7a-b5cb-ef0cb5465af6",
+  "pipeline_name": "theiacov_illumina_pe",
+  "pipeline_version": null,
+  "executor": "miniwdl",
+  "start_time": "2026-12-31T20:17:22.419227Z",
+  "end_time": "2026-12-31T20:21:08.203479Z",
+  "input_files": [
+    {
+      "path": "/root/s4/cache/downloads/files/gs/theiagen-public-resources-rp/_empty__files/empty.gff3",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "size_bytes": 0
+    },
+    {
+      "path": "/root/s4/cache/downloads/files/gs/theiagen-public-resources-rp/_reference__data_databases_vadr__models/vadr-models-sarscov2-1.6.3-1.tar.gz",
+      "sha256": "07baa2c603efd05448b9eee6ace4c13bc5d08debb070b3a6a380c7182b437a59",
+      "size_bytes": 4282450
+    },
+    {
+      "path": "/root/s4/cache/downloads/files/gs/theiagen-public-resources-rp/_reference__data_viral_sars-cov-2/MN908947.fasta",
+      "sha256": "d7e0ea3216f4a2e156ecc3d2e87f7a94beadc490dc24c7eec75a65476f512056",
+      "size_bytes": 30344
+    },
+    {
+      "path": "/root/s4/cache/downloads/files/gs/theiagen-public-resources-rp/_reference__data_viral_sars-cov-2/sc2_gene_locations.bed",
+      "sha256": "0483c86ed1d53d20d926b908306d8620fcc286dc5f5de34dfcb216e3fe876186",
+      "size_bytes": 220
+    },
+    {
+      "path": "/root/s4/cache/downloads/files/gs/theiagen-public-resources-rp/_reference__data_viral_sars-cov-2_primer__schemes/ARTIC-v3_SARS-CoV-2.scheme.bed",
+      "sha256": "6e98d7d5d1c6edac8ef0bac70d698e0828ae42bafe8f3bda0a6257d00ce414b5",
+      "size_bytes": 9839
+    },
+    {
+      "path": "/root/s4/cache/runs/theiagen-theiacov-illumina-pe-2026-12-31T201020Z/wes/01MB6W00DKCS2B63WFBJ3QWFTA/miniwdl/download/1/work/__out/ERR5405022_2.fastq.gz",
+      "sha256": "12bc17925a91d033c0a3c2321dc984941c5571a83a2428b346f984727bede28e",
+      "size_bytes": 6594494
+    },
+    {
+      "path": "/root/s4/cache/runs/theiagen-theiacov-illumina-pe-2026-12-31T201020Z/wes/01MB6W00DKCS2B63WFBJ3QWFTA/miniwdl/download/3/work/__out/ERR5405022_1.fastq.gz",
+      "sha256": "7f74b3cf920951b103246af9dda22df8796132c2cb406bace81738d6e33c2b25",
+      "size_bytes": 6285345
+    }
+  ],
+  "output_files": [
+    {
+      "path": "/root/s4/cache/runs/theiagen-theiacov-illumina-pe-2026-12-31T201020Z/wes/01MB6W00DKCS2B63WFBJ3QWFTA/miniwdl/outputs.json",
+      "sha256": "bec91e95b2889c93d27f9e8109623e7330a105a99cc28895ca92e186b581a04e",
+      "size_bytes": 20065
+    },
+    {
+      "path": "/root/s4/cache/runs/theiagen-theiacov-illumina-pe-2026-12-31T201020Z/wes/01MB6W00DKCS2B63WFBJ3QWFTA/miniwdl/call-ivar_consensus/out/aligned_bai/ERR5405022.primertrim.sorted.bam.bai",
+      "sha256": "c563ba119fe5c4e029cb214e1ec17c352887092c0a395b08ed2953f32b901078",
+      "size_bytes": 168
+    },
+    {
+      "path": "/root/s4/cache/runs/theiagen-theiacov-illumina-pe-2026-12-31T201020Z/wes/01MB6W00DKCS2B63WFBJ3QWFTA/miniwdl/call-ivar_consensus/out/aligned_bam/ERR5405022.primertrim.sorted.bam",
+      "sha256": "4f83b0d4c170791ae6a62c98d60cbc46690521f7234ac406e218bcd83700f5ca",
+      "size_bytes": 5725928
+    },
+    {
+      "path": "/root/s4/cache/runs/theiagen-theiacov-illumina-pe-2026-12-31T201020Z/wes/01MB6W00DKCS2B63WFBJ3QWFTA/miniwdl/call-ivar_consensus/out/assembly_fasta/ERR5405022.ivar.consensus.fasta",
+      "sha256": "cbac145448cc861193716d4dd91e766f934bb54174bdda1b031630f4aa6f41fc",
+      "size_bytes": 29795
+    },
+    {
+      "path": "/root/s4/cache/runs/theiagen-theiacov-illumina-pe-2026-12-31T201020Z/wes/01MB6W00DKCS2B63WFBJ3QWFTA/miniwdl/out/auspice_json/ERR5405022.ivar.consensus.nextclade.auspice.json",
+      "sha256": "462ed6b6d655c71fa31ddcba220d8922f1960d9ddd1f5b775f2736eb09aadc7f",
+      "size_bytes": 29767614
+    },
+    {
+      "path": "/root/s4/cache/runs/theiagen-theiacov-illumina-pe-2026-12-31T201020Z/wes/01MB6W00DKCS2B63WFBJ3QWFTA/miniwdl/call-read_QC_trim/call-kraken2_theiacov_raw/out/bracken_report/ERR5405022_bracken_report.txt",
+      "sha256": "e03bb8f74c2aca196589d64c990cc1801e850c60de51217fcc428c31381a60de",
+      "size_bytes": 674
+    },
+    {
+      "path": "/root/s4/cache/runs/theiagen-theiacov-illumina-pe-2026-12-31T201020Z/wes/01MB6W00DKCS2B63WFBJ3QWFTA/miniwdl/call-read_QC_trim/out/bracken_report_dehosted/ERR5405022_bracken_report.txt",
+      "sha256": "e03bb8f74c2aca196589d64c990cc1801e850c60de51217fcc428c31381a60de",
+      "size_bytes": 674
+    },
+    {
+      "path": "/root/s4/cache/runs/theiagen-theiacov-illumina-pe-2026-12-31T201020Z/wes/01MB6W00DKCS2B63WFBJ3QWFTA/miniwdl/out/consensus_flagstat/ERR5405022.flagstat.txt",
+      "sha256": "097a9d874e250c1f4568735a84aa89bc6ec1b9e6bb5b48fb4429ae94de1d5d4d",
+      "size_bytes": 500
+    },
+    {
+      "path": "/root/s4/cache/runs/theiagen-theiacov-illumina-pe-2026-12-31T201020Z/wes/01MB6W00DKCS2B63WFBJ3QWFTA/miniwdl/out/consensus_stats/ERR5405022.stats.txt",
+      "sha256": "4b8625117c1dce17495a56961081d21d2830157bf26cf24ecc3102a9bae6fbbe",
+      "size_bytes": 89967
+    },
+    {
+      "path": "/root/s4/cache/runs/theiagen-theiacov-illumina-pe-2026-12-31T201020Z/wes/01MB6W00DKCS2B63WFBJ3QWFTA/miniwdl/out/est_percent_gene_coverage_tsv/ERR5405022.coverage_stats.tsv",
+      "sha256": "1f06ac9f97f8ff83c1c0c733e898c5a2dc8ed85ebb1ea82056c79567a5148513",
+      "size_bytes": 582
+    },
+    {
+      "path": "/root/s4/cache/runs/theiagen-theiacov-illumina-pe-2026-12-31T201020Z/wes/01MB6W00DKCS2B63WFBJ3QWFTA/miniwdl/out/fastq_scan_clean1_json/ERR5405022_1.clean_fastq-scan.json",
+      "sha256": "dba79f85d73b4684d7ac2b44e944e31de6f9cfb84fec56667ae3323f8d84f518",
+      "size_bytes": 4640
+    },
+    {
+      "path": "/root/s4/cache/runs/theiagen-theiacov-illumina-pe-2026-12-31T201020Z/wes/01MB6W00DKCS2B63WFBJ3QWFTA/miniwdl/out/fastq_scan_clean2_json/ERR5405022_2.clean_fastq-scan.json",
+      "sha256": "d872f9a83dfe403fb048b145f8674e4c973354b12f8140b66f288842001fd863",
+      "size_bytes": 4637
+    },
+    {
+      "path": "/root/s4/cache/runs/theiagen-theiacov-illumina-pe-2026-12-31T201020Z/wes/01MB6W00DKCS2B63WFBJ3QWFTA/miniwdl/out/fastq_scan_raw1_json/ERR5405022_1_fastq-scan.json",
+      "sha256": "76a10caa78ccca61f96b83223ea5157692e6d23d14c07daa1f62d82da190ca56",
+      "size_bytes": 5317
+    },
+    {
+      "path": "/root/s4/cache/runs/theiagen-theiacov-illumina-pe-2026-12-31T201020Z/wes/01MB6W00DKCS2B63WFBJ3QWFTA/miniwdl/out/fastq_scan_raw2_json/ERR5405022_2_fastq-scan.json",
+      "sha256": "fa6d4d8bc79b017217f1217f9ffcbf5ee82a2f6c49f3192e1b19b02c24966d14",
+      "size_bytes": 5306
+    },
+    {
+      "path": "/root/s4/cache/runs/theiagen-theiacov-illumina-pe-2026-12-31T201020Z/wes/01MB6W00DKCS2B63WFBJ3QWFTA/miniwdl/out/ivar_tsv/ERR5405022.variants.tsv",
+      "sha256": "d3bc73337c37a623dca91a69ec2fcef91132baf6c1aff74bc3387c9e01616e98",
+      "size_bytes": 2506
+    },
+    {
+      "path": "/root/s4/cache/runs/theiagen-theiacov-illumina-pe-2026-12-31T201020Z/wes/01MB6W00DKCS2B63WFBJ3QWFTA/miniwdl/out/ivar_vcf/ERR5405022.variants.vcf",
+      "sha256": "f0752b7ffd53fa0d314216fe08570c26e6ca409841a95a995435529b5e3ecfb9",
+      "size_bytes": 4742
+    },
+    {
+      "path": "/root/s4/cache/runs/theiagen-theiacov-illumina-pe-2026-12-31T201020Z/wes/01MB6W00DKCS2B63WFBJ3QWFTA/miniwdl/out/kraken_report/ERR5405022_kraken2_report.txt",
+      "sha256": "7426ad9bd64c597db6133c5d1ec5b540c4625ab0b4e8e3c09abe12e211cc3e34",
+      "size_bytes": 1229
+    },
+    {
+      "path": "/root/s4/cache/runs/theiagen-theiacov-illumina-pe-2026-12-31T201020Z/wes/01MB6W00DKCS2B63WFBJ3QWFTA/miniwdl/out/kraken_report_dehosted/ERR5405022_kraken2_report.txt",
+      "sha256": "7426ad9bd64c597db6133c5d1ec5b540c4625ab0b4e8e3c09abe12e211cc3e34",
+      "size_bytes": 1229
+    },
+    {
+      "path": "/root/s4/cache/runs/theiagen-theiacov-illumina-pe-2026-12-31T201020Z/wes/01MB6W00DKCS2B63WFBJ3QWFTA/miniwdl/out/nextclade_json/ERR5405022.ivar.consensus.nextclade.json",
+      "sha256": "89a01fe7eaf85af937efaafb2d1a28ed19b5f482b76d07bc4ecf592f5a08cf6a",
+      "size_bytes": 199563
+    },
+    {
+      "path": "/root/s4/cache/runs/theiagen-theiacov-illumina-pe-2026-12-31T201020Z/wes/01MB6W00DKCS2B63WFBJ3QWFTA/miniwdl/out/nextclade_tsv/ERR5405022.ivar.consensus.nextclade.tsv",
+      "sha256": "7b0ef34839210ef5d91380007878563a5a63b1ec94d69d52b67bb998795923e4",
+      "size_bytes": 5055
+    },
+    {
+      "path": "/root/s4/cache/runs/theiagen-theiacov-illumina-pe-2026-12-31T201020Z/wes/01MB6W00DKCS2B63WFBJ3QWFTA/miniwdl/out/pango_lineage_report/ERR5405022.pangolin_report.csv",
+      "sha256": "b372df491eef69bc1cb271d87a15eab585e5ff035f7c991c2d2a9efd5f07c589",
+      "size_bytes": 451
+    },
+    {
+      "path": "/root/s4/cache/runs/theiagen-theiacov-illumina-pe-2026-12-31T201020Z/wes/01MB6W00DKCS2B63WFBJ3QWFTA/miniwdl/call-ivar_consensus/out/read1_aligned/ERR5405022_R1.fastq.gz",
+      "sha256": "e333c1c6cbb7f8f08032b7ef6bf78c9545da06045734d5e09215ab47551a05a8",
+      "size_bytes": 2219302
+    },
+    {
+      "path": "/root/s4/cache/runs/theiagen-theiacov-illumina-pe-2026-12-31T201020Z/wes/01MB6W00DKCS2B63WFBJ3QWFTA/miniwdl/out/read1_clean/ERR5405022_1.clean.fastq.gz",
+      "sha256": "33bd79072e9691dcca547eefb1b0d6761722ec0b60d475488f066093aab4b6dd",
+      "size_bytes": 1982811
+    },
+    {
+      "path": "/root/s4/cache/runs/theiagen-theiacov-illumina-pe-2026-12-31T201020Z/wes/01MB6W00DKCS2B63WFBJ3QWFTA/miniwdl/out/read1_dehosted/ERR5405022_R1_dehosted.fastq.gz",
+      "sha256": "297beaa9c849867c08468226e2b3b06076b32596c0b0ad43ec321d6879817595",
+      "size_bytes": 6282537
+    },
+    {
+      "path": "/root/s4/cache/runs/theiagen-theiacov-illumina-pe-2026-12-31T201020Z/wes/01MB6W00DKCS2B63WFBJ3QWFTA/miniwdl/out/read1_unaligned/ERR5405022_unaligned_R1.fastq.gz",
+      "sha256": "d1111b245f685176180e6f1631e6dc49badf6672368e9ce260c71355165effdf",
+      "size_bytes": 20
+    },
+    {
+      "path": "/root/s4/cache/runs/theiagen-theiacov-illumina-pe-2026-12-31T201020Z/wes/01MB6W00DKCS2B63WFBJ3QWFTA/miniwdl/call-ivar_consensus/out/read2_aligned/ERR5405022_R2.fastq.gz",
+      "sha256": "dfea0faa2dfa36b9601446071f60d5b80fbf07a4e4d1690c6595d16547ccacd9",
+      "size_bytes": 2316340
+    },
+    {
+      "path": "/root/s4/cache/runs/theiagen-theiacov-illumina-pe-2026-12-31T201020Z/wes/01MB6W00DKCS2B63WFBJ3QWFTA/miniwdl/out/read2_clean/ERR5405022_2.clean.fastq.gz",
+      "sha256": "5f81abaae57f4e2de7353e73fc94db0dcfe3d01b92840ee58b01d9b08bab3b53",
+      "size_bytes": 2060305
+    },
+    {
+      "path": "/root/s4/cache/runs/theiagen-theiacov-illumina-pe-2026-12-31T201020Z/wes/01MB6W00DKCS2B63WFBJ3QWFTA/miniwdl/out/read2_dehosted/ERR5405022_R2_dehosted.fastq.gz",
+      "sha256": "d33c2be94bcfed050ee3f2153a797bf2105503ff13c0a66d88d2140f57e7f9de",
+      "size_bytes": 6591621
+    },
+    {
+      "path": "/root/s4/cache/runs/theiagen-theiacov-illumina-pe-2026-12-31T201020Z/wes/01MB6W00DKCS2B63WFBJ3QWFTA/miniwdl/out/read2_unaligned/ERR5405022_unaligned_R2.fastq.gz",
+      "sha256": "d1111b245f685176180e6f1631e6dc49badf6672368e9ce260c71355165effdf",
+      "size_bytes": 20
+    },
+    {
+      "path": "/root/s4/cache/runs/theiagen-theiacov-illumina-pe-2026-12-31T201020Z/wes/01MB6W00DKCS2B63WFBJ3QWFTA/miniwdl/out/read_screen_clean_tsv/read_screen.tsv",
+      "sha256": "e9fbba190999b2cda340ac80cc23ad73906f3940d604bb43702c95c606a9a407",
+      "size_bytes": 77
+    },
+    {
+      "path": "/root/s4/cache/runs/theiagen-theiacov-illumina-pe-2026-12-31T201020Z/wes/01MB6W00DKCS2B63WFBJ3QWFTA/miniwdl/out/read_screen_raw_tsv/read_screen.tsv",
+      "sha256": "0b19c59a29c31faace93d107c3ea36fe1f2ce5d1d487702771f7847b5e950675",
+      "size_bytes": 79
+    },
+    {
+      "path": "/root/s4/cache/runs/theiagen-theiacov-illumina-pe-2026-12-31T201020Z/wes/01MB6W00DKCS2B63WFBJ3QWFTA/miniwdl/out/sorted_bam_unaligned/ERR5405022.sorted.unaligned-reads.bam",
+      "sha256": "611271700ab01eee74d720e3b3d42e2e63269161280470095b8b77d24e8614b0",
+      "size_bytes": 336
+    },
+    {
+      "path": "/root/s4/cache/runs/theiagen-theiacov-illumina-pe-2026-12-31T201020Z/wes/01MB6W00DKCS2B63WFBJ3QWFTA/miniwdl/out/sorted_bam_unaligned_bai/ERR5405022.sorted.unaligned-reads.bam.bai",
+      "sha256": "03c4bc183336c377bb4dcbdd603eb67cd92db3c2f49e7144198ef2d557ed2746",
+      "size_bytes": 24
+    },
+    {
+      "path": "/root/s4/cache/runs/theiagen-theiacov-illumina-pe-2026-12-31T201020Z/wes/01MB6W00DKCS2B63WFBJ3QWFTA/miniwdl/out/vadr_alerts_list/ERR5405022.ivar.consensus.vadr.alt.list.tsv",
+      "sha256": "55d13d98aa590601a139eedc4410ed3e620a2b24f6aabd1bf0b7cf084c524759",
+      "size_bytes": 88
+    },
+    {
+      "path": "/root/s4/cache/runs/theiagen-theiacov-illumina-pe-2026-12-31T201020Z/wes/01MB6W00DKCS2B63WFBJ3QWFTA/miniwdl/out/vadr_all_outputs_tar_gz/ERR5405022.ivar.consensus.vadr.tar.gz",
+      "sha256": "ccdcd402f92fcab63cffbd7b8b2ffef2751aac6652ea25eb2153aa9ed375d6e2",
+      "size_bytes": 52469
+    },
+    {
+      "path": "/root/s4/cache/runs/theiagen-theiacov-illumina-pe-2026-12-31T201020Z/wes/01MB6W00DKCS2B63WFBJ3QWFTA/miniwdl/out/vadr_classification_summary_file/ERR5405022.ivar.consensus.vadr.sqc.txt",
+      "sha256": "3ecc26b77310e86a4aacc1b2ae282ecf64ba4523a1c8c117ab07601772a9c6ed",
+      "size_bytes": 644
+    },
+    {
+      "path": "/root/s4/cache/runs/theiagen-theiacov-illumina-pe-2026-12-31T201020Z/wes/01MB6W00DKCS2B63WFBJ3QWFTA/miniwdl/out/vadr_fastas_zip_archive/ERR5405022.ivar.consensus_vadr-fasta-files.zip",
+      "sha256": "ca4774219334c9ac733f2ef134c3d3cc9e1c97097d88bb0a6278bd712ae49a79",
+      "size_bytes": 59702
+    },
+    {
+      "path": "/root/s4/cache/runs/theiagen-theiacov-illumina-pe-2026-12-31T201020Z/wes/01MB6W00DKCS2B63WFBJ3QWFTA/miniwdl/out/vadr_feature_tbl_fail/ERR5405022.ivar.consensus.vadr.fail.tbl.txt",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "size_bytes": 0
+    },
+    {
+      "path": "/root/s4/cache/runs/theiagen-theiacov-illumina-pe-2026-12-31T201020Z/wes/01MB6W00DKCS2B63WFBJ3QWFTA/miniwdl/out/vadr_feature_tbl_pass/ERR5405022.ivar.consensus.vadr.pass.tbl.txt",
+      "sha256": "258163c033c0bce1f5c087392bd10096c37bc004480b1f9cff4425436e7f0568",
+      "size_bytes": 3500
+    }
+  ],
+  "containers": [
+    {
+      "name": "ghcr.io/miniwdl-ext/miniwdl-tools",
+      "tag": "Id_sha256_ac793454c6bc43c963a0a8c194b491466e24813c025c3706685481f09544a941",
+      "digest": "sha256:e7b439e652b77de88031dee7c339922b4b2cbaf9c67426cc6b06abfb6ba9fe5c",
+      "pinned": true
+    },
+    {
+      "name": "us-docker.pkg.dev/general-theiagen/bactopia/gather_samples",
+      "tag": "2.0.2",
+      "digest": "sha256:2e044c7be68519b9d683cd242177518e6db662b40b3bf669f891954f90a4d9a5",
+      "pinned": true
+    },
+    {
+      "name": "us-docker.pkg.dev/general-theiagen/ncbi/sra-human-scrubber",
+      "tag": "2.2.1",
+      "digest": "sha256:96723dba29c70dcda1e26663c92675c55f9a2340b592db7b1f7013a8b8247fe4",
+      "pinned": true
+    },
+    {
+      "name": "us-docker.pkg.dev/general-theiagen/nextstrain/nextclade",
+      "tag": "3.21.0",
+      "digest": "sha256:d6ecd8e9de072e15640476ab89065fff986193b0266a5e80a5acbe1b8455ff21",
+      "pinned": true
+    },
+    {
+      "name": "us-docker.pkg.dev/general-theiagen/python/python",
+      "tag": "3.8.18-slim",
+      "digest": "sha256:3e9292a5e3bc66896a7c1dd89d59626123fbc68f9c8d45db96eacd53b0ad4580",
+      "pinned": true
+    },
+    {
+      "name": "us-docker.pkg.dev/general-theiagen/staphb/ivar",
+      "tag": "1.3.1-titan",
+      "digest": "sha256:3c3cb44b0db91912aa5b895c2bd9b7af71feebbae8dc959f0466c21b3d61c40b",
+      "pinned": true
+    },
+    {
+      "name": "us-docker.pkg.dev/general-theiagen/staphb/pangolin",
+      "tag": "4.4-pdata-1.39",
+      "digest": "sha256:fd977cf848768d2ef45da222f77710f6aa61f80b32b6a083c2e376bed03171cb",
+      "pinned": true
+    },
+    {
+      "name": "us-docker.pkg.dev/general-theiagen/staphb/samtools",
+      "tag": "1.23",
+      "digest": "sha256:47758eb6ca1a9e0c683241f9c798bc6b7b7fd1a6770ec367ac42ba750a45e33c",
+      "pinned": true
+    },
+    {
+      "name": "us-docker.pkg.dev/general-theiagen/staphb/trimmomatic",
+      "tag": "0.40",
+      "digest": "sha256:40690dbf093b4fe4c652ca0d23b9143304b974c1547f13dc47dc6efaac880bda",
+      "pinned": true
+    },
+    {
+      "name": "us-docker.pkg.dev/general-theiagen/staphb/vadr",
+      "tag": "1.7.2-slim",
+      "digest": "sha256:46876ea4cf5a7fe6cbbd12f5dcff6dec9e796f500a8897e283443001d6ba7aed",
+      "pinned": true
+    },
+    {
+      "name": "us-docker.pkg.dev/general-theiagen/theiagen/alpine-plus-bash",
+      "tag": "3.20.0",
+      "digest": "sha256:f62289e07dea809f88322fbed3a42057f95177e44c8622a38baf22e8113d1ab0",
+      "pinned": true
+    },
+    {
+      "name": "us-docker.pkg.dev/general-theiagen/theiagen/bbtools",
+      "tag": "39.38_python",
+      "digest": "sha256:2bb6ceef828cff1dcc08f49d4fcdedc2ba43b84cfb8a0514c01c38d2693de700",
+      "pinned": true
+    },
+    {
+      "name": "us-docker.pkg.dev/general-theiagen/theiagen/fastq-scan",
+      "tag": "1.0.1-seqkit",
+      "digest": "sha256:a2f317ee2bfc8dbbe46db72962860cc22485109eb23fd383150e63a6d6da9ae8",
+      "pinned": true
+    },
+    {
+      "name": "us-docker.pkg.dev/general-theiagen/theiagen/kraken2",
+      "tag": "2.17.1",
+      "digest": "sha256:bf9c95ae1956dbcef72c039682b671f7ad68465a0a374192cece599571036a84",
+      "pinned": true
+    },
+    {
+      "name": "us-docker.pkg.dev/general-theiagen/theiagen/snpeff",
+      "tag": "5.4c",
+      "digest": "sha256:0e0f59ac02c754966c87d1ea275f26f8b80b46d63824404245c2d7d5b21eea1d",
+      "pinned": true
+    },
+    {
+      "name": "us-docker.pkg.dev/general-theiagen/theiagen/utility",
+      "tag": "1.1",
+      "digest": "sha256:b40130a48b94d64db4520ad8580c72cbcb8ea16bba486bc315096c2c3ec8cace",
+      "pinned": true
+    }
+  ],
+  "parameters": {
+    "theiacov_illumina_pe.primer_bed": "gs://theiagen-public-resources-rp/reference_data/viral/sars-cov-2/primer_schemes/ARTIC-v3_SARS-CoV-2.scheme.bed",
+    "theiacov_illumina_pe.read1": "http://172.17.0.1:40245/api/v1/drs/objects/01MB6W003YM8RF1ANMQQK7V535/stream/ERR5405022_1.fastq.gz",
+    "theiacov_illumina_pe.read2": "http://172.17.0.1:40245/api/v1/drs/objects/01MB6W0098JB0BCJQZV0WMMJ2J/stream/ERR5405022_2.fastq.gz",
+    "theiacov_illumina_pe.read_QC_trim.kraken_db": "gs://theiagen-public-resources-rp/reference_data/databases/kraken2/k2_viral-refseq_human-GRCh38_20260220.tar.gz",
+    "theiacov_illumina_pe.samplename": "ERR5405022",
+    "wes_run_id": "01MB6W00DKCS2B63WFBJ3QWFTA",
+    "wes_state": "COMPLETE",
+    "ferrum_url": "http://172.17.0.1:40245",
+    "workflow_type": "WDL",
+    "workflow_type_version": "1.0"
+  },
+  "checks": [
+    {
+      "check_id": "RUN-RECORD-001",
+      "status": "warn",
+      "message": "Not in the record: checksum.",
+      "evidence": {
+        "inputs": "11",
+        "outputs": "39",
+        "workflow_files": "44",
+        "containers": "16",
+        "missing": "checksum"
+      }
+    },
+    {
+      "check_id": "SEC-CONTAINER-001",
+      "status": "pass",
+      "message": "All container definitions are pinned.",
+      "evidence": {
+        "containers_scanned": "16"
+      }
+    }
+  ],
+  "reference_genome": null,
+  "signature": {
+    "algorithm": "Ed25519",
+    "public_key_fingerprint": "eb385c1b4e02053b2629de3722e8ca954278bdf1056be41fb93894ab878f562d",
+    "signature_b64": "7jDi+Ifr5E55QvOBsRJBLY+Jqc6Cb57iK8Uh66qWYmN0SzB5W8G+0DjwlAQH8iyG2MwRslUU7CV0gdM8fLw9Ag==",
+    "signed_at": "2026-12-31T20:21:17.825606Z",
+    "public_key_pem": "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAx1R1bqPvhzvJip3DAIfAQPLAbfVppc5vWQCxuE4rfEo=\n-----END PUBLIC KEY-----\n"
+  },
+  "schema_version": "2.0",
+  "work_dir": "/root/s4/cache/runs/theiagen-theiacov-illumina-pe-2026-12-31T201020Z/wes/01MB6W00DKCS2B63WFBJ3QWFTA/miniwdl",
+  "output_dir": "/root/s4/cache/runs/theiagen-theiacov-illumina-pe-2026-12-31T201020Z/wes/01MB6W00DKCS2B63WFBJ3QWFTA/miniwdl",
+  "run_state": "complete",
+  "exit_code": 0,
+  "workflow": {
+    "name": "theiacov_illumina_pe",
+    "version": null,
+    "source": "file:///root/s4/cache/src/public_health_bioinformatics-b6414ab52788/workflows/theiacov/wf_theiacov_illumina_pe.wdl",
+    "commit": null,
+    "modified": null,
+    "main_file": "/root/s4/cache/runs/theiagen-theiacov-illumina-pe-2026-12-31T201020Z/wes/01MB6W00DKCS2B63WFBJ3QWFTA/miniwdl/wdl/workflows/theiacov/wf_theiacov_illumina_pe.wdl",
+    "files": [
+      {
+        "path": "/root/s4/cache/runs/theiagen-theiacov-illumina-pe-2026-12-31T201020Z/wes/01MB6W00DKCS2B63WFBJ3QWFTA/miniwdl/wdl/tasks/alignment/task_bwa.wdl",
+        "sha256": "b109e608af4f0149fb2f29df3c369066345d7fda9e2ffac270941a3c8fdea1b7",
+        "size_bytes": 7772
+      },
+      {
+        "path": "/root/s4/cache/runs/theiagen-theiacov-illumina-pe-2026-12-31T201020Z/wes/01MB6W00DKCS2B63WFBJ3QWFTA/miniwdl/wdl/tasks/alignment/task_mafft.wdl",
+        "sha256": "335631afd6fdf35a6c573ed374f59198263f07430305eeb7df03b549c7a6208b",
+        "size_bytes": 774
+      },
+      {
+        "path": "/root/s4/cache/runs/theiagen-theiacov-illumina-pe-2026-12-31T201020Z/wes/01MB6W00DKCS2B63WFBJ3QWFTA/miniwdl/wdl/tasks/alignment/task_minimap2.wdl",
+        "sha256": "40f703c6281915e6bfb93c46cddb62866ac019405611291611ce6f146a42b127",
+        "size_bytes": 2108
+      },
+      {
+        "path": "/root/s4/cache/runs/theiagen-theiacov-illumina-pe-2026-12-31T201020Z/wes/01MB6W00DKCS2B63WFBJ3QWFTA/miniwdl/wdl/tasks/assembly/task_irma.wdl",
+        "sha256": "d6c3513a283edc28b8dd234cde72d6a27cc28b61685525e7fb46bc5ccdd449fe",
+        "size_bytes": 9085
+      },
+      {
+        "path": "/root/s4/cache/runs/theiagen-theiacov-illumina-pe-2026-12-31T201020Z/wes/01MB6W00DKCS2B63WFBJ3QWFTA/miniwdl/wdl/tasks/assembly/task_ivar_consensus.wdl",
+        "sha256": "5d21c2a7e60593fe8f84c722ba3186278b302d41de9f4825cbd580f6309f429a",
+        "size_bytes": 4653
+      },
+      {
+        "path": "/root/s4/cache/runs/theiagen-theiacov-illumina-pe-2026-12-31T201020Z/wes/01MB6W00DKCS2B63WFBJ3QWFTA/miniwdl/wdl/tasks/gene_typing/drug_resistance/task_abricate.wdl",
+        "sha256": "ca8587edc8e7e6734b3b4cc9bd990a4cbe61f50f677e5ab4699dd3ab1c2f76e7",
+        "size_bytes": 3753
+      },
+      {
+        "path": "/root/s4/cache/runs/theiagen-theiacov-illumina-pe-2026-12-31T201020Z/wes/01MB6W00DKCS2B63WFBJ3QWFTA/miniwdl/wdl/tasks/gene_typing/drug_resistance/task_flu_antiviral_subs.wdl",
+        "sha256": "8b6fd791cd933b295b6707fc06d7a25988e83ef9eae873221e95edb6704ad762",
+        "size_bytes": 21852
+      },
+      {
+        "path": "/root/s4/cache/runs/theiagen-theiacov-illumina-pe-2026-12-31T201020Z/wes/01MB6W00DKCS2B63WFBJ3QWFTA/miniwdl/wdl/tasks/gene_typing/variant_detection/task_ivar_variant_call.wdl",
+        "sha256": "012743dfb7996b2a3151c42a6a38716a61d6fcb4b9dfa34d1a7765a4e11a71b6",
+        "size_bytes": 3703
+      },
+      {
+        "path": "/root/s4/cache/runs/theiagen-theiacov-illumina-pe-2026-12-31T201020Z/wes/01MB6W00DKCS2B63WFBJ3QWFTA/miniwdl/wdl/tasks/quality_control/advanced_metrics/task_vadr.wdl",
+        "sha256": "9d2b649152503224ec28aaf736eb1ebea7b9224ea23da836783596fa5457acf6",
+        "size_bytes": 5685
+      },
+      {
+        "path": "/root/s4/cache/runs/theiagen-theiacov-illumina-pe-2026-12-31T201020Z/wes/01MB6W00DKCS2B63WFBJ3QWFTA/miniwdl/wdl/tasks/quality_control/basic_statistics/task_assembly_metrics.wdl",
+        "sha256": "8bc79c28ac7cc689e8cb688d5e93bcb2666852e44f15b7eb963c9a920b208156",
+        "size_bytes": 3622
+      },
+      {
+        "path": "/root/s4/cache/runs/theiagen-theiacov-illumina-pe-2026-12-31T201020Z/wes/01MB6W00DKCS2B63WFBJ3QWFTA/miniwdl/wdl/tasks/quality_control/basic_statistics/task_consensus_qc.wdl",
+        "sha256": "91ec9229dbf6d598cf9f54b36e1ffe4c6819272c5d9aef1302507f80f528d115",
+        "size_bytes": 1902
+      },
+      {
+        "path": "/root/s4/cache/runs/theiagen-theiacov-illumina-pe-2026-12-31T201020Z/wes/01MB6W00DKCS2B63WFBJ3QWFTA/miniwdl/wdl/tasks/quality_control/basic_statistics/task_fastq_scan.wdl",
+        "sha256": "ac19e867512ea381fc5f15057dfe0d24290b57dcf30450ea53c606ec91760f24",
+        "size_bytes": 6255
+      },
+      {
+        "path": "/root/s4/cache/runs/theiagen-theiacov-illumina-pe-2026-12-31T201020Z/wes/01MB6W00DKCS2B63WFBJ3QWFTA/miniwdl/wdl/tasks/quality_control/basic_statistics/task_fastqc.wdl",
+        "sha256": "571ed316c86d40bb6541d97056fe1c2575cca4cd5550f8e1b006a1e0d8c4cef0",
+        "size_bytes": 2788
+      },
+      {
+        "path": "/root/s4/cache/runs/theiagen-theiacov-illumina-pe-2026-12-31T201020Z/wes/01MB6W00DKCS2B63WFBJ3QWFTA/miniwdl/wdl/tasks/quality_control/basic_statistics/task_gene_coverage.wdl",
+        "sha256": "fe6eedb2586e027386b1552539d5961e24ca5e3df1529915e93c279307d088c2",
+        "size_bytes": 4649
+      },
+      {
+        "path": "/root/s4/cache/runs/theiagen-theiacov-illumina-pe-2026-12-31T201020Z/wes/01MB6W00DKCS2B63WFBJ3QWFTA/miniwdl/wdl/tasks/quality_control/basic_statistics/task_mapping_stats.wdl",
+        "sha256": "dce8686ff117632db10740b692a006d7bde3e24900dea63ddd68e0f00e58f361",
+        "size_bytes": 5525
+      },
+      {
+        "path": "/root/s4/cache/runs/theiagen-theiacov-illumina-pe-2026-12-31T201020Z/wes/01MB6W00DKCS2B63WFBJ3QWFTA/miniwdl/wdl/tasks/quality_control/comparisons/task_qc_check_phb.wdl",
+        "sha256": "bf71dc710b02a9e9f3d16967ff120a19b70def098fe86f02f1b65ff82be26309",
+        "size_bytes": 15898
+      },
+      {
+        "path": "/root/s4/cache/runs/theiagen-theiacov-illumina-pe-2026-12-31T201020Z/wes/01MB6W00DKCS2B63WFBJ3QWFTA/miniwdl/wdl/tasks/quality_control/comparisons/task_screen.wdl",
+        "sha256": "ce0fbe6ca6767c98d3ce2a52e61237f4678c818f71b54e6f714ec29b1733cb48",
+        "size_bytes": 16267
+      },
+      {
+        "path": "/root/s4/cache/runs/theiagen-theiacov-illumina-pe-2026-12-31T201020Z/wes/01MB6W00DKCS2B63WFBJ3QWFTA/miniwdl/wdl/tasks/quality_control/read_filtering/task_bbduk.wdl",
+        "sha256": "59697270b17366960af5b308235e7dc50f26737c4831dab2e88eeb08e7563175",
+        "size_bytes": 9791
+      },
+      {
+        "path": "/root/s4/cache/runs/theiagen-theiacov-illumina-pe-2026-12-31T201020Z/wes/01MB6W00DKCS2B63WFBJ3QWFTA/miniwdl/wdl/tasks/quality_control/read_filtering/task_fastp.wdl",
+        "sha256": "764db88ea42e805f5936499651840db82f67d209a323618de5ed7a6bfbaff852",
+        "size_bytes": 2710
+      },
+      {
+        "path": "/root/s4/cache/runs/theiagen-theiacov-illumina-pe-2026-12-31T201020Z/wes/01MB6W00DKCS2B63WFBJ3QWFTA/miniwdl/wdl/tasks/quality_control/read_filtering/task_ivar_primer_trim.wdl",
+        "sha256": "bff2a215b32542327de4f9aea82b0cf807c83da1d4710a08fe8981610cdbdcd3",
+        "size_bytes": 2530
+      },
+      {
+        "path": "/root/s4/cache/runs/theiagen-theiacov-illumina-pe-2026-12-31T201020Z/wes/01MB6W00DKCS2B63WFBJ3QWFTA/miniwdl/wdl/tasks/quality_control/read_filtering/task_ncbi_scrub.wdl",
+        "sha256": "8b58b5467885b7a43c0c4970b03fa0bba1683d6bca72905b0951b16ddaa961cd",
+        "size_bytes": 6039
+      },
+      {
+        "path": "/root/s4/cache/runs/theiagen-theiacov-illumina-pe-2026-12-31T201020Z/wes/01MB6W00DKCS2B63WFBJ3QWFTA/miniwdl/wdl/tasks/quality_control/read_filtering/task_trimmomatic.wdl",
+        "sha256": "c4b840890ff1e78ccf0d472fac4af6c3df0dad6ecdd8ab0148a48a4407d2fcca",
+        "size_bytes": 3171
+      },
+      {
+        "path": "/root/s4/cache/runs/theiagen-theiacov-illumina-pe-2026-12-31T201020Z/wes/01MB6W00DKCS2B63WFBJ3QWFTA/miniwdl/wdl/tasks/species_typing/betacoronavirus/task_pangolin.wdl",
+        "sha256": "1b5a1b25de185150b8720faa0ab78934377af0e664d19767cdce3f4b43f1cc2d",
+        "size_bytes": 5326
+      },
+      {
+        "path": "/root/s4/cache/runs/theiagen-theiacov-illumina-pe-2026-12-31T201020Z/wes/01MB6W00DKCS2B63WFBJ3QWFTA/miniwdl/wdl/tasks/species_typing/lentivirus/task_quasitools.wdl",
+        "sha256": "a76d9e7c4e86a9b176fc06f883266af69d92c4aa1b586aef71490ea29e05d1a2",
+        "size_bytes": 2410
+      },
+      {
+        "path": "/root/s4/cache/runs/theiagen-theiacov-illumina-pe-2026-12-31T201020Z/wes/01MB6W00DKCS2B63WFBJ3QWFTA/miniwdl/wdl/tasks/species_typing/orthomyxoviridae/task_genoflu.wdl",
+        "sha256": "4845fd16b3788edfdc1daa1ae0f4b47121798e959e00abbd759466d870c871be",
+        "size_bytes": 2195
+      },
+      {
+        "path": "/root/s4/cache/runs/theiagen-theiacov-illumina-pe-2026-12-31T201020Z/wes/01MB6W00DKCS2B63WFBJ3QWFTA/miniwdl/wdl/tasks/species_typing/orthomyxoviridae/task_vadr_flu_segments.wdl",
+        "sha256": "61f4bfbf2fb0d0ad475630fd31b2e6d7995633412329c6e5c97aadf1e2e47a97",
+        "size_bytes": 5119
+      },
+      {
+        "path": "/root/s4/cache/runs/theiagen-theiacov-illumina-pe-2026-12-31T201020Z/wes/01MB6W00DKCS2B63WFBJ3QWFTA/miniwdl/wdl/tasks/task_versioning.wdl",
+        "sha256": "891c79827ed1f03fe22ec5672af57aea26b2eb03995ab1dff6d878e4ed21cf15",
+        "size_bytes": 869
+      },
+      {
+        "path": "/root/s4/cache/runs/theiagen-theiacov-illumina-pe-2026-12-31T201020Z/wes/01MB6W00DKCS2B63WFBJ3QWFTA/miniwdl/wdl/tasks/taxon_id/contamination/task_contaminant_check.wdl",
+        "sha256": "e8a7dda42afabe0c86c77a162faedca9cdb745f6c7ba16f0683eac6b377dd6b3",
+        "size_bytes": 4047
+      },
+      {
+        "path": "/root/s4/cache/runs/theiagen-theiacov-illumina-pe-2026-12-31T201020Z/wes/01MB6W00DKCS2B63WFBJ3QWFTA/miniwdl/wdl/tasks/taxon_id/contamination/task_kraken2.wdl",
+        "sha256": "81f0ebfc41f501ddf2d1631e2a42596ed45a512045dd7d71e4367d2eebef15dd",
+        "size_bytes": 7310
+      },
+      {
+        "path": "/root/s4/cache/runs/theiagen-theiacov-illumina-pe-2026-12-31T201020Z/wes/01MB6W00DKCS2B63WFBJ3QWFTA/miniwdl/wdl/tasks/taxon_id/contamination/task_midas.wdl",
+        "sha256": "bca63cedca46208145f45cd0ffae8b405f1f51dd23a1cd51ea5491b30e652bc6",
+        "size_bytes": 3892
+      },
+      {
+        "path": "/root/s4/cache/runs/theiagen-theiacov-illumina-pe-2026-12-31T201020Z/wes/01MB6W00DKCS2B63WFBJ3QWFTA/miniwdl/wdl/tasks/taxon_id/task_nextclade.wdl",
+        "sha256": "f9947b1c989306a30840fac44e04ce89dc7cf400b18001e3516e7faa7884da6c",
+        "size_bytes": 8385
+      },
+      {
+        "path": "/root/s4/cache/runs/theiagen-theiacov-illumina-pe-2026-12-31T201020Z/wes/01MB6W00DKCS2B63WFBJ3QWFTA/miniwdl/wdl/tasks/utilities/data_handling/task_bbmap_reformat.wdl",
+        "sha256": "bc42e296548e67544304773e5ddf93218cb3e9ce217ab2ec9863ab156d3c4e3d",
+        "size_bytes": 4631
+      },
+      {
+        "path": "/root/s4/cache/runs/theiagen-theiacov-illumina-pe-2026-12-31T201020Z/wes/01MB6W00DKCS2B63WFBJ3QWFTA/miniwdl/wdl/tasks/utilities/data_handling/task_parse_mapping.wdl",
+        "sha256": "9055aefe27a787c28643f65264418676441bada4162db29dae7766d9945f4b35",
+        "size_bytes": 10297
+      },
+      {
+        "path": "/root/s4/cache/runs/theiagen-theiacov-illumina-pe-2026-12-31T201020Z/wes/01MB6W00DKCS2B63WFBJ3QWFTA/miniwdl/wdl/tasks/utilities/data_import/task_ncbi_datasets.wdl",
+        "sha256": "699a9a6d0f23fc5eb63cf3d75ae77b894bc69a6039b6bcf12ef1658736523f7f",
+        "size_bytes": 4934
+      },
+      {
+        "path": "/root/s4/cache/runs/theiagen-theiacov-illumina-pe-2026-12-31T201020Z/wes/01MB6W00DKCS2B63WFBJ3QWFTA/miniwdl/wdl/tasks/utilities/task_datasets_genome_length.wdl",
+        "sha256": "c76a21365f36cb45f69dfc19efdb7c9cd8c60531c366de5db5324514f8fe5cca",
+        "size_bytes": 3121
+      },
+      {
+        "path": "/root/s4/cache/runs/theiagen-theiacov-illumina-pe-2026-12-31T201020Z/wes/01MB6W00DKCS2B63WFBJ3QWFTA/miniwdl/wdl/tasks/utilities/task_rasusa.wdl",
+        "sha256": "1f13c9f894b02a4810f39fb133d3ecf1a376236643c40291291e3f63ad5c0f56",
+        "size_bytes": 3143
+      },
+      {
+        "path": "/root/s4/cache/runs/theiagen-theiacov-illumina-pe-2026-12-31T201020Z/wes/01MB6W00DKCS2B63WFBJ3QWFTA/miniwdl/wdl/workflows/theiacov/wf_theiacov_illumina_pe.wdl",
+        "sha256": "668e5bb170b82b6a11f7db4fe4ba07e1f6eaba4d9c997e75bb12bebfda5e2321",
+        "size_bytes": 28132
+      },
+      {
+        "path": "/root/s4/cache/runs/theiagen-theiacov-illumina-pe-2026-12-31T201020Z/wes/01MB6W00DKCS2B63WFBJ3QWFTA/miniwdl/wdl/workflows/utilities/wf_flu_track.wdl",
+        "sha256": "ccae6b275966d5fe657ce8a7ddbf6cda7c43b7ecb1a5d839817637cd79bb341f",
+        "size_bytes": 21463
+      },
+      {
+        "path": "/root/s4/cache/runs/theiagen-theiacov-illumina-pe-2026-12-31T201020Z/wes/01MB6W00DKCS2B63WFBJ3QWFTA/miniwdl/wdl/workflows/utilities/wf_influenza_antiviral_substitutions.wdl",
+        "sha256": "d9b49f2b3dce82aabc25eed37cd4723c02d21dd56a304e40acf5ffddcaf46d30",
+        "size_bytes": 13495
+      },
+      {
+        "path": "/root/s4/cache/runs/theiagen-theiacov-illumina-pe-2026-12-31T201020Z/wes/01MB6W00DKCS2B63WFBJ3QWFTA/miniwdl/wdl/workflows/utilities/wf_ivar_consensus.wdl",
+        "sha256": "b8dea421ce9583c657162f0e3aa454b4ac92335f1766232e642cb716d7deceff",
+        "size_bytes": 6281
+      },
+      {
+        "path": "/root/s4/cache/runs/theiagen-theiacov-illumina-pe-2026-12-31T201020Z/wes/01MB6W00DKCS2B63WFBJ3QWFTA/miniwdl/wdl/workflows/utilities/wf_morgana_magic.wdl",
+        "sha256": "353ca4d924fabfede38342a1253f37f2dee6dcaf87ca5c5f77b752ae33157ced",
+        "size_bytes": 18780
+      },
+      {
+        "path": "/root/s4/cache/runs/theiagen-theiacov-illumina-pe-2026-12-31T201020Z/wes/01MB6W00DKCS2B63WFBJ3QWFTA/miniwdl/wdl/workflows/utilities/wf_organism_parameters.wdl",
+        "sha256": "fd691030165acd6f799f0479acd39d9c5c05c236f3f0a59d293877a935741ca3",
+        "size_bytes": 19627
+      },
+      {
+        "path": "/root/s4/cache/runs/theiagen-theiacov-illumina-pe-2026-12-31T201020Z/wes/01MB6W00DKCS2B63WFBJ3QWFTA/miniwdl/wdl/workflows/utilities/wf_read_QC_trim_pe.wdl",
+        "sha256": "71abfffe4eda9a27e5b0956f2f1f66a273c024e9c5dbc772b95145ad099c08ac",
+        "size_bytes": 19320
+      },
+      {
+        "path": "/root/s4/cache/runs/theiagen-theiacov-illumina-pe-2026-12-31T201020Z/wes/01MB6W00DKCS2B63WFBJ3QWFTA/miniwdl/wdl/workflows/utilities/wf_read_decontaminate.wdl",
+        "sha256": "681faa3bc4c0a2972c8bb926bf1f22c0af86928a4c37d57bc2c9ebe595957adf",
+        "size_bytes": 7421
+      }
+    ]
+  },
+  "engine": {
+    "name": "miniwdl",
+    "version": "1.16.0"
+  },
+  "platform": {
+    "name": "Ferrum",
+    "version": "0.5.22"
+  },
+  "configuration_files": [
+    {
+      "path": "/root/s4/cache/runs/theiagen-theiacov-illumina-pe-2026-12-31T201020Z/wes/01MB6W00DKCS2B63WFBJ3QWFTA/miniwdl/workflow.log",
+      "sha256": "e05d791e05411523cdd728cbb7d228dab2464ef3ecf5baf94f27a54922016304",
+      "size_bytes": 48234
+    }
+  ],
+  "reported_inputs": [
+    {
+      "id": "gs://theiagen-public-resources-rp/reference_data/databases/kraken2/k2_viral-refseq_human-GRCh38_20260220.tar.gz",
+      "name": "k2_viral-refseq_human-GRCh38_20260220.tar.gz",
+      "size_bytes": null,
+      "checksums": {},
+      "reported_by": "miniwdl"
+    },
+    {
+      "id": "gs://theiagen-public-resources-rp/reference_data/viral/sars-cov-2/primer_schemes/ARTIC-v3_SARS-CoV-2.scheme.bed",
+      "name": "ARTIC-v3_SARS-CoV-2.scheme.bed",
+      "size_bytes": null,
+      "checksums": {},
+      "reported_by": "miniwdl"
+    },
+    {
+      "id": "drs://172.17.0.1:40245/01MB6W003YM8RF1ANMQQK7V535",
+      "name": "ERR5405022_1.fastq.gz",
+      "size_bytes": 6285345,
+      "checksums": {
+        "sha-256": "7f74b3cf920951b103246af9dda22df8796132c2cb406bace81738d6e33c2b25",
+        "sha-512": "d29e131669c5a649a4b295896041fb5ce1d294a1adb7022a824829f10a2d859e33f1e0ddd32aeeba9f47ee3d60283224a7398881852d733d8c111c2f1a7cdd5b",
+        "md5": "0c089aa2815cfe6d73536f95013a9193"
+      },
+      "reported_by": "Ferrum"
+    },
+    {
+      "id": "drs://172.17.0.1:40245/01MB6W0098JB0BCJQZV0WMMJ2J",
+      "name": "ERR5405022_2.fastq.gz",
+      "size_bytes": 6594494,
+      "checksums": {
+        "sha-256": "12bc17925a91d033c0a3c2321dc984941c5571a83a2428b346f984727bede28e",
+        "sha-512": "e41752f02ccb6be8866355200cca8f70add4a7a1e871981637e918f93fa6808bac2b6be6703b426f1f3b9b712018f95b86258966298a18865465b8c64f700e24",
+        "md5": "78b9bd205a071609bc60044150dbcf02"
+      },
+      "reported_by": "Ferrum"
+    }
+  ],
+  "reported_outputs": [],
+  "gaps": [
+    {
+      "what": "checksum",
+      "detail": "miniwdl has no checksum for k2_viral-refseq_human-GRCh38_20260220.tar.gz and possibly for further files."
+    }
+  ],
+  "helios_version": "0.3.0",
+  "signed_at": "2026-12-31T20:21:17.825606Z"
+}

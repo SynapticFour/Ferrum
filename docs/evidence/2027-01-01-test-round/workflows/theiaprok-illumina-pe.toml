@@ -1,0 +1,60 @@
+# TheiaProk_Illumina_PE from raw reads: one sample of the food safety benchmark datasets.
+title = "Theiagen TheiaProk_Illumina_PE, raw reads of Salmonella Bareilly"
+
+[source]
+repo = "https://github.com/theiagen/public_health_bioinformatics.git"
+tag = "v5.0.0"
+commit = "b6414ab527884205c5260f92b0c34fd37f50345d"
+workflow = "workflows/theiaprok/wf_theiaprok_illumina_pe.wdl"
+
+# Largest steps: assembly, Prokka and SeqSero2S with 4 CPU and 16 GB each.
+[needs]
+cpu = 4
+ram_gb = 32
+disk_gb = 60
+arch = "x86_64"
+
+# https://github.com/WGS-standards-and-analysis/datasets, Salmonella_enterica_1203NYJAP-1.tsv:
+# strain CFSAN000661, tuna scrape outbreak 2012, serovar Bareilly
+[[input]]
+name = "SRR498397_1.fastq.gz"
+ena_run = "SRR498397"
+mate = 1
+
+[[input]]
+name = "SRR498397_2.fastq.gz"
+ena_run = "SRR498397"
+mate = 2
+
+# KmerFinder and GAMMA are off by default, but miniwdl would still download their
+# databases. PHB's documentation suggests an empty file for unused databases.
+[params]
+"theiaprok_illumina_pe.samplename" = "SRR498397"
+"theiaprok_illumina_pe.read1" = "{file:SRR498397_1.fastq.gz}"
+"theiaprok_illumina_pe.read2" = "{file:SRR498397_2.fastq.gz}"
+"theiaprok_illumina_pe.kmerfinder.kmerfinder_db" = "{file:empty}"
+"theiaprok_illumina_pe.gamma.gamma_db" = "{file:empty}"
+
+# Requester-pays buckets: a Google sign-in and a billing project are needed.
+[references]
+uris = [
+  "gs://gambit-databases-rp/3.1.0/gambit-metadata-3.1.0-20260911.gdb",
+  "gs://gambit-databases-rp/3.1.0/gambit-signatures-3.1.0-20260911.gs",
+]
+
+# Species and serovar come from the benchmark table.
+[[expect]]
+output = "theiaprok_illumina_pe.gambit_predicted_taxon"
+contains = "Salmonella enterica"
+
+[[expect]]
+output = "theiaprok_illumina_pe.seqsero2s_predicted_serotype"
+contains = "Bareilly"
+
+[[expect]]
+output = "theiaprok_illumina_pe.sistr_predicted_serotype"
+contains = "Bareilly"
+
+[[expect]]
+output = "theiaprok_illumina_pe.read_screen_clean"
+equals = "PASS"
