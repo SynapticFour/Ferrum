@@ -22,7 +22,7 @@ Deployment scenarios and update delivery strategy:
 ## License & Usage
 
 Ferrum is free under the Apache License, Version 2.0. See [LICENSE](../LICENSE) and [LICENSING-HISTORY.md](../LICENSING-HISTORY.md).
-Published images: `ghcr.io/synapticfour/ferrum:edge`. Do not install from GitHub Release **tag** `v0.3.1` Docker (that tag omitted `profiles/meta`). Auth-on clone without reading `pilot.toml`: `make eval`.
+Published images: `ghcr.io/synapticfour/ferrum:edge`. Auth-on clone without reading `pilot.toml`: `make eval`.
 
 Paid are services and commitments. For Ferrum that offer is Ferrum Professional. Prices are on the [consulting page](https://synapticfour.com/en/consulting/). There is no combo SKU. See [COMMERCIAL.md](COMMERCIAL.md) · [contact@synapticfour.com](mailto:contact@synapticfour.com).
 
@@ -45,7 +45,7 @@ ferrum demo status
 ```
 
 When run **from a cloned repository**, `ferrum demo start` uses `deploy/docker-compose.yml`
-(PostgreSQL, MinIO, Keycloak, init seeding, UI). After `install.sh` only, it starts the
+(PostgreSQL, SeaweedFS as the object store, Keycloak, init seeding, UI). After `install.sh` only, it starts the
 lighter pre-built image stack under `~/.ferrum/demo/`. For the canonical full demo:
 
 ```bash
@@ -55,7 +55,7 @@ make demo
 ferrum demo status
 ```
 
-The demo stack includes: **ferrum-gateway**, **PostgreSQL 16**, **MinIO**, **Keycloak** (realm + test users), **ferrum-ui**, and **nginx** (full stack). Pre-seeded DRS objects and test users (e.g. `alice`/`bob`) are created by the init container in the full stack. UI: `http://localhost:8082`, API: `http://localhost:8080`.
+The demo stack includes: **ferrum-gateway**, **PostgreSQL 16**, **SeaweedFS** (object store), **Keycloak** (realm + test users), **ferrum-ui**, and **nginx** (full stack). Pre-seeded DRS objects and test users (e.g. `alice`/`bob`) are created by the init container in the full stack. UI: `http://localhost:8082`, API: `http://localhost:8080`.
 
 **Preflight (Docker demo):** `./scripts/deployment_preflight.sh --scenario demo` (8 GB RAM, 20 GB disk, ports 8080/8082 free).
 
@@ -74,7 +74,9 @@ ferrum demo start --edge
 - **No internet** required at runtime after install.
 - **Services:** DRS, Beacon, htsget; WES/TES/TRS need Postgres and are unavailable in this mode.
 
-Verify: `curl http://127.0.0.1:8080/health`
+Verify in a second window: `ferrum demo status` and `curl http://127.0.0.1:8080/health`. Stop with
+Ctrl+C, or with `ferrum demo stop` in the second window. `status` in the answer is `degraded` when
+less than a tenth of the disk is free or the clock could not be checked; the node works all the same.
 
 **Preflight (Edge mode):** `./scripts/deployment_preflight.sh --scenario edge`
 
@@ -400,6 +402,19 @@ Operational templates:
 ---
 
 ## Uninstall
+
+**Installed with `install.sh`:** everything is in `~/.ferrum`, and nothing was changed outside it.
+
+```bash
+ferrum demo stop
+rm -r ~/.ferrum/bin ~/.ferrum/demo      # the program; your files stay
+```
+
+`~/.ferrum/objects`, `~/.ferrum/ferrum.db` and the key folder `~/.ferrum/objects-keys` are your data.
+Without the key the files cannot be read again. Delete them only if you no longer need them. Remove
+the `export PATH` line from your shell profile if you added it.
+
+Installed as a service:
 
 **Remove service and binary (keep data):**
 

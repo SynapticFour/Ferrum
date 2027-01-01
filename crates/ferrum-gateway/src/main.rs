@@ -7,7 +7,11 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 #[derive(Parser)]
-#[command(name = "ferrum", about = "Ferrum GA4GH Bioinformatics Platform")]
+#[command(
+    name = "ferrum",
+    version,
+    about = "Ferrum GA4GH Bioinformatics Platform"
+)]
 struct Cli {
     #[command(subcommand)]
     command: Option<Commands>,
@@ -105,12 +109,61 @@ fn full_demo_compose() -> Option<PathBuf> {
     None
 }
 
+/// Where a demo without Docker notes its process id, so `demo stop` and `demo status` find it.
+fn edge_pid_file() -> Option<PathBuf> {
+    ferrum_embed::default_ferrum_home().map(|home| home.join("demo-edge.pid"))
+}
+
+/// Process id of a running demo without Docker. The name is compared, because the system
+/// gives the number of a finished process to another one.
+fn edge_demo_pid() -> Option<String> {
+    let pid = std::fs::read_to_string(edge_pid_file()?).ok()?;
+    let pid: u32 = pid.trim().parse().ok()?;
+    let found = Command::new("ps")
+        .args(["-p", &pid.to_string(), "-o", "comm="])
+        .output()
+        .ok()?;
+    String::from_utf8_lossy(&found.stdout)
+        .contains("ferrum")
+        .then(|| pid.to_string())
+}
+
+/// `demo stop` and `demo status` for a demo without Docker. `None`: none is running, and the
+/// question goes to Docker.
+fn edge_demo(action: &DemoAction) -> Option<i32> {
+    let pid = edge_demo_pid()?;
+    match action {
+        DemoAction::Start { .. } => None,
+        DemoAction::Status => {
+            println!("[ferrum] The demo is running without Docker (process {pid}).");
+            println!("[ferrum] Stop it with: ferrum demo stop");
+            Some(0)
+        }
+        DemoAction::Stop => {
+            let asked = Command::new("kill").arg(&pid).status();
+            for _ in 0..50 {
+                if edge_demo_pid().is_none() {
+                    println!("[ferrum] Stopped. Your files and the key stay where they are.");
+                    return Some(0);
+                }
+                std::thread::sleep(std::time::Duration::from_millis(200));
+            }
+            eprintln!("[ferrum] Process {pid} is still running ({asked:?}).");
+            Some(1)
+        }
+    }
+}
+
 async fn start_edge_mode() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+    if let Some(pid) = edge_demo_pid() {
+        eprintln!("[ferrum] The demo is already running (process {pid}).");
+        std::process::exit(1);
+    }
     println!("[ferrum] Starting in Edge mode (SQLite + local storage).");
     if let Some(home) = ferrum_embed::default_ferrum_home() {
         println!("[ferrum] Data will be stored at {}/", home.display());
     }
-    println!("[ferrum] For the full Docker demo (Postgres, MinIO, Keycloak, WES): clone Ferrum and run `make up`, or start Docker and run `ferrum demo start` again.");
+    println!("[ferrum] For the full Docker demo (Postgres, object storage, Keycloak, WES): clone Ferrum and run `make up`, or start Docker and run `ferrum demo start` again.");
     println!("[ferrum] To use production backends, set FERRUM_CONFIG=/path/to/config.toml");
     std::env::set_var("FERRUM_OFFLINE", "1");
     std::env::set_var("FERRUM_DEMO", "1");
@@ -120,7 +173,22 @@ async fn start_edge_mode() -> Result<(), Box<dyn std::error::Error + Send + Sync
         std::env::set_var("FERRUM_AUTH__REQUIRE_AUTH", "false");
         println!("[ferrum] Demo auth is off (FERRUM_AUTH__REQUIRE_AUTH=false). This is NON-PILOT.");
     }
-    run_gateway_server().await
+    let pid_file = edge_pid_file();
+    if let Some(file) = &pid_file {
+        let noted = file
+            .parent()
+            .map_or(Ok(()), std::fs::create_dir_all)
+            .and_then(|()| std::fs::write(file, std::process::id().to_string()));
+        if let Err(e) = noted {
+            eprintln!("[ferrum] `ferrum demo stop` will not find this demo: {e}");
+        }
+    }
+    println!("[ferrum] Stop with Ctrl+C here, or with `ferrum demo stop` in another window.");
+    let ended = run_gateway_server().await;
+    if let Some(file) = &pid_file {
+        let _ = std::fs::remove_file(file);
+    }
+    ended
 }
 
 fn run_docker_demo(demo: &Path) -> std::io::Result<std::process::ExitStatus> {
@@ -170,6 +238,13 @@ async fn async_main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
 
     match cli.command {
         Some(Commands::Demo { action }) => {
+            if let Some(code) = edge_demo(&action) {
+                std::process::exit(code);
+            }
+            if !matches!(action, DemoAction::Start { .. }) && !docker_available() {
+                eprintln!("[ferrum] No demo is running here, and Docker is not running either.");
+                std::process::exit(1);
+            }
             let demo = demo_dir();
             let status = match action {
                 DemoAction::Start { edge } => {

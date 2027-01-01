@@ -1,5 +1,29 @@
 ## [Unreleased]
 
+Found by following the guides as a new user on an empty account.
+
+### Added
+
+- `ferrum --version`.
+- `install.sh` compares the download with `SHA256SUMS.txt` of the release and installs nothing if it
+  differs. It no longer uses a fixed file name in `/tmp`, and all its messages are in English.
+
+### Fixed
+
+- `database.url` with an SQLite file (`FERRUM_DATABASE__URL=sqlite:/data/ferrum.db`) opens that file.
+  Ferrum recognised the address as SQLite and then opened `database.sqlite_path`, by default
+  `ferrum.db` in its working directory: in a container the database was gone with the container. If
+  the new file does not exist and the old one does, Ferrum says so at the start.
+- The small Docker demo of `install.sh` showed an error page at port 8082 instead of the web
+  interface, lost all files when it was stopped, and answered the whole network without a sign-in. It
+  now shows the interface, keeps its files and answers on this computer only.
+- `install.sh` no longer asks the GitHub API for the newest version. That API allows 60 requests an hour
+  for everybody behind one address, and then the installation failed.
+- `ferrum demo status` and `ferrum demo stop` work for a demo without Docker. They asked Docker and
+  failed. A second start says that the demo is already running.
+- The installation guide says how to remove what `install.sh` installed, and names the object store
+  that the demo really contains (SeaweedFS).
+
 ## [0.5.25] - 2027-01-01
 
 ### Security

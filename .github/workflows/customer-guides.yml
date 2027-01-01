@@ -1,0 +1,91 @@
+# The guides of the suite, followed word for word on empty machines.
+# A guide that no longer works is found here and not by a customer.
+name: Customer guides
+
+on:
+  workflow_dispatch:
+    inputs:
+      branch:
+        description: Branch to test in each repository that has it (empty = default branch)
+        default: ""
+  schedule:
+    - cron: "41 4 * * 6"
+  pull_request:
+    paths:
+      - ".github/workflows/customer-guides.yml"
+      - "deploy/scripts/ci-first-hour.sh"
+      - "deploy/scripts/follow-guide.py"
+      - "install.sh"
+      - "demo/**"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: customer-guides-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  first-hour:
+    name: First hour, ${{ matrix.way }} on ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-24.04, way: edge }
+          - { os: macos-latest, way: edge }
+          - { os: ubuntu-24.04, way: docker }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install, start, upload, stop, start again
+        run: deploy/scripts/ci-first-hour.sh ${{ matrix.way }} install.sh
+
+  readme:
+    name: README of ${{ matrix.repo }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { repo: Ferrum, health: "http://127.0.0.1:8080/health" }
+          - { repo: ga4gh-infra, up: make up, health: "http://localhost:8095/" }
+          - { repo: Ferrum-Lab-Kit, health: "http://127.0.0.1:8080/health" }
+          - { repo: Solum }
+          - { repo: Solum-Demo }
+          - { repo: HELIOS }
+          - { repo: HelixTest }
+          - { repo: Helix }
+          - { repo: bioresearch-assistant, health: "http://localhost:3000" }
+          - { repo: SecureCollab, health: "http://localhost:3000" }
+          - { repo: Ferrum-GA4GH-Demo }
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          path: tools
+      - name: An empty folder and the newest state, as the README says
+        env:
+          BRANCH: ${{ inputs.branch }}
+        run: |
+          url="https://github.com/SynapticFour/${{ matrix.repo }}"
+          [ -z "$BRANCH" ] || git clone --depth 1 --branch "$BRANCH" "$url" "$HOME/work-${{ matrix.repo }}" ||
+            echo "no branch $BRANCH here, taking the default branch"
+          [ -d "$HOME/work-${{ matrix.repo }}" ] || git clone --depth 1 "$url" "$HOME/work-${{ matrix.repo }}"
+      - name: The quick start, word for word
+        run: |
+          cd "$HOME/work-${{ matrix.repo }}"
+          python3 "$GITHUB_WORKSPACE/tools/deploy/scripts/follow-guide.py" README.md --section "Quick start" \
+            --timeout 5000 --skip "helix -- verify" --skip "git clone https://github.com/SynapticFour/SecureCollab" --skip "cd SecureCollab" --may-fail us-east-1
+      - name: Start the stack that the text names
+        if: matrix.up
+        run: cd "$HOME/work-${{ matrix.repo }}" && ${{ matrix.up }}
+      - name: It answers where the README says
+        if: matrix.health
+        run: |
+          for _ in $(seq 1 60); do curl -fsS "${{ matrix.health }}" && exit 0; sleep 5; done
+          docker ps -a; exit 1
+      - name: Logs
+        if: failure()
+        run: docker ps -a; docker ps -aq | while read -r c; do docker logs --tail 40 "$c" 2>&1 | sed "s/^/$c /"; done
