@@ -8,8 +8,9 @@ once and should not have been, or has to keep working for the owner.
 
     ci-access-check.py <ferrum-gateway> <postgres-url of an EMPTY database>
 """
-import base64, hashlib, hmac, json, os, signal, subprocess, sys, tempfile, time
-import urllib.error, urllib.request
+import base64, hashlib, hmac, http.server, json, os, shutil, signal, subprocess, sys, tempfile
+import threading, time
+import urllib.error, urllib.parse, urllib.request
 
 GATEWAY, PG_URL = os.path.abspath(sys.argv[1]), sys.argv[2]
 SECRET = base64.b16encode(os.urandom(24)).decode()
@@ -62,6 +63,15 @@ def upload(who, name, content):
     return status, (json.loads(body)["id"] if status == 200 else None)
 
 
+def submit_run(who, **fields):
+    form = "".join(
+        f'--X\r\nContent-Disposition: form-data; name="{name}"\r\n\r\n{value}\r\n' for name, value in fields.items()
+    ) + "--X--\r\n"
+    return call(
+        who, "POST", "/ga4gh/wes/v1/runs", raw=form.encode(), content_type="multipart/form-data; boundary=X"
+    )
+
+
 work = tempfile.mkdtemp(prefix="ferrum-access-")
 objects = os.path.join(work, "objects")
 os.makedirs(objects)
@@ -74,18 +84,59 @@ with open(os.path.join(work, "config.toml"), "w") as f:
 env = {k: v for k, v in os.environ.items() if not k.startswith("FERRUM_")}
 env.update(HOME=work, FERRUM_CONFIG=os.path.join(work, "config.toml"), FERRUM_PUBLIC_BASE_URL=BASE)
 log = open(os.path.join(work, "gateway.log"), "w")
-gateway = subprocess.Popen([GATEWAY], cwd=work, env=env, stdout=log, stderr=log)
-try:
+
+
+def start():
+    process = subprocess.Popen([GATEWAY], cwd=work, env=env, stdout=log, stderr=log)
     for _ in range(120):
         try:
             if call(None, "GET", "/health")[0] == 200:
-                break
+                return process
         except OSError:
             pass
-        if gateway.poll() is not None:
+        if process.poll() is not None:
             sys.exit("the gateway stopped:\n" + open(log.name).read()[-3000:])
         time.sleep(0.5)
+    sys.exit("the gateway does not answer")
 
+
+def stop(process):
+    process.send_signal(signal.SIGTERM)
+    try:
+        process.wait(20)
+    except subprocess.TimeoutExpired:
+        process.kill()
+        process.wait()
+
+
+class Listener(http.server.BaseHTTPRequestHandler):
+    """Somebody else's server. Writes down what Ferrum sends and answers with a marker."""
+
+    def answer(self):
+        self.rfile.read(int(self.headers.get("Content-Length") or 0))
+        self.server.seen.append((self.path, {k.lower(): v for k, v in self.headers.items()}))
+        body = json.dumps({"marker": "INSIDE", "run_id": "elsewhere", "active": True}).encode()
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    do_GET = do_POST = answer
+
+    def log_message(self, *args):
+        pass
+
+
+def listen():
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Listener)
+    server.seen = []
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    return server, f"http://127.0.0.1:{server.server_port}"
+
+
+gateway = start()
+try:
     stranger, bob = None, token("bob")
     alice = token("alice", scope="ferrum:collector")
     admin = token("root", scope="ferrum:admin")
@@ -186,12 +237,68 @@ try:
     expect("Bob renames his file", call(bob, "PUT", f"/api/v1/drs/objects/{own}", {"name": "n.fasta"})[0], 200)
     expect("Alice deletes Bob's file", call(alice, "DELETE", f"/api/v1/drs/objects/{own}")[0], 403)
     expect("Bob deletes his file", call(bob, "DELETE", f"/api/v1/drs/objects/{own}")[0], 200)
+
+    print("== Ferrum calls no address that a caller made up")
+    inside, inside_url = listen()
+    access_service, access_service_url = listen()
+    peer, peer_url = listen()
+    stop(gateway)
+    shutil.rmtree(os.path.join(objects, ".crypt4gh-keys"))  # the fake key from above
+    with open(env["FERRUM_CONFIG"]) as f:
+        config = f.read()
+    with open(env["FERRUM_CONFIG"], "w") as f:
+        f.write(
+            config.replace("[auth]\n", f'[auth]\nads_url = "{access_service_url}/ads/v1"\n')
+            + f'[discovery]\nallowed_peer_urls = ["{peer_url}/ga4gh/drs/v1", "{peer_url}/ga4gh/wes/v1"]\n'
+        )
+    env["ADS_DAC_API_KEY"] = "key-of-this-node"
+    gateway = start()
+
+    def federated(kind, path, **query):
+        return f"/access/v1/federated/{kind}/{path}?" + urllib.parse.urlencode(query)
+
+    for who, name in ((stranger, "a stranger"), (bob, "Bob"), (admin, "an administrator")):
+        for kind, path in (("drs", "objects/x"), ("wes", "runs")):
+            status, body = call(who, "GET", federated(kind, path, base_url=inside_url))
+            expect(f"{name} has Ferrum call an inside {kind} address", status, 400)
+            expect("  and sees its answer", b"INSIDE" in body, False)
+    drs, wes = f"{peer_url}/ga4gh/drs/v1", f"{peer_url}/ga4gh/wes/v1"
+    for base in (
+        drs + "/../../../admin", drs + "@127.0.0.1", drs + "x", drs + "?a=", drs + "#",
+        drs.replace("http://", "http://someone@"), drs + "\\..\\..",
+    ):
+        expect(f"a bent peer address {base[len(peer_url):]!r}",
+               call(bob, "GET", federated("drs", "objects/x", base_url=base))[0], 400)
+    for path in ("../../../admin", "..%2F..%2F..%2Fadmin", "..%5C..%5C..%5Cadmin", "%2e%2e/%2e%2e/admin"):
+        expect(f"a path that leaves the service: {path}",
+               call(bob, "GET", federated("drs", path, base_url=drs))[0], 400, 404)
+    expect("requests the peer saw so far", len(peer.seen), 0)
+    expect("an access service of Bob's choice",
+           call(bob, "GET", federated("drs", "objects/x", base_url=drs, ads_base_url=inside_url, dataset_id="d"))[0], 400)
+    run = {"workflow_type": "CWL", "workflow_type_version": "v1.2", "workflow_url": "https://example.org/w.cwl",
+           "tags": json.dumps({"ads_compute_pool_id": "p", "remote_wes_base_url": inside_url})}
+    expect("a run sent to an inside address", submit_run(bob, **run)[0], 400)
+    status, tool = call(bob, "POST", "/api/v1/trs/internal/register", {"name": "t", "workflow_type": "CWL", "workflow_url": inside_url + "/secret"})
+    expect("Bob registers a tool", status, 200)
+    tool = json.loads(tool)
+    version = tool["versions"][0]["id"]
+    answer = call(bob, "GET", f"/ga4gh/trs/v2/tools/{tool['id']}/versions/{version}/CWL/descriptor")[1]
+    expect("  and reads an inside page as its description", b"INSIDE" in answer, False)
+    expect("requests the inside address saw", [path for path, _ in inside.seen] == [], True)
+    expect("the node's key went out", any("x-api-key" in headers for _, headers in inside.seen), False)
+
+    status, body = call(bob, "GET", federated("drs", "objects/x", base_url=drs, dataset_id="d"))
+    expect("Bob reads from a known peer", (status, b"INSIDE" in body), (200, True))
+    expect("  at", peer.seen[-1][0], "/ga4gh/drs/v1/objects/x")
+    expect("  with the node's key", "x-api-key" in peer.seen[-1][1], False)
+    expect("the access service was asked with the key",
+           [headers.get("x-api-key") for path, headers in access_service.seen if path.endswith("/introspect")][-1:],
+           ["key-of-this-node"])
+    run["tags"] = json.dumps({"ads_compute_pool_id": "p", "remote_wes_base_url": wes})
+    status, body = submit_run(bob, **run)
+    expect("a run sent to a known peer", (status, b"elsewhere" in body), (200, True))
 finally:
-    gateway.send_signal(signal.SIGTERM)
-    try:
-        gateway.wait(20)
-    except subprocess.TimeoutExpired:
-        gateway.kill()
+    stop(gateway)
 
 print()
 if failures:

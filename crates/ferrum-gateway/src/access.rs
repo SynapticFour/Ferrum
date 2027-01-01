@@ -67,7 +67,8 @@ async fn forward(
     req: Request<Body>,
 ) -> Result<Response, (StatusCode, String)> {
     let ads = state.ads_base_url().await?;
-    let mut url = format!("{ads}/{}", ads_path.trim_start_matches('/'));
+    let mut url = ferrum_discovery::url_below(&ads, ads_path)
+        .ok_or((StatusCode::BAD_REQUEST, "unexpected path".to_string()))?;
     if let Some(query) = req.uri().query() {
         url.push('?');
         url.push_str(query);
@@ -388,7 +389,7 @@ async fn ads_base_for_origin(
     explicit: Option<&str>,
 ) -> Result<String, (StatusCode, String)> {
     if let Some(url) = explicit.filter(|u| !u.trim().is_empty()) {
-        return Ok(normalize_ads_from_service_url(url));
+        return known_ads_base(state, registry_services, url).await;
     }
     if origin == "local" {
         return state.ads_base_url().await;
@@ -402,6 +403,77 @@ async fn ads_base_for_origin(
             StatusCode::BAD_REQUEST,
             format!("unknown federation origin: {origin}"),
         ))
+}
+
+/// The access service gets this node's key with every question, so it must be one this node
+/// knows, whatever the caller names.
+async fn known_ads_base(
+    state: &AccessProxyState,
+    registry_services: &[ferrum_discovery::RegisteredService],
+    wanted: &str,
+) -> Result<String, (StatusCode, String)> {
+    let wanted = normalize_ads_from_service_url(wanted.trim());
+    collect_ads_bases(state, registry_services)
+        .await?
+        .into_iter()
+        .find(|(_, base)| *base == wanted)
+        .map(|(_, base)| base)
+        .ok_or((
+            StatusCode::BAD_REQUEST,
+            "ads_base_url is not an access service this node knows".into(),
+        ))
+}
+
+fn known_peer(
+    config: &FerrumConfig,
+    wanted: &str,
+    artifact: &str,
+    registry_services: &[ferrum_discovery::RegisteredService],
+) -> Result<String, (StatusCode, String)> {
+    ferrum_discovery::known_peer_url(
+        wanted,
+        artifact,
+        registry_services,
+        &config.discovery.allowed_peer_urls,
+    )
+    .ok_or((
+        StatusCode::BAD_REQUEST,
+        "base_url is not a peer this node knows; the operator can add it to \
+         discovery.allowed_peer_urls"
+            .into(),
+    ))
+}
+
+/// Client for calls that carry the caller's token to a peer. It follows no redirect: the
+/// peer could send Ferrum to an address inside this network. The caller gets the redirect.
+fn peer_client(timeout_secs: u64) -> Result<reqwest::Client, (StatusCode, String)> {
+    reqwest::Client::builder()
+        .timeout(std::time::Duration::from_secs(timeout_secs))
+        .redirect(reqwest::redirect::Policy::none())
+        .build()
+        .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))
+}
+
+/// What a peer answered, for the caller. The page is the peer's, not this node's: it gets no
+/// access to this node's origin.
+fn peer_answer(
+    status: reqwest::StatusCode,
+    peer_headers: &HeaderMap,
+    body: axum::body::Bytes,
+) -> Response {
+    let mut response = Response::new(Body::from(body));
+    *response.status_mut() =
+        StatusCode::from_u16(status.as_u16()).unwrap_or(StatusCode::BAD_GATEWAY);
+    for name in [header::CONTENT_TYPE, header::LOCATION] {
+        if let Some(value) = peer_headers.get(&name) {
+            response.headers_mut().insert(name, value.clone());
+        }
+    }
+    response.headers_mut().insert(
+        header::CONTENT_SECURITY_POLICY,
+        axum::http::HeaderValue::from_static("sandbox; default-src 'none'"),
+    );
+    response
 }
 
 async fn enforce_federated_introspect(
@@ -469,7 +541,12 @@ async fn federated_drs_proxy(
         ferrum_discovery::ServiceSelectionPrefs::from_discovery_config(&state.config.discovery);
 
     let base = if let Some(url) = q.base_url.as_ref().filter(|u| !u.trim().is_empty()) {
-        url.trim_end_matches('/').to_string()
+        known_peer(
+            &state.config,
+            url,
+            ferrum_discovery::ARTIFACT_DRS,
+            &registry_services,
+        )?
     } else if let Some(origin) = q.origin.as_deref() {
         ferrum_discovery::drs_url_for_ads_origin(&registry_services, origin, &prefs).ok_or((
             StatusCode::BAD_REQUEST,
@@ -482,9 +559,10 @@ async fn federated_drs_proxy(
         ));
     };
 
-    if !base.starts_with("http://") && !base.starts_with("https://") {
-        return Err((StatusCode::BAD_REQUEST, "base_url must be http(s)".into()));
-    }
+    let url = ferrum_discovery::url_below(&base, &path).ok_or((
+        StatusCode::BAD_REQUEST,
+        "the path leaves the peer service".to_string(),
+    ))?;
 
     let ads_base = if let Some(origin) = q.origin.as_deref() {
         Some(
@@ -497,9 +575,10 @@ async fn federated_drs_proxy(
             .await?,
         )
     } else {
-        q.ads_base_url
-            .as_deref()
-            .map(normalize_ads_from_service_url)
+        match q.ads_base_url.as_deref() {
+            Some(url) => Some(known_ads_base(&state, &registry_services, url).await?),
+            None => None,
+        }
     };
 
     let auth = headers
@@ -513,17 +592,10 @@ async fn federated_drs_proxy(
         enforce_federated_introspect(&state.config, ads_base, auth, &resource, dataset_id).await?;
     }
 
-    let url = format!("{base}/{}", path.trim_start_matches('/'));
-    let client = reqwest::Client::builder()
-        .timeout(std::time::Duration::from_secs(60))
-        .build()
-        .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
+    let client = peer_client(60)?;
     let mut builder = client.get(&url);
     if let Some(token) = auth {
         builder = builder.header(header::AUTHORIZATION, token);
-    }
-    if let Some(ads_base) = &ads_base {
-        builder = builder.header("X-ADS-Base-URL", ads_base.as_str());
     }
     let resp = builder.send().await.map_err(|e| {
         (
@@ -531,20 +603,13 @@ async fn federated_drs_proxy(
             format!("remote DRS request failed: {e}"),
         )
     })?;
-    let status = StatusCode::from_u16(resp.status().as_u16()).unwrap_or(StatusCode::BAD_GATEWAY);
-    let resp_headers = resp.headers().clone();
+    let status = resp.status();
+    let peer_headers = resp.headers().clone();
     let bytes = resp
         .bytes()
         .await
         .map_err(|e| (StatusCode::BAD_GATEWAY, e.to_string()))?;
-    let mut response = Response::new(Body::from(bytes));
-    *response.status_mut() = status;
-    if let Some(ct) = resp_headers.get(header::CONTENT_TYPE) {
-        response
-            .headers_mut()
-            .insert(header::CONTENT_TYPE, ct.clone());
-    }
-    Ok(response)
+    Ok(peer_answer(status, &peer_headers, bytes))
 }
 
 async fn federated_wes_proxy(
@@ -558,7 +623,12 @@ async fn federated_wes_proxy(
         ferrum_discovery::ServiceSelectionPrefs::from_discovery_config(&state.config.discovery);
 
     let base = if let Some(url) = q.base_url.as_ref().filter(|u| !u.trim().is_empty()) {
-        url.trim_end_matches('/').to_string()
+        known_peer(
+            &state.config,
+            url,
+            ferrum_discovery::ARTIFACT_WES,
+            &registry_services,
+        )?
     } else if let Some(origin) = q.origin.as_deref() {
         ferrum_discovery::wes_url_for_ads_origin(&registry_services, origin, &prefs).ok_or((
             StatusCode::BAD_REQUEST,
@@ -571,9 +641,10 @@ async fn federated_wes_proxy(
         ));
     };
 
-    if !base.starts_with("http://") && !base.starts_with("https://") {
-        return Err((StatusCode::BAD_REQUEST, "base_url must be http(s)".into()));
-    }
+    let url = ferrum_discovery::url_below(&base, &path).ok_or((
+        StatusCode::BAD_REQUEST,
+        "the path leaves the peer service".to_string(),
+    ))?;
 
     let ads_base = if let Some(origin) = q.origin.as_deref() {
         Some(
@@ -586,9 +657,10 @@ async fn federated_wes_proxy(
             .await?,
         )
     } else {
-        q.ads_base_url
-            .as_deref()
-            .map(normalize_ads_from_service_url)
+        match q.ads_base_url.as_deref() {
+            Some(url) => Some(known_ads_base(&state, &registry_services, url).await?),
+            None => None,
+        }
     };
 
     let method = req.method().clone();
@@ -632,11 +704,7 @@ async fn federated_wes_proxy(
         }
     }
 
-    let url = format!("{base}/{}", path.trim_start_matches('/'));
-    let client = reqwest::Client::builder()
-        .timeout(std::time::Duration::from_secs(120))
-        .build()
-        .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
+    let client = peer_client(120)?;
 
     let mut builder = match method {
         Method::GET => client.get(&url),
@@ -647,9 +715,6 @@ async fn federated_wes_proxy(
     };
     if let Some(token) = auth {
         builder = builder.header(header::AUTHORIZATION, token);
-    }
-    if let Some(ads_base) = &ads_base {
-        builder = builder.header("X-ADS-Base-URL", ads_base.as_str());
     }
     if let Some(ct) = headers.get(header::CONTENT_TYPE) {
         builder = builder.header(header::CONTENT_TYPE, ct.clone());
@@ -664,20 +729,13 @@ async fn federated_wes_proxy(
             format!("remote WES request failed: {e}"),
         )
     })?;
-    let status = StatusCode::from_u16(resp.status().as_u16()).unwrap_or(StatusCode::BAD_GATEWAY);
-    let resp_headers = resp.headers().clone();
+    let status = resp.status();
+    let peer_headers = resp.headers().clone();
     let bytes = resp
         .bytes()
         .await
         .map_err(|e| (StatusCode::BAD_GATEWAY, e.to_string()))?;
-    let mut response = Response::new(Body::from(bytes));
-    *response.status_mut() = status;
-    if let Some(ct) = resp_headers.get(header::CONTENT_TYPE) {
-        response
-            .headers_mut()
-            .insert(header::CONTENT_TYPE, ct.clone());
-    }
-    Ok(response)
+    Ok(peer_answer(status, &peer_headers, bytes))
 }
 
 async fn get_federated_catalog(

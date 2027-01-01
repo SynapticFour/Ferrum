@@ -1186,6 +1186,11 @@ pub struct DiscoveryConfig {
     /// Exact GA4GH service `id` to use when multiple entries share an artifact.
     #[serde(default)]
     pub preferred_service_id: Option<String>,
+    /// Peer services this node may call for a caller, besides those the registry lists: base
+    /// addresses such as `https://peer.example/ga4gh/drs/v1`. Needed only for peers that are
+    /// not registered. Env: `FERRUM_DISCOVERY__ALLOWED_PEER_URLS` (comma-separated).
+    #[serde(default, deserialize_with = "de_string_list")]
+    pub allowed_peer_urls: Vec<String>,
     /// Seconds between registry re-POSTs while `auto_register` is on. `0` registers once.
     /// Default 300. The registry `stale_after_seconds` should be at least twice this value.
     #[serde(default = "default_heartbeat_interval_secs")]
@@ -1212,6 +1217,7 @@ impl Default for DiscoveryConfig {
             preferred_environment: None,
             preferred_organization: None,
             preferred_service_id: None,
+            allowed_peer_urls: Vec::new(),
             heartbeat_interval_secs: default_heartbeat_interval_secs(),
         }
     }
