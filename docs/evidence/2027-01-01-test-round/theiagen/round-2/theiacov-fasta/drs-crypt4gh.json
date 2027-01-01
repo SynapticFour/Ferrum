@@ -1,0 +1,332 @@
+{
+  "run_id": "8e6c5864-3136-4f8a-9a2c-7a92ad9882c3",
+  "pipeline_name": "theiacov_fasta",
+  "pipeline_version": null,
+  "executor": "miniwdl",
+  "start_time": "2026-12-31T20:00:38.978401Z",
+  "end_time": "2026-12-31T20:01:46.012694Z",
+  "input_files": [
+    {
+      "path": "/root/s4/cache/downloads/files/gs/theiagen-public-resources-rp/_reference__data_databases_vadr__models/vadr-models-sarscov2-1.6.3-1.tar.gz",
+      "sha256": "07baa2c603efd05448b9eee6ace4c13bc5d08debb070b3a6a380c7182b437a59",
+      "size_bytes": 4282450
+    },
+    {
+      "path": "/root/s4/cache/downloads/files/gs/theiagen-public-resources-rp/_reference__data_viral_sars-cov-2/MN908947.fasta",
+      "sha256": "d7e0ea3216f4a2e156ecc3d2e87f7a94beadc490dc24c7eec75a65476f512056",
+      "size_bytes": 30344
+    },
+    {
+      "path": "/root/s4/cache/runs/theiagen-theiacov-fasta-2026-12-31T195723Z/wes/01MB6V1CG92PPH8F9G7X499MX6/miniwdl/download/0/work/__out/MN908947.3.fasta",
+      "sha256": "eec2c5085009fd02c8c6b4db05983d36ef1f04a84d1f1cbdb8de91d16e87423a",
+      "size_bytes": 30427
+    }
+  ],
+  "output_files": [
+    {
+      "path": "/root/s4/cache/runs/theiagen-theiacov-fasta-2026-12-31T195723Z/wes/01MB6V1CG92PPH8F9G7X499MX6/miniwdl/outputs.json",
+      "sha256": "120c4a83c063017df04033106dcb943b2ae0317eae2b0187b67b8b9bc94a7130",
+      "size_bytes": 6340
+    },
+    {
+      "path": "/root/s4/cache/runs/theiagen-theiacov-fasta-2026-12-31T195723Z/wes/01MB6V1CG92PPH8F9G7X499MX6/miniwdl/out/auspice_json/MN908947.3.nextclade.auspice.json",
+      "sha256": "9424dc6433b047bc7ca86b1f71f2f98dc41f3089cae3cd659f70e8e00f3865f5",
+      "size_bytes": 29765443
+    },
+    {
+      "path": "/root/s4/cache/runs/theiagen-theiacov-fasta-2026-12-31T195723Z/wes/01MB6V1CG92PPH8F9G7X499MX6/miniwdl/out/nextclade_json/MN908947.3.nextclade.json",
+      "sha256": "73b4287f29126ae12d8e618c5815f5d4f18bb0d97b704ecba13e9505ad25a74c",
+      "size_bytes": 86232
+    },
+    {
+      "path": "/root/s4/cache/runs/theiagen-theiacov-fasta-2026-12-31T195723Z/wes/01MB6V1CG92PPH8F9G7X499MX6/miniwdl/out/nextclade_tsv/MN908947.3.nextclade.tsv",
+      "sha256": "b86169e4afea47fc4bb8938654aef5c2c85396b57b9f40e850c6f7b18838f009",
+      "size_bytes": 3189
+    },
+    {
+      "path": "/root/s4/cache/runs/theiagen-theiacov-fasta-2026-12-31T195723Z/wes/01MB6V1CG92PPH8F9G7X499MX6/miniwdl/out/pango_lineage_report/MN908947.pangolin_report.csv",
+      "sha256": "08fe1056ced85e9ee683e38f9666ce9bf574ef42913f6421a8c6db18ebcfd10e",
+      "size_bytes": 423
+    },
+    {
+      "path": "/root/s4/cache/runs/theiagen-theiacov-fasta-2026-12-31T195723Z/wes/01MB6V1CG92PPH8F9G7X499MX6/miniwdl/out/vadr_alerts_list/MN908947.3.vadr.alt.list.tsv",
+      "sha256": "55d13d98aa590601a139eedc4410ed3e620a2b24f6aabd1bf0b7cf084c524759",
+      "size_bytes": 88
+    },
+    {
+      "path": "/root/s4/cache/runs/theiagen-theiacov-fasta-2026-12-31T195723Z/wes/01MB6V1CG92PPH8F9G7X499MX6/miniwdl/out/vadr_all_outputs_tar_gz/MN908947.3.vadr.tar.gz",
+      "sha256": "08cc97d98011a8f9f3e95ac14a2f65b90515882b693be47404572133ea073124",
+      "size_bytes": 52027
+    },
+    {
+      "path": "/root/s4/cache/runs/theiagen-theiacov-fasta-2026-12-31T195723Z/wes/01MB6V1CG92PPH8F9G7X499MX6/miniwdl/out/vadr_classification_summary_file/MN908947.3.vadr.sqc.txt",
+      "sha256": "7565e7af91edcfd656c8179d9b996928498217f9d4bdc0e0c8926e0de2b9b432",
+      "size_bytes": 644
+    },
+    {
+      "path": "/root/s4/cache/runs/theiagen-theiacov-fasta-2026-12-31T195723Z/wes/01MB6V1CG92PPH8F9G7X499MX6/miniwdl/out/vadr_fastas_zip_archive/MN908947.3_vadr-fasta-files.zip",
+      "sha256": "1815ce6ee8296f8590f4a6e329ac63353bc8dd0906dee9b8793d7b1e0f5ab3d7",
+      "size_bytes": 61788
+    },
+    {
+      "path": "/root/s4/cache/runs/theiagen-theiacov-fasta-2026-12-31T195723Z/wes/01MB6V1CG92PPH8F9G7X499MX6/miniwdl/out/vadr_feature_tbl_fail/MN908947.3.vadr.fail.tbl.txt",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "size_bytes": 0
+    },
+    {
+      "path": "/root/s4/cache/runs/theiagen-theiacov-fasta-2026-12-31T195723Z/wes/01MB6V1CG92PPH8F9G7X499MX6/miniwdl/out/vadr_feature_tbl_pass/MN908947.3.vadr.pass.tbl.txt",
+      "sha256": "bb24f1556f78c74946252a0f48f3c292115aac95ee179948c5fad6a41dfea832",
+      "size_bytes": 3486
+    }
+  ],
+  "containers": [
+    {
+      "name": "ghcr.io/miniwdl-ext/miniwdl-tools",
+      "tag": "Id_sha256_ac793454c6bc43c963a0a8c194b491466e24813c025c3706685481f09544a941",
+      "digest": "sha256:e7b439e652b77de88031dee7c339922b4b2cbaf9c67426cc6b06abfb6ba9fe5c",
+      "pinned": true
+    },
+    {
+      "name": "us-docker.pkg.dev/general-theiagen/nextstrain/nextclade",
+      "tag": "3.21.0",
+      "digest": "sha256:d6ecd8e9de072e15640476ab89065fff986193b0266a5e80a5acbe1b8455ff21",
+      "pinned": true
+    },
+    {
+      "name": "us-docker.pkg.dev/general-theiagen/python/python",
+      "tag": "3.8.18-slim",
+      "digest": "sha256:3e9292a5e3bc66896a7c1dd89d59626123fbc68f9c8d45db96eacd53b0ad4580",
+      "pinned": true
+    },
+    {
+      "name": "us-docker.pkg.dev/general-theiagen/staphb/pangolin",
+      "tag": "4.4-pdata-1.39",
+      "digest": "sha256:fd977cf848768d2ef45da222f77710f6aa61f80b32b6a083c2e376bed03171cb",
+      "pinned": true
+    },
+    {
+      "name": "us-docker.pkg.dev/general-theiagen/staphb/vadr",
+      "tag": "1.7.2-slim",
+      "digest": "sha256:46876ea4cf5a7fe6cbbd12f5dcff6dec9e796f500a8897e283443001d6ba7aed",
+      "pinned": true
+    },
+    {
+      "name": "us-docker.pkg.dev/general-theiagen/theiagen/alpine-plus-bash",
+      "tag": "3.20.0",
+      "digest": "sha256:f62289e07dea809f88322fbed3a42057f95177e44c8622a38baf22e8113d1ab0",
+      "pinned": true
+    },
+    {
+      "name": "us-docker.pkg.dev/general-theiagen/theiagen/utility",
+      "tag": "1.1",
+      "digest": "sha256:b40130a48b94d64db4520ad8580c72cbcb8ea16bba486bc315096c2c3ec8cace",
+      "pinned": true
+    }
+  ],
+  "parameters": {
+    "theiacov_fasta.assembly_fasta": "http://172.17.0.1:49665/api/v1/drs/objects/01MB6V1CB039DMB36477PK03Y4/stream/MN908947.3.fasta",
+    "theiacov_fasta.input_assembly_method": "reference",
+    "theiacov_fasta.organism": "sars-cov-2",
+    "theiacov_fasta.samplename": "MN908947",
+    "theiacov_fasta.seq_method": "reference",
+    "wes_run_id": "01MB6V1CG92PPH8F9G7X499MX6",
+    "wes_state": "COMPLETE",
+    "ferrum_url": "http://172.17.0.1:49665",
+    "workflow_type": "WDL",
+    "workflow_type_version": "1.0"
+  },
+  "checks": [
+    {
+      "check_id": "RUN-RECORD-001",
+      "status": "warn",
+      "message": "Not in the record: checksum.",
+      "evidence": {
+        "inputs": "5",
+        "outputs": "11",
+        "workflow_files": "21",
+        "containers": "7",
+        "missing": "checksum"
+      }
+    },
+    {
+      "check_id": "SEC-CONTAINER-001",
+      "status": "pass",
+      "message": "All container definitions are pinned.",
+      "evidence": {
+        "containers_scanned": "7"
+      }
+    }
+  ],
+  "reference_genome": null,
+  "signature": {
+    "algorithm": "Ed25519",
+    "public_key_fingerprint": "371d5a49bf9445642c5b623df9b3729d314ef6f2b21db7e5eed61e7d29e47012",
+    "signature_b64": "Yf+jiMaDtoSB/7HTdK1i5hAVjYShWGg1JCNfPbkhYawA+plGOb02WI5D2OQc7qaM4dCpuhZ+KnOXYv38qhIoAA==",
+    "signed_at": "2026-12-31T20:01:53.809930Z",
+    "public_key_pem": "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEA3j7S86EhGBAWKolpDxTG2rMQ/+VGiEaXVLskUEcsgNk=\n-----END PUBLIC KEY-----\n"
+  },
+  "schema_version": "2.0",
+  "work_dir": "/root/s4/cache/runs/theiagen-theiacov-fasta-2026-12-31T195723Z/wes/01MB6V1CG92PPH8F9G7X499MX6/miniwdl",
+  "output_dir": "/root/s4/cache/runs/theiagen-theiacov-fasta-2026-12-31T195723Z/wes/01MB6V1CG92PPH8F9G7X499MX6/miniwdl",
+  "run_state": "complete",
+  "exit_code": 0,
+  "workflow": {
+    "name": "theiacov_fasta",
+    "version": null,
+    "source": "file:///root/s4/cache/src/public_health_bioinformatics-b6414ab52788/workflows/theiacov/wf_theiacov_fasta.wdl",
+    "commit": null,
+    "modified": null,
+    "main_file": "/root/s4/cache/runs/theiagen-theiacov-fasta-2026-12-31T195723Z/wes/01MB6V1CG92PPH8F9G7X499MX6/miniwdl/wdl/workflows/theiacov/wf_theiacov_fasta.wdl",
+    "files": [
+      {
+        "path": "/root/s4/cache/runs/theiagen-theiacov-fasta-2026-12-31T195723Z/wes/01MB6V1CG92PPH8F9G7X499MX6/miniwdl/wdl/tasks/alignment/task_mafft.wdl",
+        "sha256": "335631afd6fdf35a6c573ed374f59198263f07430305eeb7df03b549c7a6208b",
+        "size_bytes": 774
+      },
+      {
+        "path": "/root/s4/cache/runs/theiagen-theiacov-fasta-2026-12-31T195723Z/wes/01MB6V1CG92PPH8F9G7X499MX6/miniwdl/wdl/tasks/assembly/task_irma.wdl",
+        "sha256": "d6c3513a283edc28b8dd234cde72d6a27cc28b61685525e7fb46bc5ccdd449fe",
+        "size_bytes": 9085
+      },
+      {
+        "path": "/root/s4/cache/runs/theiagen-theiacov-fasta-2026-12-31T195723Z/wes/01MB6V1CG92PPH8F9G7X499MX6/miniwdl/wdl/tasks/gene_typing/drug_resistance/task_abricate.wdl",
+        "sha256": "ca8587edc8e7e6734b3b4cc9bd990a4cbe61f50f677e5ab4699dd3ab1c2f76e7",
+        "size_bytes": 3753
+      },
+      {
+        "path": "/root/s4/cache/runs/theiagen-theiacov-fasta-2026-12-31T195723Z/wes/01MB6V1CG92PPH8F9G7X499MX6/miniwdl/wdl/tasks/gene_typing/drug_resistance/task_flu_antiviral_subs.wdl",
+        "sha256": "8b6fd791cd933b295b6707fc06d7a25988e83ef9eae873221e95edb6704ad762",
+        "size_bytes": 21852
+      },
+      {
+        "path": "/root/s4/cache/runs/theiagen-theiacov-fasta-2026-12-31T195723Z/wes/01MB6V1CG92PPH8F9G7X499MX6/miniwdl/wdl/tasks/quality_control/advanced_metrics/task_vadr.wdl",
+        "sha256": "9d2b649152503224ec28aaf736eb1ebea7b9224ea23da836783596fa5457acf6",
+        "size_bytes": 5685
+      },
+      {
+        "path": "/root/s4/cache/runs/theiagen-theiacov-fasta-2026-12-31T195723Z/wes/01MB6V1CG92PPH8F9G7X499MX6/miniwdl/wdl/tasks/quality_control/basic_statistics/task_assembly_metrics.wdl",
+        "sha256": "8bc79c28ac7cc689e8cb688d5e93bcb2666852e44f15b7eb963c9a920b208156",
+        "size_bytes": 3622
+      },
+      {
+        "path": "/root/s4/cache/runs/theiagen-theiacov-fasta-2026-12-31T195723Z/wes/01MB6V1CG92PPH8F9G7X499MX6/miniwdl/wdl/tasks/quality_control/basic_statistics/task_consensus_qc.wdl",
+        "sha256": "91ec9229dbf6d598cf9f54b36e1ffe4c6819272c5d9aef1302507f80f528d115",
+        "size_bytes": 1902
+      },
+      {
+        "path": "/root/s4/cache/runs/theiagen-theiacov-fasta-2026-12-31T195723Z/wes/01MB6V1CG92PPH8F9G7X499MX6/miniwdl/wdl/tasks/quality_control/basic_statistics/task_gene_coverage.wdl",
+        "sha256": "fe6eedb2586e027386b1552539d5961e24ca5e3df1529915e93c279307d088c2",
+        "size_bytes": 4649
+      },
+      {
+        "path": "/root/s4/cache/runs/theiagen-theiacov-fasta-2026-12-31T195723Z/wes/01MB6V1CG92PPH8F9G7X499MX6/miniwdl/wdl/tasks/quality_control/comparisons/task_qc_check_phb.wdl",
+        "sha256": "bf71dc710b02a9e9f3d16967ff120a19b70def098fe86f02f1b65ff82be26309",
+        "size_bytes": 15898
+      },
+      {
+        "path": "/root/s4/cache/runs/theiagen-theiacov-fasta-2026-12-31T195723Z/wes/01MB6V1CG92PPH8F9G7X499MX6/miniwdl/wdl/tasks/species_typing/betacoronavirus/task_pangolin.wdl",
+        "sha256": "1b5a1b25de185150b8720faa0ab78934377af0e664d19767cdce3f4b43f1cc2d",
+        "size_bytes": 5326
+      },
+      {
+        "path": "/root/s4/cache/runs/theiagen-theiacov-fasta-2026-12-31T195723Z/wes/01MB6V1CG92PPH8F9G7X499MX6/miniwdl/wdl/tasks/species_typing/lentivirus/task_quasitools.wdl",
+        "sha256": "a76d9e7c4e86a9b176fc06f883266af69d92c4aa1b586aef71490ea29e05d1a2",
+        "size_bytes": 2410
+      },
+      {
+        "path": "/root/s4/cache/runs/theiagen-theiacov-fasta-2026-12-31T195723Z/wes/01MB6V1CG92PPH8F9G7X499MX6/miniwdl/wdl/tasks/species_typing/orthomyxoviridae/task_genoflu.wdl",
+        "sha256": "4845fd16b3788edfdc1daa1ae0f4b47121798e959e00abbd759466d870c871be",
+        "size_bytes": 2195
+      },
+      {
+        "path": "/root/s4/cache/runs/theiagen-theiacov-fasta-2026-12-31T195723Z/wes/01MB6V1CG92PPH8F9G7X499MX6/miniwdl/wdl/tasks/species_typing/orthomyxoviridae/task_vadr_flu_segments.wdl",
+        "sha256": "61f4bfbf2fb0d0ad475630fd31b2e6d7995633412329c6e5c97aadf1e2e47a97",
+        "size_bytes": 5119
+      },
+      {
+        "path": "/root/s4/cache/runs/theiagen-theiacov-fasta-2026-12-31T195723Z/wes/01MB6V1CG92PPH8F9G7X499MX6/miniwdl/wdl/tasks/task_versioning.wdl",
+        "sha256": "891c79827ed1f03fe22ec5672af57aea26b2eb03995ab1dff6d878e4ed21cf15",
+        "size_bytes": 869
+      },
+      {
+        "path": "/root/s4/cache/runs/theiagen-theiacov-fasta-2026-12-31T195723Z/wes/01MB6V1CG92PPH8F9G7X499MX6/miniwdl/wdl/tasks/taxon_id/task_nextclade.wdl",
+        "sha256": "f9947b1c989306a30840fac44e04ce89dc7cf400b18001e3516e7faa7884da6c",
+        "size_bytes": 8385
+      },
+      {
+        "path": "/root/s4/cache/runs/theiagen-theiacov-fasta-2026-12-31T195723Z/wes/01MB6V1CG92PPH8F9G7X499MX6/miniwdl/wdl/tasks/utilities/data_handling/task_bbmap_reformat.wdl",
+        "sha256": "bc42e296548e67544304773e5ddf93218cb3e9ce217ab2ec9863ab156d3c4e3d",
+        "size_bytes": 4631
+      },
+      {
+        "path": "/root/s4/cache/runs/theiagen-theiacov-fasta-2026-12-31T195723Z/wes/01MB6V1CG92PPH8F9G7X499MX6/miniwdl/wdl/workflows/theiacov/wf_theiacov_fasta.wdl",
+        "sha256": "22aa20ca9bf691742ade463160516119950a1fd10944989fcad6f37dfe0053db",
+        "size_bytes": 11870
+      },
+      {
+        "path": "/root/s4/cache/runs/theiagen-theiacov-fasta-2026-12-31T195723Z/wes/01MB6V1CG92PPH8F9G7X499MX6/miniwdl/wdl/workflows/utilities/wf_flu_track.wdl",
+        "sha256": "ccae6b275966d5fe657ce8a7ddbf6cda7c43b7ecb1a5d839817637cd79bb341f",
+        "size_bytes": 21463
+      },
+      {
+        "path": "/root/s4/cache/runs/theiagen-theiacov-fasta-2026-12-31T195723Z/wes/01MB6V1CG92PPH8F9G7X499MX6/miniwdl/wdl/workflows/utilities/wf_influenza_antiviral_substitutions.wdl",
+        "sha256": "d9b49f2b3dce82aabc25eed37cd4723c02d21dd56a304e40acf5ffddcaf46d30",
+        "size_bytes": 13495
+      },
+      {
+        "path": "/root/s4/cache/runs/theiagen-theiacov-fasta-2026-12-31T195723Z/wes/01MB6V1CG92PPH8F9G7X499MX6/miniwdl/wdl/workflows/utilities/wf_morgana_magic.wdl",
+        "sha256": "353ca4d924fabfede38342a1253f37f2dee6dcaf87ca5c5f77b752ae33157ced",
+        "size_bytes": 18780
+      },
+      {
+        "path": "/root/s4/cache/runs/theiagen-theiacov-fasta-2026-12-31T195723Z/wes/01MB6V1CG92PPH8F9G7X499MX6/miniwdl/wdl/workflows/utilities/wf_organism_parameters.wdl",
+        "sha256": "fd691030165acd6f799f0479acd39d9c5c05c236f3f0a59d293877a935741ca3",
+        "size_bytes": 19627
+      }
+    ]
+  },
+  "engine": {
+    "name": "miniwdl",
+    "version": "1.16.0"
+  },
+  "platform": {
+    "name": "Ferrum",
+    "version": "0.5.22"
+  },
+  "configuration_files": [
+    {
+      "path": "/root/s4/cache/runs/theiagen-theiacov-fasta-2026-12-31T195723Z/wes/01MB6V1CG92PPH8F9G7X499MX6/miniwdl/workflow.log",
+      "sha256": "094f9b4b04737be555a316b9e3ad1743b5ec0db975290cd24decf1a31afdbb03",
+      "size_bytes": 15158
+    }
+  ],
+  "reported_inputs": [
+    {
+      "id": "gs://theiagen-public-resources-rp/empty_files/empty.bed",
+      "name": "empty.bed",
+      "size_bytes": null,
+      "checksums": {},
+      "reported_by": "miniwdl"
+    },
+    {
+      "id": "drs://172.17.0.1:49665/01MB6V1CB039DMB36477PK03Y4",
+      "name": "MN908947.3.fasta",
+      "size_bytes": 30427,
+      "checksums": {
+        "sha-256": "eec2c5085009fd02c8c6b4db05983d36ef1f04a84d1f1cbdb8de91d16e87423a",
+        "sha-512": "9fbffe4620e2ea80e885126ee0533703fed06ff14ec6d432ef6bed6b012e0564ec4d25345f6bd97861f4040f85c29ebb2d313e661789238ceec44915085ce5c0",
+        "md5": "7f8995394dfc7d5ffeb9fe8322ade58c"
+      },
+      "reported_by": "Ferrum"
+    }
+  ],
+  "reported_outputs": [],
+  "gaps": [
+    {
+      "what": "checksum",
+      "detail": "miniwdl has no checksum for empty.bed and possibly for further files."
+    }
+  ],
+  "helios_version": "0.3.0",
+  "signed_at": "2026-12-31T20:01:53.809930Z"
+}

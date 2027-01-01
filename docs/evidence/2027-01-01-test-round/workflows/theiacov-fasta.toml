@@ -1,0 +1,53 @@
+# TheiaCoV_FASTA on the SARS-CoV-2 reference genome. Start here: the smallest real analysis.
+title = "Theiagen TheiaCoV_FASTA, SARS-CoV-2 reference genome"
+
+[source]
+repo = "https://github.com/theiagen/public_health_bioinformatics.git"
+tag = "v5.0.0"
+commit = "b6414ab527884205c5260f92b0c34fd37f50345d"
+workflow = "workflows/theiacov/wf_theiacov_fasta.wdl"
+
+# Largest single steps: VADR and Pangolin, 4 CPU and 8 GB each.
+[needs]
+cpu = 4
+ram_gb = 16
+disk_gb = 30
+arch = "x86_64"
+
+[[input]]
+name = "MN908947.3.fasta"
+urls = ["https://www.ebi.ac.uk/ena/browser/api/fasta/MN908947.3"]
+fasta_lengths = [29903]
+
+[params]
+"theiacov_fasta.samplename" = "MN908947"
+"theiacov_fasta.assembly_fasta" = "{file:MN908947.3.fasta}"
+"theiacov_fasta.organism" = "sars-cov-2"
+"theiacov_fasta.seq_method" = "reference"
+"theiacov_fasta.input_assembly_method" = "reference"
+
+# Requester-pays buckets: a Google sign-in and a billing project are needed.
+[references]
+uris = [
+  "gs://theiagen-public-resources-rp/empty_files/empty.bed",
+  "gs://theiagen-public-resources-rp/reference_data/viral/sars-cov-2/MN908947.fasta",
+  "gs://theiagen-public-resources-rp/reference_data/databases/vadr_models/vadr-models-sarscov2-1.6.3-1.tar.gz",
+]
+
+# Length is the published length. Lineage B and clade 19A are what is known for
+# Wuhan-Hu-1; no run of this workflow has confirmed them yet.
+[[expect]]
+output = "theiacov_fasta.assembly_length_unambiguous"
+equals = 29903
+
+[[expect]]
+output = "theiacov_fasta.pango_lineage"
+equals = "B"
+
+[[expect]]
+output = "theiacov_fasta.nextclade_clade"
+contains = "19A"
+
+[[expect]]
+output = "theiacov_fasta.theiacov_fasta_version"
+contains = "v5.0.0"

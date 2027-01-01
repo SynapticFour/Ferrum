@@ -1,0 +1,1078 @@
+#!/usr/bin/env python3
+"""Run a published workflow, unchanged, through Ferrum on this machine and record what happened.
+
+Generic runner. What to run is described in workflows/<name>.toml.
+
+Usage:
+  ./scripts/workflow-check list
+  ./scripts/workflow-check check  workflows/theiacov-fasta.toml
+  ./scripts/workflow-check fetch  <spec> --billing-project MY-GOOGLE-PROJECT
+  ./scripts/workflow-check run    <spec> --ferrum-src ../ferrum
+  ./scripts/workflow-check run    <spec> --ferrum-src ../ferrum --drs
+  ./scripts/workflow-check run    <spec> --ferrum-src ../ferrum --drs --helios
+  ./scripts/workflow-check run    <spec> --direct        # same workflow without Ferrum
+
+`check` reads only. `fetch` downloads the workflow, the public input data and the
+reference files. `run` starts Postgres and a Ferrum gateway on 127.0.0.1, submits the
+workflow through the WES API, compares the results and writes a report.
+
+`run --drs` runs the workflow three times: with the original files, then with the same
+files stored in Ferrum's DRS as plaintext, then stored there as Crypt4GH. It stops at the
+first run that fails. Afterwards it measures what Crypt4GH costs when reading a large file.
+
+`run --proof` is the storage and failure test: every way of storing data on local
+disk and S3, registered data at size, and failures. Code: scripts/workflow_check_proof/.
+
+`run --helios` starts `helios ferrum-watch` next to Ferrum. It writes a signed record for each run
+on its own: hashes of all inputs, reference files, containers and results. Then it checks the seal, and that a change is noticed.
+
+Everything lands in ~/.cache/s4-workflow-check (or --cache), never in this repo.
+Use public test data only. The gateway runs without sign-in, on loopback.
+"""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import os
+import platform
+import re
+import secrets
+import shutil
+import signal
+import socket
+import statistics
+import subprocess
+import sys
+import time
+import urllib.error
+import urllib.request
+from contextlib import contextmanager
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any, Dict, Iterator, List, Optional, Tuple
+from urllib.parse import urlparse
+
+try:
+    import tomllib
+except ModuleNotFoundError:
+    sys.exit("This needs Python 3.11 or newer, for example: python3.12 " + " ".join(sys.argv))
+
+ROOT = Path(__file__).resolve().parent.parent
+POSTGRES_IMAGE = "postgres:16"
+WDL_ENGINE_SETTING = b"FERRUM_WES_WDL_ENGINE"
+DEFAULT_CACHE = Path(os.environ.get("S4_WORKFLOW_CHECK_CACHE") or Path.home() / ".cache" / "s4-workflow-check")
+DRS_WDL_SETTING = b"workflow_input_secret"
+STREAM_ROUNDS = 5
+DONE = {"COMPLETE", "EXECUTOR_ERROR", "SYSTEM_ERROR", "CANCELED", "PREEMPTED"}
+
+
+def die(message: str) -> None:
+    raise SystemExit(f"workflow-check: {message}")
+
+
+def sh(args: List[str], **kw: Any) -> str:
+    try:
+        return subprocess.run(args, check=True, text=True, stdout=subprocess.PIPE, **kw).stdout
+    except FileNotFoundError:
+        die(f"{args[0]} is not installed")
+    except subprocess.CalledProcessError as e:
+        die(f"{' '.join(args[:4])} … ended with exit code {e.returncode}")
+    return ""
+
+
+# ── spec and paths ───────────────────────────────────────────────────────────
+
+
+class Spec:
+    def __init__(self, path: Path, cache: Path) -> None:
+        if not path.is_file():
+            die(f"no such spec: {path}")
+        self.path = path.resolve()
+        self.d: Dict[str, Any] = tomllib.loads(path.read_text(encoding="utf-8"))
+        self.name = f"{self.path.parent.parent.name}-{self.path.stem}"
+        self.cache = cache
+        src = self.d["source"]
+        self.late: List[str] = []  # reference files that the spec did not name
+        self.src = cache / "src" / f"{Path(src['repo']).stem}-{src['commit'][:12]}"
+        self.data = cache / "data" / self.name
+        self.downloads = cache / "downloads"
+        self.empty = self.data / "empty.placeholder"
+        self.workflow = self.src / src["workflow"]
+
+    def references(self) -> List[str]:
+        return list(self.d.get("references", {}).get("uris", []))
+
+    def cached(self, uri: str) -> Path:
+        """Where miniwdl's download cache looks for a URI (WDL/runtime/cache.py)."""
+        u = urlparse(uri)
+        folder, name = os.path.split(u.path)
+        folder = "_" + folder.strip("/").replace("_", "__").replace("/", "_")
+        return self.downloads / "files" / u.scheme / u.netloc / folder / name
+
+    def params(self, stored: Optional[Dict[str, str]] = None) -> Dict[str, Any]:
+        files = {f["name"]: str(self.data / f["name"]) for f in self.d.get("input", [])}
+        files.update(stored or {})
+        files["empty"] = str(self.empty)
+
+        def fill(v: Any) -> Any:
+            if isinstance(v, str):
+                m = re.fullmatch(r"\{file:([^}]+)\}", v)
+                if m and m[1] not in files:
+                    die(f"{self.path.name}: {v} is not an [[input]]")
+                return files[m[1]] if m else v
+            return [fill(x) for x in v] if isinstance(v, list) else v
+
+        return {k: fill(v) for k, v in self.d["params"].items()}
+
+    def missing(self) -> List[str]:
+        out = [] if self.workflow.is_file() else [f"workflow {self.workflow}"]
+        out += [f["name"] for f in self.d.get("input", []) if not (self.data / f["name"]).is_file()]
+        return out + [u for u in self.references() if not self.cached(u).is_file()]
+
+
+# ── check ────────────────────────────────────────────────────────────────────
+
+
+def ram_gb() -> float:
+    return os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES") / 1024**3
+
+
+def docker_info() -> Optional[Dict[str, Any]]:
+    try:
+        p = subprocess.run(
+            ["docker", "info", "--format", "{{json .}}"], text=True, capture_output=True, timeout=30
+        )
+        info = json.loads(p.stdout)
+        return info if p.returncode == 0 and info.get("NCPU") else None
+    except (OSError, ValueError, subprocess.TimeoutExpired):
+        return None
+
+
+def existing(p: Path) -> Path:
+    while not p.exists():
+        p = p.parent
+    return p
+
+
+def cmd_check(spec: Spec, _: argparse.Namespace) -> int:
+    need = spec.d["needs"]
+    bad = 0
+
+    def row(ok: bool, what: str, have: str, want: str = "") -> None:
+        nonlocal bad
+        bad += not ok
+        print(f"  {'ok  ' if ok else 'FAIL'}  {what:<18} {have}{'   needs ' + want if not ok and want else ''}")
+
+    print(f"{spec.d['title']}\n")
+    info = docker_info()
+    # Docker Desktop runs in a VM with less memory than the computer: its numbers count.
+    cpu = info["NCPU"] if info else os.cpu_count() or 1
+    ram = info["MemTotal"] / 1024**3 if info else ram_gb()
+    arch = (info or {}).get("Architecture") or platform.machine()
+    arch = {"amd64": "x86_64", "arm64": "aarch64"}.get(arch, arch)
+    free = shutil.disk_usage(existing(spec.cache)).free / 1024**3
+    row(info is not None, "Docker", "running" if info else "not reachable", "a running Docker")
+    row(arch == need["arch"], "Processor type", arch, f"{need['arch']}, the images are built for nothing else")
+    row(cpu >= need["cpu"], "CPU cores", str(cpu), str(need["cpu"]))
+    # A "16 GB" machine reports a little less.
+    row(ram >= need["ram_gb"] * 0.9, "Memory", f"{ram:.1f} GB", f"{need['ram_gb']} GB")
+    row(free >= need["disk_gb"], "Free disk", f"{free:.0f} GB", f"{need['disk_gb']} GB")
+    row(shutil.which("miniwdl") is not None, "miniwdl", shutil.which("miniwdl") or "not found", "pip install miniwdl")
+    missing = spec.missing()
+    print()
+    for m in missing:
+        print(f"  not here yet: {m}")
+    if missing:
+        print("\n  Next: fetch" + (" (needs gcloud and a Google billing project)" if spec.references() else ""))
+    print("\n  Machine is " + ("fine." if not bad else "not suitable as it is."))
+    return 1 if bad else 0
+
+
+# ── fetch ────────────────────────────────────────────────────────────────────
+
+
+def fasta_lengths(text: str) -> List[int]:
+    return [
+        len("".join(r.splitlines()[1:]).replace(" ", "")) for r in text.split(">")[1:]
+    ]
+
+
+def ena_listing(accession: str) -> List[Tuple[str, str, str]]:
+    """Path, MD5 and size of each file of a sequencing run. Empty if ENA does not answer."""
+    url = ("https://www.ebi.ac.uk/ena/portal/api/filereport?result=read_run&format=json"
+           f"&fields=fastq_ftp,fastq_md5,fastq_bytes&accession={accession}")
+    for pause in (10, 30, 60, 120, 0):
+        try:
+            with urllib.request.urlopen(url, timeout=60) as r:
+                row = json.loads(r.read())[0]
+            return list(zip(*(row[k].split(";") for k in ("fastq_ftp", "fastq_md5", "fastq_bytes"))))
+        except (OSError, ValueError) as e:
+            print(f"  ENA does not answer: {e}", flush=True)
+            time.sleep(pause)
+    return []
+
+
+def fetch_ncbi(target: Path, accession: str) -> None:
+    """The same run from NCBI. sra-tools checks the data against the checksums inside the archive."""
+    tmp = target.parent / f"{accession}.part"
+    shutil.rmtree(tmp, ignore_errors=True)
+    tmp.mkdir()
+    print(f"  {accession}: from NCBI instead", flush=True)
+    sh(["docker", "run", "--rm", "-v", f"{tmp}:/out", "-w", "/out", "ncbi/sra-tools",
+        "sh", "-c", f"prefetch {accession} && vdb-validate {accession} && fastq-dump --split-3 --gzip {accession}"])
+    for mate in (1, 2):
+        (tmp / f"{accession}_{mate}.fastq.gz").rename(target.parent / f"{accession}_{mate}.fastq.gz")
+    shutil.rmtree(tmp)
+    print(f"  got  {accession}, both files, validated by sra-tools")
+
+
+def fetch_run(target: Path, accession: str, mate: int) -> None:
+    """One file of a public sequencing run, checked against the MD5 that ENA publishes for it."""
+    listed = ena_listing(accession)
+    found = [f for f in listed if f[0].endswith(f"{accession}_{mate}.fastq.gz")]
+    if listed and len(found) != 1:
+        die(f"{accession}: ENA lists {[f[0] for f in listed]}, no single file for mate {mate}")
+    part = target.with_name(target.name + ".part")
+    if not listed or subprocess.run(["curl", "-fsSL", "--retry", "5", "--retry-all-errors", "--connect-timeout", "30",
+                                     "-o", str(part), f"https://{found[0][0]}"]).returncode:
+        return fetch_ncbi(target, accession)
+    _, md5, size = found[0]
+    with open(part, "rb") as f:
+        got = hashlib.file_digest(f, "md5").hexdigest()
+    if got != md5:
+        die(f"{target.name}: MD5 {got}, ENA says {md5}. Not saved.")
+    part.rename(target)
+    print(f"  got  {target.name}  {int(size) / 1024**2:.1f} MB, MD5 as published by ENA")
+
+
+def download(url: str) -> str:
+    """A small text file. NCBI has the same sequence records if ENA does not answer."""
+    record = re.fullmatch(r"https://www\.ebi\.ac\.uk/ena/browser/api/fasta/([A-Z0-9_.]+)", url)
+    tries = [url, url]
+    if record:
+        tries.append("https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi"
+                     f"?db=nuccore&rettype=fasta&retmode=text&id={record[1]}")
+    for one in tries:
+        try:
+            with urllib.request.urlopen(one, timeout=120) as r:
+                return r.read().decode("ascii")
+        except OSError as e:
+            print(f"  {urlparse(one).netloc} does not answer: {e}", flush=True)
+            time.sleep(10)
+    die(f"not downloaded: {url}")
+    return ""
+
+
+def fetch_input(spec: Spec, f: Dict[str, Any]) -> None:
+    target = spec.data / f["name"]
+    if target.is_file():
+        print(f"  have {f['name']}")
+        return
+    if "ena_run" in f:
+        fetch_run(target, f["ena_run"], f["mate"])
+        return
+    text = ""
+    for url in f["urls"]:
+        text += download(url).rstrip("\n") + "\n"
+    got = fasta_lengths(text)
+    if got != f["fasta_lengths"]:
+        die(f"{f['name']}: sequence lengths {got}, expected {f['fasta_lengths']}. Not saved.")
+    target.write_text(text, encoding="ascii")
+    print(f"  got  {f['name']}  {got} bases")
+
+
+def fetch_references(spec: Spec, project: Optional[str], max_mb: Optional[int],
+                     more: Optional[List[str]] = None) -> None:
+    todo = [u for u in more or spec.references() if not spec.cached(u).is_file()]
+    if not todo:
+        return
+    if not project:
+        die(
+            "reference files are missing and the bucket refuses anonymous downloads. "
+            "Sign in with `gcloud auth login` and pass --billing-project."
+        )
+    bill = f"--billing-project={project}"
+    print(f"\nReference files, read with your Google login, billed to {project}:")
+    total = 0
+    for u in todo:
+        m = re.search(r"^\s*(\d+)\s", sh(["gcloud", "storage", "ls", "-l", bill, u]), re.M)
+        if not m:
+            die(f"no size returned for {u}")
+        total += int(m[1])
+        print(f"  {int(m[1]) / 1024**2:>9.1f} MB  {u}")
+    print(f"  {total / 1024**2:>9.1f} MB  in total. Google may charge the project for this traffic.")
+    if max_mb is not None:
+        if total > max_mb * 1024**2:
+            die(f"more than --max-mb {max_mb}, nothing downloaded")
+    elif input("Download now? [y/N] ").strip().lower() not in {"y", "yes", "j", "ja"}:
+        die("nothing downloaded")
+    for u in todo:
+        target = spec.cached(u)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        part = target.with_name(target.name + ".part")
+        sh(["gcloud", "storage", "cp", bill, u, str(part)])
+        part.rename(target)
+
+
+def cmd_fetch(spec: Spec, a: argparse.Namespace) -> int:
+    src = spec.d["source"]
+    if not spec.src.is_dir():
+        tmp = spec.src.with_name(spec.src.name + ".part")
+        shutil.rmtree(tmp, ignore_errors=True)
+        tmp.parent.mkdir(parents=True, exist_ok=True)
+        sh(["git", "clone", "-q", "--depth", "1", "--branch", src["tag"], src["repo"], str(tmp)],
+           stderr=subprocess.DEVNULL)
+        head = sh(["git", "-C", str(tmp), "rev-parse", "HEAD"]).strip()
+        if head != src["commit"]:
+            die(f"{src['tag']} is now {head}, the spec was written for {src['commit']}")
+        tmp.rename(spec.src)
+    print(f"  have {src['repo']} {src['tag']}")
+    spec.data.mkdir(parents=True, exist_ok=True)
+    spec.empty.touch()
+    for f in spec.d.get("input", []):
+        fetch_input(spec, f)
+    fetch_references(spec, a.billing_project, a.max_mb)
+    print("\nComplete. Next: run")
+    return 0
+
+
+# ── run ──────────────────────────────────────────────────────────────────────
+
+
+def free_port(host: str = "127.0.0.1") -> int:
+    with socket.socket() as s:
+        s.bind((host, 0))
+        return s.getsockname()[1]
+
+
+def http(url: str, body: Optional[Dict[str, Any]] = None) -> Any:
+    req = urllib.request.Request(
+        url,
+        data=json.dumps(body).encode() if body is not None else None,
+        headers={"Content-Type": "application/json"},
+    )
+    # This machine only: never through a proxy from the environment.
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    try:
+        with opener.open(req, timeout=30) as r:
+            return json.loads(r.read() or b"null")
+    except urllib.error.HTTPError as e:
+        die(f"Ferrum answered {e.code}: {e.read().decode(errors='replace')[:600]}")
+
+
+def gateway_binary(a: argparse.Namespace) -> Path:
+    if a.ferrum_bin:
+        p = Path(a.ferrum_bin).resolve()
+    elif a.ferrum_src:
+        src = Path(a.ferrum_src).resolve()
+        print("Building Ferrum (compute profile). The first time takes a while.")
+        subprocess.run(
+            ["cargo", "build", "--locked", "--release", "-p", "ferrum-gateway",
+             "--no-default-features", "--features",
+             "profile-compute" + (",tes-docker" if "d" in (a.proof or "") else "")],
+            cwd=src, check=True,
+        )
+        p = src / "target" / "release" / "ferrum-gateway"
+    else:
+        die("pass --ferrum-src (a checkout) or --ferrum-bin (a built gateway), or --direct")
+    if not p.is_file():
+        die(f"no gateway at {p}")
+    if WDL_ENGINE_SETTING not in p.read_bytes():
+        die("this Ferrum cannot run WDL collections yet: FERRUM_WES_WDL_ENGINE is missing. "
+            "Use v0.5.19 or later.")
+    if (a.drs or a.proof) and DRS_WDL_SETTING not in p.read_bytes():
+        die("this Ferrum cannot read drs:// inputs in a workflow yet (ADR-047).")
+    return p
+
+
+class Postgres:
+    """A throwaway database in Docker, or the one given with --database-url."""
+
+    current: "Postgres"
+
+    def __init__(self, url: Optional[str]) -> None:
+        self.url, self.name, self.server = url, "", ""
+        Postgres.current = self
+
+    def sql(self, database: str, text: str) -> str:
+        if self.name:
+            return sh(["docker", "exec", self.name, "psql", "-U", "postgres", "-d", database, "-Atc", text])
+        return sh(["psql", self.url_of(database), "-Atc", text])
+
+    def url_of(self, database: str) -> str:
+        if self.name:
+            return f"{self.server}/{database}"
+        return urlparse(self.url or "")._replace(path=f"/{database}").geturl()
+
+    def new(self, database: str) -> str:
+        """One more empty database on this server."""
+        self.sql("postgres", f"DROP DATABASE IF EXISTS {database}")
+        self.sql("postgres", f"CREATE DATABASE {database}")
+        return database
+
+    def size(self, database: str) -> int:
+        return int(self.sql(database, f"SELECT pg_database_size('{database}')"))
+
+    def __enter__(self) -> str:
+        if self.url:
+            return self.url
+        port, pw = free_port(), secrets.token_hex(12)
+        self.name = f"s4-workflow-check-{port}"
+        self.server = f"postgres://postgres:{pw}@127.0.0.1:{port}"
+        sh(["docker", "run", "-d", "--rm", "--name", self.name, "-p", f"127.0.0.1:{port}:5432",
+            "-e", "POSTGRES_PASSWORD", POSTGRES_IMAGE], env={**os.environ, "POSTGRES_PASSWORD": pw})
+        for _ in range(60):
+            # -h: the image's first start listens on its socket only, then restarts.
+            if subprocess.run(["docker", "exec", self.name, "pg_isready", "-q", "-h", "127.0.0.1", "-U", "postgres"],
+                              capture_output=True).returncode == 0:
+                return self.url_of("postgres")
+            time.sleep(1)
+        self.__exit__()
+        die("Postgres did not start within a minute")
+        return ""
+
+    def __exit__(self, *_: Any) -> None:
+        if self.name:
+            subprocess.run(["docker", "rm", "-f", self.name], capture_output=True)
+
+
+def engine_settings(spec: Spec) -> Dict[str, str]:
+    """Settings of miniwdl that a workflow needs, `[engine]` in the spec. Only known ones."""
+    allowed = {"allow_any_input": "MINIWDL__FILE_IO__ALLOW_ANY_INPUT"}
+    wanted = spec.d.get("engine", {})
+    if set(wanted) - set(allowed):
+        die(f"{spec.path.name}: unknown in [engine]: {', '.join(set(wanted) - set(allowed))}")
+    return {allowed[k]: str(v).lower() for k, v in wanted.items()}
+
+
+def engine_env(spec: Spec) -> Dict[str, str]:
+    # Settings of another Ferrum in this shell must not leak into the test.
+    clean = {k: v for k, v in os.environ.items() if not k.startswith("FERRUM_")}
+    return {
+        **clean,
+        "MINIWDL__DOWNLOAD_CACHE__GET": "true",
+        "MINIWDL__DOWNLOAD_CACHE__DIR": str(spec.downloads),
+        **engine_settings(spec),
+    }
+
+
+def stop(p: subprocess.Popen) -> None:
+    if p.poll() is None:
+        p.send_signal(signal.SIGTERM)
+        try:
+            p.wait(30)
+        except subprocess.TimeoutExpired:
+            p.kill()
+
+
+def run_direct(spec: Spec, run: Path) -> Tuple[str, Path]:
+    inputs = run / "inputs.json"
+    inputs.write_text(json.dumps(spec.params(), indent=2))
+    out = run / "miniwdl"
+    with open(run / "engine.log", "wb") as log:
+        code = subprocess.run(
+            ["miniwdl", "run", str(spec.workflow), "--input", str(inputs), "--dir", f"{out}/."],
+            env=engine_env(spec), stdout=log, stderr=log,
+        ).returncode
+    return ("COMPLETE" if code == 0 else "EXECUTOR_ERROR"), out
+
+
+class Gateway:
+    def __init__(self, base: str, host: str, pid: int, work: Path, log: Path) -> None:
+        self.base, self.host, self.pid, self.work, self.log = base, host, pid, work, log
+
+    def cpu(self) -> float:
+        """CPU seconds this gateway has used so far."""
+        f = Path(f"/proc/{self.pid}/stat").read_text().rsplit(")", 1)[1].split()
+        return (int(f[11]) + int(f[12])) / os.sysconf("SC_CLK_TCK")
+
+
+def container_host() -> str:
+    """The address under which task containers reach this machine. Not reachable from outside."""
+    got = sh(["docker", "network", "inspect", "bridge", "--format", "{{(index .IPAM.Config 0).Gateway}}"]).strip()
+    if not re.fullmatch(r"[\d.]+", got):
+        die(f"no address for Docker's bridge network: {got!r}. Pass --bind.")
+    return got
+
+
+def gateway_env(spec: Spec, run: Path, host: str, db: str) -> Dict[str, str]:
+    base = f"http://{host}"
+    return {
+        **engine_env(spec),
+        "RUST_LOG": "info",
+        "FERRUM_PUBLIC_BASE_URL": base,
+        "FERRUM_DRS_HOSTNAME": host,
+        "FERRUM_BIND": host,
+        "FERRUM_DATABASE__DRIVER": "postgres",
+        "FERRUM_DATABASE__URL": db,
+        "FERRUM_DATABASE__RUN_MIGRATIONS": "true",
+        "FERRUM_AUTH__REQUIRE_AUTH": "false",
+        "FERRUM_STORAGE__BACKEND": "local",
+        "FERRUM_STORAGE__BASE_PATH": str(run / "storage"),
+        "FERRUM_INGEST__MAX_UPLOAD_BYTES": str(64 * 1024**3),
+        "FERRUM_DRS__WORKFLOW_INPUT_SECRET": secrets.token_hex(32),
+        "FERRUM_WES_EXECUTOR": "local",
+        "FERRUM_WES_WDL_ENGINE": "miniwdl",
+        "FERRUM_WES_WORK_DIR": str(run / "wes"),
+        "FERRUM_WES_ALLOWED_WORKFLOW_SOURCES": f"file://{spec.src}/",
+        "FERRUM_WES_TRS_AUTO_REGISTER": "false",
+    }
+
+
+def start_gateway(binary: Path, run: Path, env: Dict[str, str], host: str) -> subprocess.Popen:
+    ip, port = host.rsplit(":", 1)
+    with open(run / "gateway.log", "ab") as log:
+        gw = subprocess.Popen([str(binary)], cwd=run, env=env, stdout=log, stderr=log)
+    for _ in range(60):
+        if gw.poll() is not None:
+            last = (run / "gateway.log").read_text(errors="replace").strip().splitlines()[-1:]
+            die(f"the gateway stopped at once, see {run / 'gateway.log'}\n  " + "".join(last)[:400])
+        with socket.socket() as s:
+            if s.connect_ex((ip, int(port))) == 0:
+                return gw
+        time.sleep(1)
+    stop(gw)
+    die(f"the gateway did not start, see {run / 'gateway.log'}")
+    return gw
+
+
+@contextmanager
+def gateway(spec: Spec, run: Path, a: argparse.Namespace, binary: Path) -> Iterator[Gateway]:
+    (run / "wes").mkdir()
+    (run / "storage").mkdir()
+    # With --drs the engine downloads its inputs from Ferrum, and does so inside a container.
+    ip = (a.bind or container_host()) if a.drs else "127.0.0.1"
+    with Postgres(a.database_url) as db:
+        host = f"{ip}:{free_port(ip)}"
+        gw = start_gateway(binary, run, gateway_env(spec, run, host, db), host)
+        try:
+            yield Gateway(f"http://{host}", host, gw.pid, run / "wes", run / "gateway.log")
+        finally:
+            if f"http://{host}" in WATCHERS:
+                stop(WATCHERS.pop(f"http://{host}"))
+            stop(gw)
+
+
+def run_ferrum(gw: Gateway, spec: Spec, a: argparse.Namespace, params: Dict[str, Any]) -> Tuple[str, Path]:
+    wes = f"{gw.base}/ga4gh/wes/v1"
+    run_id = http(f"{wes}/runs", {
+        "workflow_type": "WDL",
+        "workflow_type_version": "1.0",
+        "workflow_url": f"file://{spec.workflow}",
+        "workflow_params": params,
+    })["run_id"]
+    print(f"Submitted to Ferrum as {run_id}")
+    started, last = time.time(), ""
+    while True:
+        state = http(f"{wes}/runs/{run_id}/status")["state"]
+        if state != last:
+            print(f"  {int(time.time() - started):>5} s  {state}", flush=True)
+            last = state
+        if state in DONE:
+            break
+        if time.time() - started > a.timeout_min * 60:
+            http(f"{wes}/runs/{run_id}/cancel", {})
+            time.sleep(5)
+            die(f"stopped after {a.timeout_min} minutes, see {gw.work.parent}")
+        time.sleep(3)
+    (gw.work / run_id / "wes-run.json").write_text(json.dumps(http(f"{wes}/runs/{run_id}"), indent=2))
+    out = gw.work / run_id / "miniwdl"
+    return state, out if out.is_dir() else gw.work / run_id
+
+
+# ── data in DRS, plaintext and Crypt4GH ──────────────────────────────────────
+
+
+def sha256(path: Path) -> str:
+    with open(path, "rb") as f:
+        return hashlib.file_digest(f, "sha256").hexdigest()
+
+
+def curl(gw: Gateway, *args: str) -> str:
+    return sh(["curl", "-fsS", "--noproxy", gw.host.split(":")[0], *args])
+
+
+def ingest(gw: Gateway, path: Path, encrypt: bool) -> Tuple[str, float, float]:
+    """Store a file in DRS. Returns the object id, wall seconds and gateway CPU seconds."""
+    cpu, t = gw.cpu(), time.time()
+    got = json.loads(curl(gw, "-F", f"file=@{path}", "-F", f"encrypt={str(encrypt).lower()}",
+                          f"{gw.base}/api/v1/drs/ingest/file"))
+    wall, cpu = time.time() - t, gw.cpu() - cpu
+    stored = [p for p in (gw.work.parent / "storage").rglob(f"*{got['id']}*") if p.is_file()]
+    if len(stored) != 1:
+        die(f"{path.name}: expected one stored file for {got['id']}, found {len(stored)}")
+    with open(stored[0], "rb") as f:
+        if (f.read(8) == b"crypt4gh") != encrypt:
+            die(f"{path.name}: on disk it is {'not ' if encrypt else ''}Crypt4GH, asked for encrypt={encrypt}")
+    return got["id"], wall, cpu
+
+
+def read_back(gw: Gateway, object_id: str, encrypted: bool, want: str, tmp: Path) -> None:
+    """Ferrum has to give back exactly the original bytes, by the path we think we measure."""
+    head = tmp.with_name("headers")
+    curl(gw, "-D", str(head), "-o", str(tmp), f"{gw.base}/api/v1/drs/objects/{object_id}/stream")
+    path = "crypt4gh_decrypt" if encrypted else "plaintext"
+    if not re.search(rf"^x-ferrum-drs-stream-path: {path}\s*$", head.read_text(), re.M | re.I):
+        die(f"{object_id} was not read as {path}")
+    if sha256(tmp) != want:
+        die(f"{object_id} came back with different content")
+    tmp.unlink()
+    head.unlink()
+
+
+def store_inputs(gw: Gateway, spec: Spec, encrypt: bool) -> Dict[str, str]:
+    out = {}
+    for f in spec.d.get("input", []):
+        path = spec.data / f["name"]
+        object_id = ingest(gw, path, encrypt)[0]
+        read_back(gw, object_id, encrypt, sha256(path), gw.work.parent / "back")
+        out[f["name"]] = f"drs://{gw.host}/{object_id}"
+        print(f"  stored {f['name']} as {'Crypt4GH' if encrypt else 'plaintext'}: {object_id}")
+    return out
+
+
+def check_engine_urls(gw: Gateway, out: Path) -> None:
+    """The engine got addresses it can open: of this gateway, and not https in front of http."""
+    text = ((out.parent if out.name == "miniwdl" else out) / "inputs.json").read_text(encoding="utf-8")
+    if "drs://" in text or "input_token=" not in text or f"{gw.base}/" not in text:
+        seen = re.search(r"(https?|drs)://[^/\"]+", text)
+        die(f"the engine was given {seen[0] if seen else 'no address'}, it needs {gw.base}. "
+            "Ferrum has to build input links from FERRUM_PUBLIC_BASE_URL.")
+
+
+def measure_streams(gw: Gateway, mb: int) -> List[str]:
+    """Read the same large file through /stream, plaintext and Crypt4GH in turn."""
+    big, size = gw.work.parent / "big.bin", mb * 1024**2
+    with open(big, "wb") as f:
+        for _ in range(mb):
+            f.write(os.urandom(1024**2))
+    want, gib = sha256(big), size / 1024**3
+    ids, rows, reads = {}, [], {False: [], True: []}
+    for enc in (False, True):
+        ids[enc], wall, cpu = ingest(gw, big, enc)
+        rows.append(("Store", enc, wall, cpu))
+        read_back(gw, ids[enc], enc, want, gw.work.parent / "back")  # also fills the file cache for both
+    big.unlink()
+    for _ in range(STREAM_ROUNDS):
+        for enc in (False, True):
+            cpu, t = gw.cpu(), time.time()
+            curl(gw, "-o", "/dev/null", f"{gw.base}/api/v1/drs/objects/{ids[enc]}/stream")
+            reads[enc].append((time.time() - t, gw.cpu() - cpu))
+    for enc in (False, True):
+        rows.append(("Read", enc, *(statistics.median(x[i] for x in reads[enc]) for i in (0, 1))))
+    extra = (rows[3][3] - rows[2][3]) / gib
+    print(f"  Crypt4GH costs {extra:.2f} CPU seconds more per GiB read")
+    return [
+        "", "## Reading and storing a large file", "",
+        f"{mb} MiB of random bytes on this machine's disk. Reading: median of {STREAM_ROUNDS} rounds, in turn, "
+        "file already in memory cache. CPU is the gateway's own. Storing: once.", "",
+        "| | Stored as | Seconds | MiB/s | CPU seconds | CPU s per GiB |", "|---|---|---|---|---|---|",
+        *[f"| {what} | {'Crypt4GH' if enc else 'plaintext'} | {w:.2f} | {mb / w:.0f} | {c:.2f} | {c / gib:.2f} |"
+          for what, enc, w, c in rows],
+        "", f"Reading Crypt4GH costs **{extra:.2f} CPU seconds more per GiB** than reading plaintext.",
+    ]
+
+
+def compare(spec: Spec, out: Path) -> List[Tuple[str, str, str, bool]]:
+    f = out / "outputs.json"
+    got = json.loads(f.read_text()) if f.is_file() else {}
+    rows = []
+    for e in spec.d.get("expect", []):
+        value = got.get(e["output"])
+        if "at_least" in e:
+            want, ok = f"at least {e['at_least']}", isinstance(value, (int, float)) and value >= e["at_least"]
+        else:
+            want = e.get("equals", e.get("contains"))
+            ok = value == want if "equals" in e else want in str(value or "")
+        rows.append((e["output"], str(want), str(value), ok))
+    return rows
+
+
+def failed_steps(out: Path) -> List[str]:
+    log = out / "workflow.log"
+    text = log.read_text(errors="replace") if log.is_file() else ""
+    return sorted(set(re.findall(r"ERROR (task \w+) ", text)))
+
+
+def last_errors(out: Path) -> List[str]:
+    """End of the error output of each failed step, for the report."""
+    lines: List[str] = []
+    log = out / "workflow.log"
+    whole = re.search(r"ERROR workflow .*? failed .*", log.read_text(errors="replace")) if log.is_file() else None
+    if whole:
+        lines += ["", "```", whole[0].strip()[:900], "```"]
+    for log in sorted(out.rglob("task.log")):
+        err = log.with_name("stderr.txt")
+        found = re.search(r" ERROR .*? failed .*", log.read_text(errors="replace"))
+        if found:
+            tail = err.read_text(errors="replace").splitlines()[-12:] if err.is_file() else []
+            lines += ["", f"`{log.parent.relative_to(out)}`:", "", "```", found[0].strip()[:400], *(t[:300] for t in tail), "```"]
+    return lines
+
+
+def not_cached(spec: Spec, out: Path) -> List[str]:
+    """gs:// files the run wanted and that were not fetched before."""
+    log = out / "workflow.log"
+    text = log.read_text(errors="replace") if log.is_file() else ""
+    return sorted(u for u in set(re.findall(r"gs://[\w./+-]+", text)) if not spec.cached(u).is_file())
+
+
+# ── signed record with HELIOS ────────────────────────────────────────────────
+
+HELIOS_WANTED = "0.3.0"
+WATCHERS: Dict[str, subprocess.Popen] = {}  # address of the gateway -> `helios ferrum-watch`
+Seal = Tuple[str, Any, Path, List[Tuple[str, bool]]]  # name, record, report, proofs
+
+
+def helios_version() -> str:
+    from importlib.metadata import version
+    return version("helios-audit")
+
+
+def output_files(out: Path) -> List[Path]:
+    """The files that the workflow declares as results, and outputs.json itself."""
+    found = {out / "outputs.json"}
+
+    def walk(v: Any) -> None:
+        if isinstance(v, str) and v.startswith(f"{out}/") and Path(v).is_file():
+            found.add(Path(v))
+        for x in v.values() if isinstance(v, dict) else v if isinstance(v, list) else []:
+            walk(x)
+
+    walk(json.loads((out / "outputs.json").read_text()))
+    return sorted(found)
+
+
+def forget_key(run: Path) -> None:
+    """Private key and database of the check. If the key cannot be deleted, the check has failed."""
+    if (run / "helios" / "key").exists():
+        shutil.rmtree(run / "helios" / "key")
+
+
+def helios(folder: Path, *args: str) -> subprocess.CompletedProcess:
+    env = {**os.environ, "HOME": str(folder), "COLUMNS": "400"}
+    env.pop("FERRUM_TOKEN", None)  # this gateway runs without sign-in
+    return subprocess.run(["helios", *args], cwd=folder, env=env, capture_output=True, text=True)
+
+
+def watch(gw: Gateway, run: Path) -> Path:
+    """Starts HELIOS next to this Ferrum, as an operator would. From then on it is left alone: it
+    finds finished runs itself and writes a sealed report for each. Returns the reports' folder."""
+    home, reports = run / "helios", run / "helios" / "reports"
+    if gw.base in WATCHERS:
+        return reports
+    # One key for all records of this check. The private half is deleted afterwards, so nobody can
+    # sign another record with it. The public half is kept with the records.
+    keys, trusted = home / "key", home / "trusted"
+    home.mkdir(exist_ok=True)
+    os.environ["HELIOS_KEY_DIR"], os.environ["HELIOS_KEY_PASSPHRASE"] = str(keys), "throwaway"
+    if not (keys / "helios.key").is_file():
+        made = helios(home, "key", "generate")
+        if made.returncode:
+            die("helios key generate: " + (made.stdout + made.stderr)[-600:])
+        trusted.mkdir()
+        shutil.copy(keys / "helios.pub", trusted / "helios.pub")
+    config = home / "helios.toml"
+    config.write_text("".join(f"{k} = {json.dumps(str(v))}\n" for k, v in {
+        "signing_key": keys / "helios.key", "trusted_keys_dir": trusted, "audit_db": keys / "db"}.items())
+        + f'\n[export]\ndefault_format = "json"\noutput_dir = {json.dumps(str(reports))}\n')
+    env = {**os.environ, "HOME": str(home)}
+    env.pop("FERRUM_TOKEN", None)  # this gateway runs without sign-in
+    with open(home / "watch.log", "ab") as log:
+        WATCHERS[gw.base] = subprocess.Popen(
+            ["helios", "ferrum-watch", "--url", gw.base, "--runs-dir", str(gw.work), "--interval", "5",
+             "--config", str(config)], cwd=home, env=env, stdout=log, stderr=log)
+    return reports
+
+
+def seal(gw: Gateway, spec: Spec, run: Path, a: argparse.Namespace, binary: Path, name: str,
+         stored: Optional[Dict[str, str]], out: Path, at_rest: Optional[Dict[str, str]] = None) -> Seal:
+    """Waits for the report that `helios ferrum-watch` writes on its own, and checks it."""
+    from helios.core.audit_record import AuditRecord
+
+    run_id, folder = out.parent.name, run / "helios" / re.sub(r"\W+", "-", name.lower())
+    folder.mkdir(parents=True)
+    # What Ferrum itself knows about the origin of the data.
+    lineage = http(f"{gw.base}/api/v1/wes/runs/{run_id}/provenance")
+    (folder / "ferrum-provenance.json").write_text(json.dumps(lineage, indent=2))
+    curl(gw, "-o", str(folder / "ferrum-ro-crate.zip"), f"{gw.base}/api/v1/wes/runs/{run_id}/export/ro-crate")
+
+    trusted, sealed_by_itself = run / "helios" / "trusted", watch(gw, run) / f"{run_id}.json"
+    # All inputs are read for it, reference files too. That takes minutes with large ones.
+    for _ in range(1800):
+        if sealed_by_itself.is_file():
+            break
+        if WATCHERS[gw.base].poll() is not None:
+            die("helios ferrum-watch has stopped, see " + str(run / "helios" / "watch.log"))
+        time.sleep(1)
+    else:
+        die("no report from helios ferrum-watch after 30 minutes, see " + str(run / "helios" / "watch.log"))
+    report = folder / "helios-report.json"
+    shutil.copy(sealed_by_itself, report)
+    record = AuditRecord.model_validate_json(report.read_text())
+
+    def holds(path: Path, where: Path, *more: str) -> bool:
+        return helios(folder, "verify", str(path), "--keys", str(where), *more).returncode == 0
+
+    forged, empty = folder / "forged.json", folder / "no-keys"
+    forged.write_text(re.sub(r'("sha256": ?")(.)', lambda m: m[1] + ("0" if m[2] != "0" else "1"), report.read_text(), count=1))
+    empty.mkdir()
+    intact = holds(report, trusted, "--files")
+    victim = out / "outputs.json"
+    before = victim.read_bytes()
+    victim.write_bytes(before + b" ")
+    noticed = not holds(report, trusted, "--files")
+    victim.write_bytes(before)
+    logs = "\n".join(p.read_text(errors="replace") for p in sorted(out.rglob("task.log")))
+    # miniwdl names a task's image with or without quotes; an image without a digest cannot be recorded with one.
+    used = set(re.findall(r'docker image :: tag: "([^"]+)"', logs))
+    recorded = {f"{c.name}:{c.tag}" for c in record.containers if c.digest} | \
+               {f"{c.name}@{c.digest}" for c in record.containers if c.digest}
+    hashed, wanted = {f.sha256 for f in record.input_files}, {sha256(spec.data / f["name"]) for f in spec.d.get("input", [])}
+    proofs = [
+        ("the record was written without a command for this run", True),
+        ("`helios verify` accepts the report", holds(report, trusted)),
+        ("it rejects the report after one character was changed", not holds(forged, trusted)),
+        ("it rejects the report for somebody who does not trust the key", not holds(report, empty)),
+        ("`helios verify --files`: all files still have the recorded hashes", intact),
+        ("`helios verify --files` notices a changed result", noticed),
+        ("the lab's input files are in the record with the right hash", wanted <= hashed),
+        ("the record names Ferrum, the engine and the workflow with versions",
+         all(x and x.version for x in (record.platform, record.engine)) and bool(record.workflow and record.workflow.files)),
+        ("every step's container is recorded with its digest",
+         bool(used) and all(u in recorded or u.split("@")[0] in recorded for u in used)),
+    ]
+    if stored:
+        graph, said = json.dumps(lineage), " ".join(i.id for i in record.reported_inputs)
+        ids = [uri.rsplit("/", 1)[1] for uri in stored.values()]
+        proofs.append(("Ferrum's own origin graph names every DRS input, and so does the record",
+                       all(i in graph and i in said for i in ids)))
+    forged.unlink()
+    empty.rmdir()
+    for text, ok in proofs:
+        print(f"  {'ok  ' if ok else 'FAIL'}  HELIOS: {text}")
+    for gap in record.gaps:
+        print(f"        HELIOS says it does not know: {gap.what}: {gap.detail}")
+    return name, record, report, proofs
+
+
+def helios_report(sealed: List[Seal]) -> List[str]:
+    if not sealed:
+        return []
+    names = [s[0] for s in sealed]
+    lines = ["", "## Signed record with HELIOS", "",
+             f"One record for each run, written by HELIOS {helios_version()} with `helios ferrum-watch`, which "
+             "ran next to Ferrum the whole time and found the finished runs itself. "
+             "The key was made for this check and its private half deleted afterwards. A signature shows that a "
+             "record was not changed after signing, not that the analysis is right.", "",
+             f"Public key, SHA-256 of `helios.pub`: `{sha256(sealed[0][2].parent.parent / 'trusted' / 'helios.pub')}`", "",
+             "| Check | " + " | ".join(names) + " |", "|---|" + "---|" * len(names)]
+    found = list(dict.fromkeys(f"`{c.check_id}` ({getattr(c.status, 'value', c.status)}): {c.message}" for s in sealed for c in s[1].checks
+                               if getattr(c.status, "value", c.status) in ("fail", "warn")))
+    texts = list(dict.fromkeys(t for s in sealed for t, _ in s[3]))
+    for t in texts:
+        lines.append(f"| {t} | " + " | ".join(
+            {True: "ok", False: "FAILED", None: "not applicable"}[dict(s[3]).get(t)] for s in sealed) + " |")
+    lines.append("| files in the record: inputs and references / results | " + " | ".join(
+        f"{len(s[1].input_files)} / {len(s[1].output_files)}" for s in sealed) + " |")
+    lines.append("| containers in the record | " + " | ".join(str(len(s[1].containers)) for s in sealed) + " |")
+    unknown = list(dict.fromkeys(f"{g.what}: {g.detail}" for s in sealed for g in s[1].gaps))
+    if unknown:
+        lines += ["", "What the records say they do not know:", "", *[f"- {g}" for g in unknown]]
+    if found:
+        lines += ["", "What HELIOS itself criticises about the runs:", "", *[f"- {f}" for f in found]]
+    if len(sealed) > 1:
+        def results(s: Seal) -> Dict[str, str]:
+            return {f.path.split("/miniwdl/", 1)[1]: f.sha256 for f in s[1].output_files if "/miniwdl/" in f.path}
+        base = results(sealed[0])
+        same = [k for k in base if all(results(s).get(k) == base[k] for s in sealed[1:])]
+        other = sorted(set(base) - set(same))
+        lines += ["", f"{len(same)} of {len(base)} result files are byte for byte the same in all runs."]
+        if other:
+            lines += ["Different, for example because they contain a date, a path or a random order:", "",
+                      *[f"- `{Path(k).name}`" for k in other]]
+    return lines
+
+
+Arm = Tuple[str, str, Path, float, float]  # name, state, results, minutes, gateway CPU seconds
+
+
+def run_arms(spec: Spec, run: Path, a: argparse.Namespace, binary: Path) -> Tuple[List[Arm], List[str]]:
+    arms: List[Arm] = []
+    sealed: List[Seal] = []
+    kinds = [("original files", None)] + ([("DRS, plaintext", False), ("DRS, Crypt4GH", True)] if a.drs else [])
+    with gateway(spec, run, a, binary) as gw:
+        if a.helios:
+            watch(gw, run)
+        for name, encrypt in kinds:
+            if a.drs:
+                print(f"\n== {name}")
+            stored = None if encrypt is None else store_inputs(gw, spec, encrypt)
+            for _ in range(4):
+                started, cpu = time.time(), gw.cpu()
+                state, out = run_ferrum(gw, spec, a, spec.params(stored))
+                late = not_cached(spec, out) if state != "COMPLETE" else []
+                if not late or not a.billing_project:
+                    break
+                print("The workflow asked for more reference files. Add them to `references` in the spec.")
+                fetch_references(spec, a.billing_project, a.max_mb, late)
+                spec.d.setdefault("references", {}).setdefault("uris", []).extend(late)
+                spec.late += late
+            arms.append((name, state, out, (time.time() - started) / 60, gw.cpu() - cpu))
+            if stored:
+                check_engine_urls(gw, out)
+            if state != "COMPLETE" or not all(r[3] for r in compare(spec, out)):
+                return arms, []
+            if a.helios:
+                sealed.append(seal(gw, spec, run, a, binary, name, stored, out))
+        measured = measure_streams(gw, a.stream_mb) if a.drs and a.stream_mb else []
+        return arms, helios_report(sealed) + measured
+
+
+def cmd_proof(spec: Spec, a: argparse.Namespace, binary: Path, run: Path, stamp: str) -> int:
+    """The storage and failure test."""
+    sys.dont_write_bytecode = True
+    import workflow_check_proof
+    ok, lines = workflow_check_proof.run(sys.modules[__name__], spec, a, binary, run)
+    src = spec.d["source"]
+    commit = sh(["git", "-C", a.ferrum_src, "rev-parse", "HEAD"]).strip() if a.ferrum_src else "not given"
+    report = run / "REPORT.md"
+    report.write_text("\n".join([
+        f"# Ferrum, all ways of storing data and failures: {'PASS' if ok else 'FAIL'}", "",
+        f"- Date: {stamp}", f"- Ferrum: commit {commit}, sha256 of the gateway {sha256(binary)[:16]}",
+        f"- Workflow in part A: {src['repo']} {src['tag']}, commit {src['commit']}, `{src['workflow']}`",
+        f"- Engine: {sh(['miniwdl', '--version']).splitlines()[0]}",
+        f"- Machine: {platform.system()} {platform.machine()}, {os.cpu_count()} CPU, {ram_gb():.0f} GB",
+        f"- Parts run: {', '.join(sorted(a.proof)).upper()}", *lines]) + "\n", encoding="utf-8")
+    forget_key(run)
+    print("\n" + report.read_text() + f"\nReport: {report}\nLogs:   {run}")
+    return 0 if ok else 1
+
+
+def cmd_run(spec: Spec, a: argparse.Namespace) -> int:
+    missing = spec.missing()
+    if missing:
+        die("not fetched yet: " + ", ".join(missing))
+    if a.direct and a.drs:
+        die("--drs needs Ferrum, it does not go with --direct")
+    if a.proof is not None:
+        if not a.proof or set(a.proof) - set("abcd") or a.direct or a.drs:
+            die("--proof takes letters out of abcd, and goes with neither --direct nor --drs")
+        a.helios = "a" in a.proof
+    if a.helios and (a.direct or not shutil.which("helios") or helios_version() != HELIOS_WANTED):
+        die(f"--helios needs Ferrum and HELIOS: pip install helios-audit=={HELIOS_WANTED}")
+    if cmd_check(spec, a) and not a.force:
+        die("this machine does not meet the needs above. --force tries anyway.")
+    binary = None if a.direct else gateway_binary(a)
+    stamp = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H%M%SZ")
+    name = "ferrum-test1" if a.proof else spec.name
+    run = spec.cache / "runs" / f"{name}-{stamp}{'-direct' if a.direct else ''}"
+    run.mkdir(parents=True)
+    if a.proof:
+        return cmd_proof(spec, a, binary, run, stamp)
+    measured: List[str] = []
+    if binary:
+        arms, measured = run_arms(spec, run, a, binary)
+    else:
+        started = time.time()
+        arms = [("miniwdl alone", *run_direct(spec, run), (time.time() - started) / 60, 0.0)]
+    results = [compare(spec, arm[2]) for arm in arms]
+    ok = all(arm[1] == "COMPLETE" for arm in arms) and all(r[3] for rows in results for r in rows)
+    ok = ok and len(arms) == (3 if a.drs else 1) and not any("FAILED" in line for line in measured)
+
+    src, via = spec.d["source"], "miniwdl alone, without Ferrum"
+    if binary:
+        via = "Ferrum WES API, sha256 of the gateway " + sha256(binary)[:16]
+        if a.ferrum_src:
+            via += ", commit " + sh(["git", "-C", a.ferrum_src, "rev-parse", "HEAD"]).strip()
+    lines = [
+        f"# {spec.d['title']}: {'PASS' if ok else 'FAIL'}", "",
+        f"- Date: {stamp}", f"- Run through: {via}",
+        f"- Workflow: {src['repo']} {src['tag']}, commit {src['commit']}, `{src['workflow']}`",
+        f"- Engine: {sh(['miniwdl', '--version']).splitlines()[0]}"
+        + "".join(f", {k}={v}" for k, v in engine_settings(spec).items()),
+        f"- Machine: {platform.system()} {platform.machine()}, {os.cpu_count()} CPU, {ram_gb():.0f} GB",
+    ]
+    if a.drs:
+        lines += ["", "The same workflow with its input files from three places. Everything else is equal, "
+                  "the reference files always come from the local cache.", "",
+                  "| Input from | State | Minutes | CPU seconds of Ferrum |", "|---|---|---|---|",
+                  *[f"| {n} | `{st}` | {m:.1f} | {c:.2f} |" for n, st, _, m, c in arms],
+                  "", "Each ran once, so small differences in minutes are chance. What Crypt4GH costs is "
+                  "measured separately at the end."]
+        if len(arms) < 3:
+            lines += ["", "Stopped here, the remaining runs were not started."]
+    for (name, state, out, minutes, _), rows in zip(arms, results):
+        lines += ["", f"## {name}" if a.drs else f"State: `{state}` after {minutes:.1f} minutes", "",
+                  "| Output | Expected | Got | |", "|---|---|---|---|",
+                  *[f"| `{o}` | {w} | {g} | {'ok' if k else 'DIFFERENT'} |" for o, w, g, k in rows]]
+        if state != "COMPLETE":
+            lines += ["", "Failed: " + (", ".join(failed_steps(out)) or "no single step"), *last_errors(out)]
+        gone = not_cached(spec, out) if state != "COMPLETE" else []
+        if gone:
+            lines += ["", "Files the workflow asked for that were not fetched. Add them to `references` in the spec:",
+                      "", *[f"- `{u}`" for u in gone]]
+    if spec.late:
+        lines += ["", "Fetched during the run because the spec did not name them. Add them to `references`:", "",
+                  *[f"- `{u}`" for u in spec.late]]
+    lines += measured
+    images = sorted(set(re.findall(r'docker image[^\n]*?tag: "?([^",\s]+)', "\n".join(
+        p.read_text(errors="replace") for p in arms[0][2].rglob("task.log")))))
+    if images:
+        lines += ["", "Container images named in the task logs:", "", *[f"- `{i}`" for i in images]]
+    report = run / "REPORT.md"
+    report.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    shutil.rmtree(run / "storage", ignore_errors=True)  # only copies of public data and a throwaway key
+    forget_key(run)
+    print("\n" + report.read_text() + f"\nReport: {report}\nLogs:   {run}")
+    if arms[-1][1] != "COMPLETE" and not a.direct:
+        print("\nTo see whether Ferrum or the workflow is the cause, repeat with --direct.")
+    return 0 if ok else 1
+
+
+def cmd_list() -> int:
+    for p in sorted((ROOT / "workflows").glob("*.toml")):
+        print(f"{p.relative_to(ROOT)}\n    {tomllib.loads(p.read_text(encoding='utf-8'))['title']}")
+    return 0
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    sub.add_parser("list")
+    for name in ("check", "fetch", "run"):
+        p = sub.add_parser(name)
+        p.add_argument("spec", type=Path)
+        p.add_argument("--cache", type=Path, default=DEFAULT_CACHE)
+        if name in ("fetch", "run"):
+            p.add_argument("--billing-project", help="Google project that pays for the reference downloads")
+            p.add_argument("--max-mb", type=int, help="download without asking up to this size")
+        if name == "run":
+            p.add_argument("--ferrum-src", help="Ferrum checkout, built with cargo")
+            p.add_argument("--ferrum-bin", help="ready-made ferrum-gateway binary")
+            p.add_argument("--database-url", help="empty Postgres database instead of a Docker container")
+            p.add_argument("--direct", action="store_true", help="miniwdl without Ferrum, for comparison")
+            p.add_argument("--drs", action="store_true",
+                           help="run again with the inputs stored in DRS, as plaintext and as Crypt4GH, and measure")
+            p.add_argument("--stream-mb", type=int, default=4096, help="size of the file for the --drs measurement, 0 skips it")
+            p.add_argument("--helios", action="store_true", help="write a signed HELIOS record for each run and check it")
+            p.add_argument("--proof", nargs="?", const="abc", metavar="abc",
+                           help="the storage and failure test: a = all ways of storing, b = size, c = failures, d = WDL over TES")
+            p.add_argument("--proof-gb", type=int, default=100, help="part b: size of the large file")
+            p.add_argument("--proof-files", type=int, default=1_000_000, help="part b: number of small files")
+            p.add_argument("--proof-run-gb", type=int, default=20, help="part b: size of the file for the workflow")
+            p.add_argument("--proof-minutes", type=int, default=60, help="part b: time limit for registering the small files")
+            p.add_argument("--s3-bin", help="SeaweedFS program (weed) instead of its Docker container")
+            p.add_argument("--bind", help="address of this machine that containers can reach, default Docker's bridge")
+            p.add_argument("--timeout-min", type=int, default=180, help="limit for each run of the workflow")
+            p.add_argument("--force", action="store_true", help="run although `check` failed")
+    a = ap.parse_args()
+    if a.cmd == "list":
+        return cmd_list()
+    spec = Spec(a.spec, a.cache.expanduser().resolve())
+    return {"check": cmd_check, "fetch": cmd_fetch, "run": cmd_run}[a.cmd](spec, a)
+
+
+if __name__ == "__main__":
+    sys.exit(main())
