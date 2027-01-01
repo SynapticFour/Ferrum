@@ -1,5 +1,7 @@
 ## [Unreleased]
 
+## [0.5.24] - 2027-01-01
+
 ### Security
 
 Found on 2027-01-01 by asking a new node every question as a stranger and as an ordinary signed-in
