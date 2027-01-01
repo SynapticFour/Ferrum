@@ -1,5 +1,32 @@
 ## [Unreleased]
 
+### Security
+
+Found on 2027-01-01 while looking at every address that Ferrum calls. All of it was in v0.5.24 and
+earlier. CI now asks a running node with a server inside its network
+(`deploy/scripts/ci-access-check.py`).
+
+- **On nodes with an access service or a service registry, everyone could have Ferrum call any
+  address and read the answer, also without signing in.** `/access/v1/federated/drs/…` and
+  `/access/v1/federated/wes/…` took the address from `base_url`. That reaches services inside the
+  node's network that are closed to the outside, and on some cloud machines the credentials of the
+  machine. The same call with `ads_base_url` **sent the node's key for the access service
+  (`ADS_DAC_API_KEY`) to that address**; for this one a token of any content was enough.
+  Nodes without `auth.ads_url`, `auth.mode = external` and `discovery.enabled` do not have these
+  routes. **If yours has them and others could reach it, replace `ADS_DAC_API_KEY`.**
+- **A run with the tag `remote_wes_base_url` was sent to any address**, with the submitter's token.
+- **The description of a registered tool was fetched from any address**, and everyone could read it.
+
+Ferrum now calls a peer for a caller only if the service registry lists it or the operator wrote it
+into the new setting `discovery.allowed_peer_urls`
+(`FERRUM_DISCOVERY__ALLOWED_PEER_URLS`, comma-separated). The access service must be one the node
+knows. Descriptions of tools are fetched from public addresses only. **Peers that are neither
+registered nor listed now answer 400.**
+
+- **The check for inside addresses missed some ways to write them**: `https://[::1]/`, `localhost.`,
+  shared and reserved address ranges. Ferrum's own fetches of addresses that others wrote now check
+  redirects and the address behind a name as well.
+
 ## [0.5.24] - 2027-01-01
 
 ### Security

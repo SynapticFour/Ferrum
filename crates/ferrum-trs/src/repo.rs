@@ -252,19 +252,19 @@ async fn resolve_descriptor_content(
     if let Some(c) = content.filter(|s| !s.is_empty()) {
         return Some(c);
     }
-    let remote = url.filter(|s| s.starts_with("http://") || s.starts_with("https://"))?;
-    let client = reqwest::Client::builder()
-        .timeout(std::time::Duration::from_secs(30))
-        .build()
-        .ok()?;
-    client
-        .get(&remote)
-        .send()
-        .await
-        .ok()?
-        .error_for_status()
-        .ok()?
-        .text()
-        .await
-        .ok()
+    // Anyone who may register a tool writes this address, and everyone may read the
+    // description. So only public addresses, and redirects are checked as well.
+    let policy = ferrum_core::SsrfPolicy {
+        allowed_schemes: vec!["https".into(), "http".into()],
+        ..Default::default()
+    };
+    let client =
+        ferrum_core::SafeHttpClient::new(policy, std::time::Duration::from_secs(30)).ok()?;
+    match client.get(&url?).await {
+        Ok(response) => response.error_for_status().ok()?.text().await.ok(),
+        Err(error) => {
+            tracing::warn!(%error, "the description of a registered tool was not fetched");
+            None
+        }
+    }
 }

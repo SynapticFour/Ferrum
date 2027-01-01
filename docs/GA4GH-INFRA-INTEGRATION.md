@@ -48,6 +48,16 @@ export FERRUM_DISCOVERY__REGISTRATION_BASE_URL=http://ferrum-gateway:8080
 export FERRUM_SERVICES__ENABLE_PASSPORTS=false
 ```
 
+**Peers that are not in the registry.** Ferrum forwards a caller's request to another node only if the
+registry lists that node's service or you name its base address here:
+
+```bash
+export FERRUM_DISCOVERY__ALLOWED_PEER_URLS=https://peer.example/ga4gh/drs/v1,https://peer.example/ga4gh/wes/v1
+```
+
+Every other address answers 400, because the gateway stands inside your network and would otherwise
+open it to callers.
+
 Minimal external bootstrap is the database, storage, which routes are on, `FERRUM_AUTH__ISSUER`, the registry URL, the registration key, and `FERRUM_DISCOVERY__REGISTRATION_BASE_URL`. The JWKS URL is the override. Recommended registry liveness is a 300 second heartbeat and `stale_after_seconds` of at least 600. A graceful stop deletes only the services this process has enabled. A kill leaves the row.
 
 ## Co-deploy Docker build (monorepo context)

@@ -50,24 +50,31 @@ pub async fn try_forward_federated_run(
     }
 
     let prefs = ferrum_discovery::ServiceSelectionPrefs::from_discovery_config(&cfg.discovery);
+    let registry = load_registry_services(cfg).await;
     let wes_base = if let Some(url) = remote_base {
-        url
+        ferrum_discovery::known_peer_url(
+            &url,
+            ferrum_discovery::ARTIFACT_WES,
+            &registry,
+            &cfg.discovery.allowed_peer_urls,
+        )
+        .ok_or_else(|| {
+            WesError::Validation(
+                "remote_wes_base_url is not a peer this node knows; the operator can add it to \
+                 discovery.allowed_peer_urls"
+                    .into(),
+            )
+        })?
     } else {
-        let registry = load_registry_services(cfg).await;
         ferrum_discovery::wes_url_for_ads_origin(&registry, origin.unwrap(), &prefs).ok_or_else(
             || WesError::Validation("could not resolve remote WES for federation origin".into()),
         )?
     };
 
-    if !wes_base.starts_with("http://") && !wes_base.starts_with("https://") {
-        return Err(WesError::Validation(
-            "remote_wes_base_url must be http(s)".into(),
-        ));
-    }
-
-    let ads_base = map.get("ads_base_url").and_then(|v| v.as_str());
+    // No redirects: the run carries the caller's token.
     let client = reqwest::Client::builder()
         .timeout(std::time::Duration::from_secs(120))
+        .redirect(reqwest::redirect::Policy::none())
         .build()
         .map_err(|e| WesError::Other(e.into()))?;
 
@@ -77,9 +84,6 @@ pub async fn try_forward_federated_run(
         .body(bytes.to_vec());
     if let Some(token) = auth_header {
         req = req.header(header::AUTHORIZATION, token);
-    }
-    if let Some(ads) = ads_base.filter(|s| !s.is_empty()) {
-        req = req.header("X-ADS-Base-URL", ads);
     }
 
     let resp = req

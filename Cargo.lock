@@ -2690,7 +2690,6 @@ version = "0.5.24"
 dependencies = [
  "axum",
  "ferrum-core",
- "reqwest",
  "serde",
  "serde_json",
  "sqlx",

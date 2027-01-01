@@ -203,6 +203,59 @@ impl ServiceSelectionPrefs {
     }
 }
 
+/// The address of a peer service that this node may call for somebody.
+///
+/// A caller may name a peer, for example from an access grant, but not make one up: the
+/// gateway sits inside a network whose other services it must not open to callers. So the
+/// address has to be one the registry lists for that artifact, or one the operator wrote into
+/// `discovery.allowed_peer_urls`. It may go deeper than the known address, never above it.
+pub fn known_peer_url(
+    wanted: &str,
+    artifact: &str,
+    services: &[RegisteredService],
+    allowed_peer_urls: &[String],
+) -> Option<String> {
+    let wanted = plain_url(wanted)?;
+    services
+        .iter()
+        .filter(|service| service.info.r#type.artifact.eq_ignore_ascii_case(artifact))
+        .map(|service| service.url.as_str())
+        .chain(allowed_peer_urls.iter().map(String::as_str))
+        .filter_map(plain_url)
+        .any(|known| {
+            wanted
+                .strip_prefix(&known)
+                .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
+        })
+        .then_some(wanted)
+}
+
+/// `path` below `base`, or nothing when it would leave `base`.
+pub fn url_below(base: &str, path: &str) -> Option<String> {
+    let joined = plain_url(&format!("{base}/{}", path.trim_start_matches('/')))?;
+    joined.starts_with(&format!("{base}/")).then_some(joined)
+}
+
+/// An http(s) address in its plain form, or nothing if it has parts that read differently in
+/// different places: a user name, a query, a fragment, dot segments, backslashes, controls.
+fn plain_url(url: &str) -> Option<String> {
+    let url = url.trim().trim_end_matches('/');
+    let parsed = reqwest::Url::parse(url).ok()?;
+    let path = parsed.path().to_ascii_lowercase();
+    let odd = url.contains(|c: char| c == '\\' || c.is_control() || c.is_whitespace())
+        || ["%2e", "%2f", "%5c"].iter().any(|part| path.contains(part))
+        || url
+            .split(['/', '?', '#'])
+            .any(|part| part == "." || part == "..");
+    let plain = matches!(parsed.scheme(), "http" | "https")
+        && parsed.has_host()
+        && parsed.username().is_empty()
+        && parsed.password().is_none()
+        && parsed.query().is_none()
+        && parsed.fragment().is_none();
+    (plain && !odd).then(|| parsed.as_str().trim_end_matches('/').to_string())
+}
+
 /// Score a registry entry for artifact disambiguation (higher = better match).
 pub fn score_service_match(service: &RegisteredService, prefs: &ServiceSelectionPrefs) -> i32 {
     let mut score = 0;
@@ -700,6 +753,7 @@ mod tests {
             preferred_environment: None,
             preferred_organization: None,
             preferred_service_id: None,
+            allowed_peer_urls: Vec::new(),
             heartbeat_interval_secs: 300,
         };
         std::env::set_var("TEST_REGISTRY_KEY", "secret");
@@ -769,6 +823,7 @@ mod tests {
             preferred_environment: None,
             preferred_organization: None,
             preferred_service_id: None,
+            allowed_peer_urls: Vec::new(),
             heartbeat_interval_secs: 300,
         };
         let client = ServiceRegistryClient::from_config(&config).expect("client");
@@ -777,6 +832,57 @@ mod tests {
         let url2 = client2.resolve_artifact("drsservice").await;
         assert_eq!(url1.as_deref(), Some("https://example.org/ga4gh/drs/v1"));
         assert_eq!(url2, url1);
+    }
+
+    #[test]
+    fn only_known_peers_are_called() {
+        let allowed = vec!["https://peer.test/ga4gh/drs/v1/".to_string()];
+        let ask = |url: &str| known_peer_url(url, ARTIFACT_DRS, &[], &allowed);
+        for url in [
+            "https://peer.test/ga4gh/drs/v1",
+            "https://PEER.test:443/ga4gh/drs/v1/",
+            "https://peer.test/ga4gh/drs/v1/below",
+        ] {
+            assert!(ask(url).is_some(), "{url}");
+        }
+        for url in [
+            "http://peer.test/ga4gh/drs/v1",
+            "https://peer.test",
+            "https://peer.test:8443/ga4gh/drs/v1",
+            "https://peer.test/ga4gh/drs/v10",
+            "https://peer.test/ga4gh/drs/v1/../../admin",
+            "https://peer.test/ga4gh/drs/v1/%2e%2e/admin",
+            "https://peer.test/ga4gh/drs/v1\\..\\admin",
+            "https://peer.test/ga4gh/drs/v1?x=",
+            "https://peer.test/ga4gh/drs/v1#x",
+            "https://user@peer.test/ga4gh/drs/v1",
+            "https://peer.test.evil.test/ga4gh/drs/v1",
+            "http://127.0.0.1:5432",
+            "file:///etc/passwd",
+            "",
+        ] {
+            assert!(ask(url).is_none(), "{url}");
+        }
+    }
+
+    #[test]
+    fn a_path_stays_below_its_service() {
+        let base = "https://peer.test/ga4gh/drs/v1";
+        assert_eq!(
+            url_below(base, "/objects/a:b").as_deref(),
+            Some("https://peer.test/ga4gh/drs/v1/objects/a:b")
+        );
+        for path in [
+            "../admin",
+            "objects/../../admin",
+            "a\\..\\b",
+            "a?b",
+            "a#b",
+            "%2e%2e/x",
+            "",
+        ] {
+            assert!(url_below(base, path).is_none(), "{path}");
+        }
     }
 
     #[test]

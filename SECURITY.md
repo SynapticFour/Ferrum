@@ -41,7 +41,7 @@ We apply OWASP Top 10–oriented practices across the stack:
 - **A03 Injection:** Input validation; Slurm POSIX quoting of workflow URLs; TES volume allowlist (no arbitrary host binds).
 - **A07 Identification and Authentication Failures:** Fail-closed `require_auth` default; optional audience; token revocation (optional).
 - **A09 Security Logging:** Security events logged; residency audit append failures are warned, not dropped.
-- **A10 Server-Side Request Forgery (SSRF):** URL validation (scheme, blocked hosts, private IPv4/IPv6 ULA/link-local/mapped, DNS resolve); client ADS URL override ignored.
+- **A10 Server-Side Request Forgery (SSRF):** URL validation (scheme, blocked hosts, private IPv4/IPv6 ULA/link-local/mapped, DNS resolve); client ADS URL override ignored; peers only from the service registry or `discovery.allowed_peer_urls`; own fetches check redirects and the address behind a name.
 
 Security-focused tests live in the `ferrum-security-tests` crate (SSRF, validation, etc.).
 
