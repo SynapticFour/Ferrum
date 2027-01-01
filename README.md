@@ -54,7 +54,7 @@ You should see a JSON body whose `status` is `ok` or `degraded`. `degraded` mean
 
 `make eval` turns authentication on with HS256. It is not ga4gh-infra Passports. Stop that path with `make down-eval`.
 
-A path that uses Passports from another repository: [ga4gh-infra](https://github.com/SynapticFour/ga4gh-infra), then `make up-pilot-local` in this repository. A laptop walkthrough of an older pinned Ferrum tag: [Ferrum-GA4GH-Demo](https://github.com/SynapticFour/Ferrum-GA4GH-Demo).
+A path that uses Passports from another repository: [ga4gh-infra](https://github.com/SynapticFour/ga4gh-infra), then `make up-pilot-local` in this repository. A laptop walkthrough with a pinned Ferrum release: [Ferrum-GA4GH-Demo](https://github.com/SynapticFour/Ferrum-GA4GH-Demo).
 
 ## Documentation
 
@@ -96,7 +96,7 @@ Paid are services and commitments. For Ferrum that offer is Ferrum Professional.
 
 ## Cite
 
-Use [CITATION.cff](CITATION.cff). Prefer that file over a hand-copied line. The related architecture report is SF-TR-2026-001, DOI [10.5281/zenodo.20628103](https://doi.org/10.5281/zenodo.20628103).
+Use [CITATION.cff](CITATION.cff). Prefer that file over a hand-copied line. The related architecture report is SF-TR-2026-001, DOI [10.5281/zenodo.20612209](https://doi.org/10.5281/zenodo.20612209), which leads to its newest version.
 
 ## Website
 
