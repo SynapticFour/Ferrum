@@ -1,0 +1,54 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: Apache-2.0
+# The first hour of somebody who installs Ferrum with install.sh, on an empty account:
+# install, start, upload a file, stop, start again, read the file, remove the program.
+#
+#   ci-first-hour.sh edge|docker [path to install.sh]   (needs network)
+set -euo pipefail
+way="$1"
+installer="$(cd "$(dirname "${2:-install.sh}")" && pwd)/$(basename "${2:-install.sh}")"
+HOME="$(mktemp -d)"
+export HOME
+cd "$HOME"
+fail() { echo "FAIL: $*" >&2; exit 1; }
+step() { printf '\n== %s\n' "$*"; }
+base=http://127.0.0.1:8080
+answers() { for _ in $(seq 1 "$1"); do curl -fsS "$base/health" >/dev/null 2>&1 && return 0; sleep 2; done; return 1; }
+
+step "install"
+sh "$installer"
+export PATH="$HOME/.ferrum/bin:$PATH"
+ferrum --help >/dev/null || fail "ferrum is not on the PATH that the installer names"
+ferrum --version || echo "(this release has no --version yet)"
+
+start() {
+  if [ "$way" = edge ]; then
+    (ferrum demo start --edge >"$HOME/start.log" 2>&1 &)
+  else
+    ferrum demo start
+  fi
+  answers 90 || { cat "$HOME/start.log" 2>/dev/null; fail "no answer at $base/health"; }
+}
+
+step "start"
+start
+ferrum demo status || fail "ferrum demo status"
+[ "$way" = edge ] || curl -fsS http://127.0.0.1:8082/ | grep -qi "<html" || fail "no page at port 8082"
+
+step "a file goes in and comes back"
+printf '>c\nACGTACGT\n' >probe.fasta
+id="$(curl -fsS -F file=@probe.fasta "$base/api/v1/drs/ingest/file" | python3 -c 'import json,sys; print(json.load(sys.stdin)["id"])')"
+curl -fsS "$base/api/v1/drs/objects/$id/stream" | cmp - probe.fasta || fail "the file is not the same"
+
+step "stop, start again, the file is still there"
+ferrum demo stop || fail "ferrum demo stop"
+sleep 2
+if curl -fsS -m 3 "$base/health" >/dev/null 2>&1; then fail "still answers after stop"; fi
+start
+curl -fsS "$base/api/v1/drs/objects/$id/stream" | cmp - probe.fasta || fail "the file is gone after a restart"
+ferrum demo stop
+
+step "remove the program, keep the data"
+rm -r "$HOME/.ferrum/bin" "$HOME/.ferrum/demo"
+[ "$way" != edge ] || ls "$HOME/.ferrum/objects-keys/node.sec" "$HOME/.ferrum/ferrum.db"
+echo "first hour ($way) OK"

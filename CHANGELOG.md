@@ -1,5 +1,20 @@
 ## [Unreleased]
 
+Found by following the guides as a new user on an empty account.
+
+### Added
+
+- `ferrum --version`.
+- `install.sh` compares the download with `SHA256SUMS.txt` of the release and installs nothing if it
+  differs. It no longer uses a fixed file name in `/tmp`, and all its messages are in English.
+
+### Fixed
+
+- `ferrum demo status` and `ferrum demo stop` work for a demo without Docker. They asked Docker and
+  failed. A second start says that the demo is already running.
+- The installation guide says how to remove what `install.sh` installed, and names the object store
+  that the demo really contains (SeaweedFS).
+
 ## [0.5.25] - 2027-01-01
 
 ### Security

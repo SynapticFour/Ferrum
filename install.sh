@@ -24,19 +24,19 @@ compose_install() {
   fi
 
   if [ -z "${FERRUM_VERSION:-}" ]; then
-    echo "ERROR: FERRUM_VERSION ist nicht gesetzt. Bitte .env konfigurieren."
-    echo "       Beispiel: cp deploy/.env.example .env  und  FERRUM_VERSION=v0.5.25 setzen"
+    echo "ERROR: FERRUM_VERSION is not set. Please write it into .env."
+    echo "       Example: cp deploy/.env.example .env  and set  FERRUM_VERSION=v0.5.25"
     exit 1
   fi
 
   export FERRUM_VERSION
 
   if ! command -v docker >/dev/null 2>&1; then
-    echo "ERROR: Docker nicht gefunden."
+    echo "ERROR: Docker was not found."
     exit 1
   fi
 
-  echo "[ferrum] Compose-Installation (Version ${FERRUM_VERSION})..."
+  echo "[ferrum] Installing with Docker Compose (version ${FERRUM_VERSION})..."
 
   if [ "$OFFLINE" = "1" ]; then
     docker compose -f "$COMPOSE_FILE" up -d --pull never
@@ -46,11 +46,11 @@ compose_install() {
   fi
 
   GATEWAY="${FERRUM_PUBLIC_BASE_URL:-http://localhost:${GATEWAY_PORT:-8080}}"
-  echo "[ferrum] Warte auf ${GATEWAY}/health ..."
+  echo "[ferrum] Waiting for ${GATEWAY}/health ..."
   i=0
   while [ "$i" -lt 24 ]; do
     if curl -sf "${GATEWAY}/health" >/dev/null 2>&1; then
-      echo "[ferrum] Stack bereit: ${GATEWAY}/health"
+      echo "[ferrum] Ready: ${GATEWAY}/health"
       echo "[ferrum] UI: http://localhost:${UI_PORT:-8082}"
       return 0
     fi
@@ -58,7 +58,7 @@ compose_install() {
     sleep 5
   done
 
-  echo "ERROR: Gateway nicht erreichbar unter ${GATEWAY}/health"
+  echo "ERROR: the gateway does not answer at ${GATEWAY}/health"
   docker compose -f "$COMPOSE_FILE" logs ferrum-gateway 2>&1 | tail -40 || true
   exit 1
 }
@@ -154,14 +154,33 @@ echo "Latest release: $LATEST"
 
 URL="https://github.com/$REPO/releases/download/$LATEST/$TARGET.tar.gz"
 
+# A folder of its own: a fixed name in /tmp could be somebody else's file.
+DOWNLOAD="$(mktemp -d)"
+trap 'rm -rf "$DOWNLOAD"' EXIT
+
 echo "Downloading $TARGET..."
-if ! curl -sSfL --connect-timeout 10 "$URL" -o /tmp/ferrum-download.tar.gz; then
+if ! curl -sSfL --connect-timeout 10 "$URL" -o "$DOWNLOAD/$TARGET.tar.gz" \
+  || ! curl -sSfL --connect-timeout 10 \
+    "https://github.com/$REPO/releases/download/$LATEST/SHA256SUMS.txt" -o "$DOWNLOAD/SHA256SUMS.txt"; then
   echo "Error: download failed. If you are offline, use ./install.sh --offline"
   exit 1
 fi
 
+WANT="$(awk -v f="$TARGET.tar.gz" '{ n = $2; sub(/^[*]/, "", n); sub(/.*\//, "", n) } n == f { print $1; exit }' "$DOWNLOAD/SHA256SUMS.txt")"
+if command -v sha256sum >/dev/null 2>&1; then
+  GOT="$(sha256sum "$DOWNLOAD/$TARGET.tar.gz" | cut -d' ' -f1)"
+else
+  GOT="$(shasum -a 256 "$DOWNLOAD/$TARGET.tar.gz" | cut -d' ' -f1)"
+fi
+if [ -z "$WANT" ] || [ "$WANT" != "$GOT" ]; then
+  echo "Error: the checksum of $TARGET.tar.gz is not the one in SHA256SUMS.txt of $LATEST."
+  echo "Nothing was installed."
+  exit 1
+fi
+echo "Checksum matches SHA256SUMS.txt."
+
 mkdir -p "$INSTALL_DIR"
-tar -xzf /tmp/ferrum-download.tar.gz -C "$INSTALL_DIR"
+tar -xzf "$DOWNLOAD/$TARGET.tar.gz" -C "$INSTALL_DIR"
 chmod +x "$INSTALL_DIR/$BIN_NAME"
 ln -sf "$INSTALL_DIR/$BIN_NAME" "$INSTALL_DIR/ferrum"
 
@@ -180,15 +199,14 @@ else
   echo "[ferrum] Demo scripts not downloaded (offline). Use ferrum demo start --offline for Laptop Mode."
 fi
 
-rm -f /tmp/ferrum-download.tar.gz
-
 echo ""
 echo "Ferrum installed to $INSTALL_DIR/$BIN_NAME"
 echo ""
 echo "Add Ferrum to your PATH:"
 echo '  export PATH="$HOME/.ferrum/bin:$PATH"'
 echo ""
-echo "Laptop / offline mode: ferrum demo start --offline"
-echo "Docker demo (requires Docker): ferrum demo start"
-echo "Full stack (MinIO, Keycloak, seeded data): git clone https://github.com/SynapticFour/Ferrum && cd Ferrum && make demo"
+echo "Without Docker:  ferrum demo start --edge"
+echo "With Docker:     ferrum demo start"
+echo "Stop either one: ferrum demo stop"
+echo "Full stack (object storage, Keycloak, seeded data): git clone https://github.com/SynapticFour/Ferrum && cd Ferrum && make demo"
 echo ""
