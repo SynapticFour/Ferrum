@@ -85,7 +85,7 @@ The page usually lies on another address than Ferrum. Name that address, or the 
 allowed_origins = ["https://portal.example.org"]
 ```
 
-Checked on 2027-01-01 with igv.js 3.9.0 in Chrome, sign-in on, `auth.require_passport_for_bytes` on and the BAM file encrypted: [what was done](evidence/2027-01-01-igv-htsget/README.md).
+Checked on 2027-01-01 with igv.js 3.9.0 and 2.11.2 in Chrome, sign-in on, `auth.require_passport_for_bytes` on and the BAM file encrypted: [what was done](evidence/2027-01-01-igv-htsget/README.md).
 
 ## Reads vs variants
 
