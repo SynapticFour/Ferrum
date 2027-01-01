@@ -109,7 +109,7 @@ Service to this stack, on SQLite, and points Ferrum at it: the institute that ho
 data decides about the data, and the hub learns the outcome rather than making it.
 
 ```sh
-cp ads.toml.example ads.toml     # fill in the two lines it asks for
+cp ads.toml.example ads.toml     # fill in the four lines marked EDIT
 bash check-ads.sh                # refuses the mistakes that are otherwise silent
 docker compose -f docker-compose.yml -f docker-compose.ads.yml up -d
 ```

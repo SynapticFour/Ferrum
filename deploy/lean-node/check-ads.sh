@@ -59,9 +59,10 @@ fi
 ok "$ADS_TOML is there"
 
 # 1. The placeholders. A file that still says institute.example was never edited, and
-#    the node would announce a decision source that is not itself.
-if grep -qE '(institute\.example|EDIT)' "$ADS_TOML"; then
-  fail "$ADS_TOML still carries the example's placeholders (institute.example, or an EDIT marker). Fill in external_url, the broker, and default_source_url."
+#    the node would announce a decision source that is not itself. Comments do not count:
+#    the file explains itself with the same names.
+if sed -e 's/^[[:space:]]*#.*$//; s/[[:space:]]#.*$//' "$ADS_TOML" | grep -q 'institute\.example'; then
+  fail "$ADS_TOML still carries the example's placeholders (institute.example). Fill in external_url, the broker, and default_source_url."
 else
   ok "no placeholders left in the config"
 fi

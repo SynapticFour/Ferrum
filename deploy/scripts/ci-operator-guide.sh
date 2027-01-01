@@ -29,7 +29,7 @@ lean() {
   "$work/venv/bin/pip" install -q 'pyjwt[crypto]'
   mkdir "$work/broker"
   cat >"$work/mint.py" <<'E'
-import json, sys, time
+import json, sys, time, uuid
 import jwt
 from cryptography.hazmat.primitives.asymmetric import rsa
 key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
@@ -37,7 +37,7 @@ jwk = json.loads(jwt.algorithms.RSAAlgorithm.to_jwk(key.public_key())) | {"kid":
 open(sys.argv[1], "w").write(json.dumps({"keys": [jwk]}))
 now = int(time.time())
 who = {"iss": "http://broker:8000", "sub": "ada", "iat": now, "exp": now + 7200}
-sign = lambda claims: jwt.encode(who | claims, key, "RS256", {"kid": "k1"})
+sign = lambda claims: jwt.encode(who | {"jti": str(uuid.uuid4())} | claims, key, "RS256", {"kid": "k1"})
 visa = {"type": "AffiliationAndRole", "value": "ferrum:collector", "source": "http://broker:8000", "asserted": now, "by": "so"}
 print(sign({"ga4gh_passport_v1": [sign({"ga4gh_visa_v1": visa})]}))
 E
@@ -58,6 +58,7 @@ E
   case "$code" in 401 | 403) ;; *) fail "an upload without a token answers $code" ;; esac
   id="$(put https://localhost "$token")"
   same https://localhost "$token" "$id"
+  ! docker compose logs ferrum | grep -F "refusing unverified visas" || fail "the node cannot verify a visa"
   step "backup as in the guide"
   docker compose stop ferrum
   docker run --rm -v ferrum-lean-node_node-data:/data -v "$work:/out" alpine tar czf /out/node.tar.gz -C /data .
@@ -75,7 +76,7 @@ E
   sed -e 's|https://node.institute.example|https://localhost|' \
     -e 's|https://auth.institute.example/realms/node/protocol/openid-connect/certs|http://broker:8000/jwks.json|' \
     -e 's|https://auth.institute.example/realms/node|http://broker:8000|' \
-    -e 's|# EDIT.*||; s|marked EDIT||' ads.toml.example >ads.toml
+    ads.toml.example >ads.toml
   printf 'ADS_DAC_API_KEY=%s\nGA4GH_API_KEY_PEPPER=%s\n' "$(openssl rand -hex 32)" "$(openssl rand -hex 32)" >>.env
   bash check-ads.sh
   docker compose -f docker-compose.yml -f docker-compose.ads.yml up -d

@@ -13,6 +13,8 @@ Found by following the operator guides on empty machines, which CI now does
   It also named the `-edge` image, which refuses every visa because it is built without the part
   that verifies them; it is `-edge-infra` now. In `.env` the setting is called
   `FERRUM_AUTH__TRUSTED_ISSUERS`, as everywhere else.
+- `check-ads.sh` refused every `ads.toml` that was filled in as asked, because the comments of the
+  example name the same placeholder addresses. Four lines are to be filled in, not two.
 - **The offline bundle installs on a machine without a network.** Its Compose file named the
   images of Postgres, SeaweedFS, Keycloak and nginx by a digest that an imported image no longer
   has, so nothing started. `import.sh` looked for a folder that the bundle does not contain, and
