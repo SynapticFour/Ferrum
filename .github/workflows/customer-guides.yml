@@ -4,6 +4,10 @@ name: Customer guides
 
 on:
   workflow_dispatch:
+    inputs:
+      branch:
+        description: Branch to test in each repository that has it (empty = default branch)
+        default: ""
   schedule:
     - cron: "41 4 * * 6"
   pull_request:
@@ -62,7 +66,13 @@ jobs:
         with:
           path: tools
       - name: An empty folder and the newest state, as the README says
-        run: git clone --depth 1 "https://github.com/SynapticFour/${{ matrix.repo }}" "$HOME/work-${{ matrix.repo }}"
+        env:
+          BRANCH: ${{ inputs.branch }}
+        run: |
+          url="https://github.com/SynapticFour/${{ matrix.repo }}"
+          [ -z "$BRANCH" ] || git clone --depth 1 --branch "$BRANCH" "$url" "$HOME/work-${{ matrix.repo }}" ||
+            echo "no branch $BRANCH here, taking the default branch"
+          [ -d "$HOME/work-${{ matrix.repo }}" ] || git clone --depth 1 "$url" "$HOME/work-${{ matrix.repo }}"
       - name: The quick start, word for word
         run: |
           cd "$HOME/work-${{ matrix.repo }}"

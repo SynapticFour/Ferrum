@@ -7,6 +7,7 @@
 set -euo pipefail
 way="$1"
 installer="$(cd "$(dirname "${2:-install.sh}")" && pwd)/$(basename "${2:-install.sh}")"
+repo="$(cd "$(dirname "$0")/../.." && pwd)"
 HOME="$(mktemp -d)"
 export HOME
 cd "$HOME"
@@ -19,9 +20,13 @@ step "install"
 sh "$installer"
 export PATH="$HOME/.ferrum/bin:$PATH"
 ferrum --help >/dev/null || fail "ferrum is not on the PATH that the installer names"
-# Releases up to v0.5.25 had neither --version nor a way to stop a demo without Docker.
+# Releases up to v0.5.25 had neither --version nor a way to stop a demo without Docker,
+# and their Docker demo had no working page and lost its data: there the files of this
+# checkout are followed, with the released program.
 old=no
-ferrum --version || { [ "$way" = docker ] || old=yes; }
+if ! ferrum --version; then
+  if [ "$way" = docker ]; then cp "$repo"/demo/*.yml "$repo"/demo/*.conf "$HOME/.ferrum/demo/"; else old=yes; fi
+fi
 stop() { if [ "$old" = yes ]; then pkill -f "ferrum demo start"; else ferrum demo stop; fi; }
 
 start() {
