@@ -10,6 +10,10 @@ Found by following the guides as a new user on an empty account.
 
 ### Fixed
 
+- `database.url` with an SQLite file (`FERRUM_DATABASE__URL=sqlite:/data/ferrum.db`) opens that file.
+  Ferrum recognised the address as SQLite and then opened `database.sqlite_path`, by default
+  `ferrum.db` in its working directory: in a container the database was gone with the container. If
+  the new file does not exist and the old one does, Ferrum says so at the start.
 - The small Docker demo of `install.sh` showed an error page at port 8082 instead of the web
   interface, lost all files when it was stopped, and answered the whole network without a sign-in. It
   now shows the interface, keeps its files and answers on this computer only.

@@ -49,7 +49,7 @@ jobs:
       matrix:
         include:
           - { repo: Ferrum, health: "http://127.0.0.1:8080/health" }
-          - { repo: ga4gh-infra, up: make up, health: "http://localhost:8095/health" }
+          - { repo: ga4gh-infra, up: make up, health: "http://localhost:8095/" }
           - { repo: Ferrum-Lab-Kit, health: "http://127.0.0.1:8080/health" }
           - { repo: Solum }
           - { repo: Solum-Demo }

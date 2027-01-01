@@ -1280,6 +1280,17 @@ impl AuthConfig {
     }
 }
 
+/// The file in `sqlite:/a/b.db`, `sqlite:///a/b.db` or `sqlite://b.db?mode=rwc`.
+fn sqlite_file_of_url(url: &str) -> Option<String> {
+    let scheme = url.get(..7)?;
+    if !scheme.eq_ignore_ascii_case("sqlite:") {
+        return None;
+    }
+    let rest = url[7..].split('?').next().unwrap_or_default();
+    let path = rest.strip_prefix("//").unwrap_or(rest);
+    (!path.is_empty() && path != ":memory:").then(|| path.to_string())
+}
+
 fn default_max_token_age_hours() -> u32 {
     24
 }
@@ -1630,8 +1641,28 @@ impl FerrumConfig {
         self.database.driver.eq_ignore_ascii_case("sqlite")
     }
 
+    /// A `database.url` that names an SQLite file is that file, for the gateway, the migrations
+    /// and the field backup alike. They all read `sqlite_path`.
+    fn apply_sqlite_url(&mut self) {
+        let Some(path) = self.database.url.as_deref().and_then(sqlite_file_of_url) else {
+            return;
+        };
+        let before = std::mem::replace(&mut self.database.sqlite_path, path);
+        self.database.driver = "sqlite".to_string();
+        let (new, old) = (&self.database.sqlite_path, &before);
+        if new != old && !std::path::Path::new(new).exists() && std::path::Path::new(old).exists() {
+            tracing::warn!(
+                new = %new,
+                old = %old,
+                "the database named in database.url is new; until v0.5.25 the address was ignored \
+                 and the data went to the old file. Stop Ferrum and move it if you need it."
+            );
+        }
+    }
+
     /// Apply Africa / laptop profile defaults to database and storage when embedded mode is active.
     pub fn apply_embedded_defaults(&mut self) {
+        self.apply_sqlite_url();
         if !self.is_offline_first() {
             return;
         }
@@ -1957,5 +1988,24 @@ mod key_place_tests {
         }
         std::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(0o755)).unwrap();
         std::fs::remove_dir_all(&tmp).unwrap();
+    }
+}
+
+#[cfg(test)]
+mod sqlite_url_tests {
+    use super::*;
+
+    #[test]
+    fn a_database_address_names_the_file_that_is_opened() {
+        for (url, file) in [
+            ("sqlite:/data/f.db", Some("/data/f.db")),
+            ("sqlite:///data/f.db", Some("/data/f.db")),
+            ("sqlite://f.db?mode=rwc", Some("f.db")),
+            ("sqlite::memory:", None),
+            ("postgres://h/db", None),
+            ("", None),
+        ] {
+            assert_eq!(sqlite_file_of_url(url).as_deref(), file, "{url}");
+        }
     }
 }
