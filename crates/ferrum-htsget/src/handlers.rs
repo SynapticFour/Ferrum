@@ -272,7 +272,60 @@ fn validate_class(p: &NormalizedParams) -> Result<(), Response> {
     }
 }
 
+/// The ticket, with the caller's own `Authorization` on every address that leads back here.
+///
+/// The htsget spec has a client send exactly the headers the ticket names with each address,
+/// and igv.js does that and nothing more. Without this, a caller who was allowed to have the
+/// ticket got a 401 for the bytes. The caller learns nothing new: it is the token it just sent.
 async fn ticket_for_object(
+    state: &HtsgetState,
+    endpoint: EndpointKind,
+    raw_id: &str,
+    params: NormalizedParams,
+    auth: Option<&AuthClaims>,
+    headers: &HeaderMap,
+) -> Result<Response, Response> {
+    let response = build_ticket(state, endpoint, raw_id, params, auth, headers).await?;
+    let token = headers
+        .get(axum::http::header::AUTHORIZATION)
+        .and_then(|v| v.to_str().ok());
+    let (Some(token), Some(_)) = (token, auth) else {
+        return Ok(response);
+    };
+    let (mut parts, body) = response.into_parts();
+    let internal =
+        |e: String| htsget_error_response(StatusCode::INTERNAL_SERVER_ERROR, "InternalError", e);
+    let bytes = axum::body::to_bytes(body, usize::MAX)
+        .await
+        .map_err(|e| internal(e.to_string()))?;
+    let mut ticket: serde_json::Value =
+        serde_json::from_slice(&bytes).map_err(|e| internal(e.to_string()))?;
+    add_authorization(&mut ticket, &state.public_base_url, token);
+    parts.headers.remove(axum::http::header::CONTENT_LENGTH);
+    parts.headers.insert(
+        axum::http::header::CACHE_CONTROL,
+        HeaderValue::from_static("no-store"),
+    );
+    Ok(Response::from_parts(
+        parts,
+        axum::body::Body::from(ticket.to_string()),
+    ))
+}
+
+/// Adds the token to addresses on this server only; `data:` addresses need none.
+fn add_authorization(ticket: &mut serde_json::Value, base: &str, token: &str) {
+    let own = format!("{}/", base.trim_end_matches('/'));
+    let Some(urls) = ticket["htsget"]["urls"].as_array_mut() else {
+        return;
+    };
+    for entry in urls {
+        if entry["url"].as_str().is_some_and(|u| u.starts_with(&own)) {
+            entry["headers"]["Authorization"] = json!(token);
+        }
+    }
+}
+
+async fn build_ticket(
     state: &HtsgetState,
     endpoint: EndpointKind,
     raw_id: &str,

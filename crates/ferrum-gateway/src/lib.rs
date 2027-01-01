@@ -116,7 +116,7 @@ fn cors_layer(cfg: Option<&FerrumConfig>, require_auth: bool) -> CorsLayer {
         if require_auth {
             return CorsLayer::new();
         }
-        return CorsLayer::new().allow_origin([
+        return browser_cors().allow_origin([
             axum::http::HeaderValue::from_static("http://localhost:8082"),
             axum::http::HeaderValue::from_static("http://127.0.0.1:8082"),
             axum::http::HeaderValue::from_static("http://localhost:8080"),
@@ -126,9 +126,29 @@ fn cors_layer(cfg: Option<&FerrumConfig>, require_auth: bool) -> CorsLayer {
         .and_then(|c| c.security.as_ref())
         .and_then(|s| s.allow_credentials)
         .unwrap_or(false);
-    CorsLayer::new()
+    browser_cors()
         .allow_origin(origins)
         .allow_credentials(allow_creds)
+}
+
+/// What a page on another address may send and read: reading with a token and a byte range
+/// (genome viewers such as igv.js do this over htsget), and posting JSON.
+fn browser_cors() -> CorsLayer {
+    use axum::http::Method;
+    CorsLayer::new()
+        .allow_methods([Method::GET, Method::HEAD, Method::POST])
+        .allow_headers([
+            header::ACCEPT,
+            header::AUTHORIZATION,
+            header::CACHE_CONTROL,
+            header::CONTENT_TYPE,
+            header::RANGE,
+        ])
+        .expose_headers([
+            header::ACCEPT_RANGES,
+            header::CONTENT_LENGTH,
+            header::CONTENT_RANGE,
+        ])
 }
 
 /// Build the unified gateway app with all GA4GH routes.
@@ -240,38 +260,7 @@ pub fn app(
 
     let mut app = Router::new()
         .merge(health_router())
-        .layer(TraceLayer::new_for_http())
-        .layer(cors)
-        .layer(SetResponseHeaderLayer::overriding(
-            header::CONTENT_SECURITY_POLICY,
-            axum::http::HeaderValue::from_static(
-                "default-src 'self'; script-src 'self'; object-src 'none'",
-            ),
-        ))
-        .layer(SetResponseHeaderLayer::overriding(
-            header::X_FRAME_OPTIONS,
-            axum::http::HeaderValue::from_static("DENY"),
-        ))
-        .layer(SetResponseHeaderLayer::overriding(
-            header::X_CONTENT_TYPE_OPTIONS,
-            axum::http::HeaderValue::from_static("nosniff"),
-        ))
-        .layer(SetResponseHeaderLayer::overriding(
-            header::REFERRER_POLICY,
-            axum::http::HeaderValue::from_static("strict-origin-when-cross-origin"),
-        ))
-        .layer(SetResponseHeaderLayer::overriding(
-            header::HeaderName::from_static("permissions-policy"),
-            axum::http::HeaderValue::from_static("geolocation=(), camera=(), microphone=()"),
-        ))
-        .layer(SetResponseHeaderLayer::overriding(
-            header::HeaderName::from_static("x-powered-by"),
-            axum::http::HeaderValue::from_static("Ferrum"),
-        ))
-        .layer(SetResponseHeaderLayer::overriding(
-            header::SERVER,
-            axum::http::HeaderValue::from_static("Ferrum"),
-        ));
+        .layer(TraceLayer::new_for_http());
 
     // GA4GH standard paths (add all nests first)
     #[cfg(feature = "drs")]
@@ -697,7 +686,42 @@ pub fn app(
         ));
     }
 
-    app
+    // A05: Security headers and CORS cover every route, so they come after all `.nest()`
+    // calls and outside the auth middleware: a browser's preflight request carries no token,
+    // and a 401 needs the CORS header as well, or the page sees only a network error.
+    // Before 2027-01-01 they were added first and covered /health and unknown paths only.
+    app.layer(cors)
+        .layer(SetResponseHeaderLayer::if_not_present(
+            header::CONTENT_SECURITY_POLICY,
+            axum::http::HeaderValue::from_static(
+                "default-src 'self'; script-src 'self'; object-src 'none'; \
+                 style-src 'self' 'unsafe-inline'; img-src 'self' data:",
+            ),
+        ))
+        .layer(SetResponseHeaderLayer::overriding(
+            header::X_FRAME_OPTIONS,
+            axum::http::HeaderValue::from_static("DENY"),
+        ))
+        .layer(SetResponseHeaderLayer::overriding(
+            header::X_CONTENT_TYPE_OPTIONS,
+            axum::http::HeaderValue::from_static("nosniff"),
+        ))
+        .layer(SetResponseHeaderLayer::overriding(
+            header::REFERRER_POLICY,
+            axum::http::HeaderValue::from_static("strict-origin-when-cross-origin"),
+        ))
+        .layer(SetResponseHeaderLayer::overriding(
+            header::HeaderName::from_static("permissions-policy"),
+            axum::http::HeaderValue::from_static("geolocation=(), camera=(), microphone=()"),
+        ))
+        .layer(SetResponseHeaderLayer::overriding(
+            header::HeaderName::from_static("x-powered-by"),
+            axum::http::HeaderValue::from_static("Ferrum"),
+        ))
+        .layer(SetResponseHeaderLayer::overriding(
+            header::SERVER,
+            axum::http::HeaderValue::from_static("Ferrum"),
+        ))
 }
 
 /// Minimal gateway app for Edge/embed integration tests (hides full vs edge `app` arg differences).

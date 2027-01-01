@@ -1,0 +1,7 @@
+<!doctype html><meta charset=utf-8><div id=d></div><script src="igv.min.js"></script><script>
+const q=new URLSearchParams(location.search);
+window.go=async()=>{const t={type:"alignment",format:"bam",sourceType:"htsget",url:q.get("u"),name:"Ferrum htsget",height:300};
+ if(q.get("tok"))t.oauthToken=q.get("tok");
+ window.b=await igv.createBrowser(document.getElementById("d"),{reference:{id:"x",fastaURL:"ref.fa",indexURL:"ref.fa.fai"},locus:"NC_045512.2:10,001-10,100",tracks:[t]});};
+go().then(()=>{window.done=1}).catch(e=>{window.done=1;window.err=String(e&&e.message||e)});
+</script>

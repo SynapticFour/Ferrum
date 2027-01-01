@@ -60,7 +60,32 @@ Limits for Crypt4GH region tickets:
 
 For plain objects, `Range` on `/stream` reads only the requested bytes from storage (local seek, S3 `Range`, OpenDAL range read). On Crypt4GH objects `/stream` decrypts for the caller and answers `Range` with plaintext bytes, reading and decrypting only the segments the range touches (a resume token works the same way); `/stream?raw=true` returns the stored ciphertext and accepts `Range`, which is what Crypt4GH tickets use.
 
-Use the same `Authorization: Bearer …` (or demo auth) as for DRS when fetching the stream if the object is dataset-controlled. Ticket requests run the same dataset checks as DRS.
+Ticket requests run the same access checks as DRS. When the request carried an `Authorization` header, the ticket names the same header for every address on this server, so a client that follows the htsget rules needs nothing else. Treat such a ticket like the token itself: it is sent with `Cache-Control: no-store`.
+
+## Genome viewers in the browser
+
+[igv.js](https://github.com/igvteam/igv.js) reads a region of a stored BAM file through htsget, also when the file is encrypted in Ferrum:
+
+```js
+igv.createBrowser(div, {
+  reference: { id: "my-genome", fastaURL: "ref.fa", indexURL: "ref.fa.fai" },
+  locus: "NC_045512.2:10,001-10,100",
+  tracks: [{
+    type: "alignment", format: "bam", sourceType: "htsget",
+    url: "https://ferrum.example.org/ga4gh/htsget/v1/reads/<object-id>",
+    oauthToken: "<token>"
+  }]
+});
+```
+
+The page usually lies on another address than Ferrum. Name that address, or the browser refuses to read the answer (from v0.5.24):
+
+```toml
+[security]
+allowed_origins = ["https://portal.example.org"]
+```
+
+Checked on 2027-01-01 with igv.js 3.9.0 and 2.11.2 in Chrome, sign-in on, `auth.require_passport_for_bytes` on and the BAM file encrypted: [what was done](evidence/2027-01-01-igv-htsget/README.md).
 
 ## Reads vs variants
 

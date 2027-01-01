@@ -191,3 +191,26 @@ async fn the_hosts_passport_switch_reaches_this_door() {
          policy but an outage"
     );
 }
+
+/// igv.js sends with each address of a ticket the headers the ticket names, and no others.
+/// So a caller with a token needs that token in the ticket, or the bytes answer 401.
+#[tokio::test]
+async fn the_ticket_names_the_callers_own_sign_in_for_the_bytes() {
+    let f = fixture(true).await;
+    let mut req = Request::builder()
+        .uri("/ga4gh/htsget/v1/variants/unbound")
+        .header("Authorization", "Bearer abc")
+        .body(axum::body::Body::empty())
+        .unwrap();
+    req.extensions_mut().insert(researcher());
+    let res = f.app.clone().oneshot(req).await.unwrap();
+    assert_eq!(res.headers()["cache-control"], "no-store");
+    let body = axum::body::to_bytes(res.into_body(), 1 << 20)
+        .await
+        .unwrap();
+    let ticket: serde_json::Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!(
+        ticket["htsget"]["urls"][0]["headers"]["Authorization"], "Bearer abc",
+        "{ticket}"
+    );
+}
