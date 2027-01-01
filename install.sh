@@ -134,12 +134,12 @@ if [ "$OFFLINE" = "1" ]; then
   exit 1
 fi
 
-# Get latest release tag from GitHub API
+# The page of the latest release leads to its tag. Not the GitHub API: that one allows 60
+# requests an hour for a whole institute behind one address.
 echo "Fetching latest Ferrum release..."
-if ! LATEST=$(curl -sSf --connect-timeout 5 "https://api.github.com/repos/$REPO/releases/latest" \
-  | grep '"tag_name"' \
-  | sed 's/.*"tag_name": *"\([^"]*\)".*/\1/'); then
-  echo "Error: Could not reach GitHub API (offline?)."
+if ! LATEST=$(curl -sSf --connect-timeout 5 -o /dev/null -w '%{redirect_url}' \
+  "https://github.com/$REPO/releases/latest" | sed -n 's#.*/releases/tag/##p'); then
+  echo "Error: Could not reach github.com (offline?)."
   echo "Use: ./install.sh --offline after building locally or importing an offline bundle."
   exit 1
 fi

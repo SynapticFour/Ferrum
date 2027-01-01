@@ -11,12 +11,20 @@ import argparse, re, subprocess, sys, tempfile, textwrap
 
 
 def blocks(text, sections):
-    heading, found = "", []
-    for part in re.split(r"(?m)^(#{1,6} .*)$", text):
-        if part.startswith("#") and re.match(r"#{1,6} ", part):
-            heading = part.lstrip("# ").strip()
-        elif not sections or any(s.lower() in heading.lower() for s in sections):
-            found += [(heading, b) for b in re.findall(r"(?ms)^```(?:bash|sh|shell|console)\n(.*?)^```", part)]
+    """(heading, commands) for every shell block. A `#` inside a block is a comment, no heading."""
+    heading, found, inside = "", [], None
+    for line in text.splitlines():
+        fence = re.match(r"\s*```(\w*)", line)
+        if inside is None and fence:
+            inside = (fence[1] in ("bash", "sh", "shell", "console"), [])
+        elif inside is not None and fence:
+            if inside[0] and (not sections or any(s.lower() in heading.lower() for s in sections)):
+                found.append((heading, "\n".join(inside[1])))
+            inside = None
+        elif inside is not None:
+            inside[1].append(line)
+        elif re.match(r"#{1,6} ", line):
+            heading = line.lstrip("# ").strip()
     return found
 
 

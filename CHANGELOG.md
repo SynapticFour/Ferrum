@@ -10,6 +10,11 @@ Found by following the guides as a new user on an empty account.
 
 ### Fixed
 
+- The small Docker demo of `install.sh` showed an error page at port 8082 instead of the web
+  interface, lost all files when it was stopped, and answered the whole network without a sign-in. It
+  now shows the interface, keeps its files and answers on this computer only.
+- `install.sh` no longer asks the GitHub API for the newest version. That API allows 60 requests an hour
+  for everybody behind one address, and then the installation failed.
 - `ferrum demo status` and `ferrum demo stop` work for a demo without Docker. They asked Docker and
   failed. A second start says that the demo is already running.
 - The installation guide says how to remove what `install.sh` installed, and names the object store
