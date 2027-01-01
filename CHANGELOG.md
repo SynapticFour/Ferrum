@@ -1,5 +1,7 @@
 ## [Unreleased]
 
+## [0.5.26] - 2027-01-01
+
 Found by following the guides as a new user on an empty account.
 
 ### Added
