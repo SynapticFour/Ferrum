@@ -77,7 +77,7 @@ jobs:
         run: |
           cd "$HOME/work-${{ matrix.repo }}"
           python3 "$GITHUB_WORKSPACE/tools/deploy/scripts/follow-guide.py" README.md --section "Quick start" \
-            --timeout 5000 --skip "helix -- verify" --skip "git clone" --skip "cd SecureCollab" --may-fail us-east-1
+            --timeout 5000 --skip "helix -- verify" --skip "git clone https://github.com/SynapticFour/SecureCollab" --skip "cd SecureCollab" --may-fail us-east-1
       - name: Start the stack that the text names
         if: matrix.up
         run: cd "$HOME/work-${{ matrix.repo }}" && ${{ matrix.up }}
