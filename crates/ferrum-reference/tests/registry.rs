@@ -64,13 +64,37 @@ async fn test_load_reference_via_ingest() {
         index_drs_id: None,
     })
     .unwrap();
-    let req = Request::builder()
-        .method(Method::PUT)
-        .uri("/Pf3D7_v3/load")
-        .header("content-type", "application/json")
-        .body(Body::from(body))
-        .unwrap();
-    let resp = app.oneshot(req).await.unwrap();
+    let request = |group: Option<&str>| {
+        let mut req = Request::builder()
+            .method(Method::PUT)
+            .uri("/Pf3D7_v3/load")
+            .header("content-type", "application/json")
+            .body(Body::from(body.clone()))
+            .unwrap();
+        if let Some(group) = group {
+            let claims = serde_json::from_value(serde_json::json!({
+                "sub": "someone",
+                "groups": [group],
+            }))
+            .unwrap();
+            req.extensions_mut()
+                .insert(ferrum_core::AuthClaims::Passport {
+                    claims,
+                    visas: vec![],
+                    raw_token: None,
+                });
+        }
+        req
+    };
+    // The registry is for administrators to change; until v0.5.23 anyone could.
+    for (who, status) in [
+        (None, StatusCode::UNAUTHORIZED),
+        (Some("ferrum:analyst"), StatusCode::FORBIDDEN),
+    ] {
+        let resp = app.clone().oneshot(request(who)).await.unwrap();
+        assert_eq!(resp.status(), status, "{who:?}");
+    }
+    let resp = app.oneshot(request(Some("ferrum:admin"))).await.unwrap();
     assert_eq!(resp.status(), StatusCode::OK);
     let bytes = resp.into_body().collect().await.unwrap().to_bytes();
     let v: serde_json::Value = serde_json::from_slice(&bytes).unwrap();

@@ -401,6 +401,32 @@ impl WorkspaceRepo {
     }
 
     /// Associate existing DRS objects with a workspace (sets `drs_objects.workspace_id`).
+    /// The first of these objects that the person neither created nor may edit through the
+    /// workspace it is in. An unknown id counts as well.
+    pub async fn first_object_not_theirs(
+        &self,
+        object_ids: &[String],
+        sub: &str,
+    ) -> Result<Option<String>> {
+        for oid in object_ids {
+            let theirs: Option<bool> = sqlx::query_scalar(
+                "SELECT COALESCE(o.owner_sub = $2, FALSE) OR EXISTS (
+                     SELECT 1 FROM workspace_members m
+                     WHERE m.workspace_id = o.workspace_id AND m.sub = $2
+                       AND m.role IN ('owner', 'editor'))
+                 FROM drs_objects o WHERE o.id = $1",
+            )
+            .bind(oid)
+            .bind(sub)
+            .fetch_optional(&self.pool)
+            .await?;
+            if theirs != Some(true) {
+                return Ok(Some(oid.clone()));
+            }
+        }
+        Ok(None)
+    }
+
     pub async fn link_drs_objects(
         &self,
         workspace_id: &str,

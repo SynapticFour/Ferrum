@@ -36,20 +36,20 @@ pub mod types;
 pub use api_paths::{mount_service, ServiceRouters};
 pub use auth::{
     auth_layer, auth_middleware, auth_middleware_with_config, require_auth_enabled,
-    require_auth_from_env_or, require_passport_for_bytes_from_env_or, set_require_auth_runtime,
-    warm_jwks_cache, AuthClaims, AuthMiddlewareConfig, PassportClaims, RevocationCheck,
-    RevokedTokensChecker, VisaObject,
+    require_auth_from_env_or, set_require_auth_runtime, warm_jwks_cache, AuthClaims,
+    AuthMiddlewareConfig, PassportClaims, RevocationCheck, RevokedTokensChecker, VisaObject,
 };
 pub use clock::{clock_status, ClockStatus, DEFAULT_MAX_SKEW_SECS, DEFAULT_NTP_HOST};
 pub use config::{
     crypt4gh_key_dir, crypt4gh_key_dir_for, default_bind_for_profile, default_key_dir,
-    key_dir_is_with_the_data, resolve_objects_root, AfricaProfile, AggregateStrategy, AppConfig,
-    AuditConfig, AuthConfig, AuthMode, BandwidthConfig, DatabaseConfig, DiscoveryConfig, DrsConfig,
-    DrsIsolationConfig, DrsIsolationMode, EmailConfig, EncryptionConfig, FederationConfig,
-    FerrumConfig, FerrumPeerConfig, IngestConfig, MetadataStoreConfig, MultiQCConfig,
-    OperationsConfig, OutbreakConfig, OutbreakPolicy, PathogenAccessConfig, PathogenDataset,
-    PowerConfig, PricingConfig, PricingTier, SecurityConfig, ServicesConfig, SolumConfig,
-    StorageConfig, SyncConfig, WesServiceConfig, DEFAULT_BIND, EDGE_DEFAULT_BIND,
+    key_dir_is_with_the_data, resolve_objects_root, AfricaProfile, AggregateStrategy,
+    AnonymousRead, AppConfig, AuditConfig, AuthConfig, AuthMode, BandwidthConfig, DatabaseConfig,
+    DiscoveryConfig, DrsConfig, DrsIsolationConfig, DrsIsolationMode, EmailConfig,
+    EncryptionConfig, FederationConfig, FerrumConfig, FerrumPeerConfig, IngestConfig,
+    MetadataStoreConfig, MultiQCConfig, OperationsConfig, OutbreakConfig, OutbreakPolicy,
+    PathogenAccessConfig, PathogenDataset, PowerConfig, PricingConfig, PricingTier, SecurityConfig,
+    ServicesConfig, SolumConfig, StorageConfig, SyncConfig, WesServiceConfig, DEFAULT_BIND,
+    EDGE_DEFAULT_BIND,
 };
 pub use db::DatabasePool;
 pub use dialect::{

@@ -52,6 +52,9 @@ pub struct AppState {
     pub residency_audit: Option<Arc<dyn ferrum_core::AuditSink>>,
     /// `info.referenceGenome` (ferrum-reference).
     pub reference: Option<Arc<dyn ferrum_core::ReferenceLookup>>,
+    /// This node tells callers who are not signed in nothing beyond public datasets
+    /// (`auth.anonymous_read` is not `all`): annotations without a dataset need a sign-in.
+    pub anonymous_closed: bool,
 }
 
 #[derive(Debug, Deserialize, Clone, Default)]
@@ -565,18 +568,12 @@ pub async fn query_variants(
         to,
     )?;
 
-    let dataset_id = match sanitized.assembly_id.as_deref() {
-        Some(aid) => state
-            .repo
-            .dataset_id_for_assembly(aid)
-            .await?
-            .ok_or_else(|| {
-                // Beacon conformance: invalid/unknown `assemblyId` must be treated as
-                // a client error (400), not as a missing resource (404).
-                crate::error::BeaconError::Validation(format!("invalid assembly_id '{aid}'"))
-            })?,
-        None => "default".to_string(),
-    };
+    let dataset_id = variant_dataset(
+        &state,
+        auth.as_ref().map(|e| &e.0),
+        sanitized.assembly_id.as_deref(),
+    )
+    .await?;
 
     let chromosome = sanitized.reference_name;
     let start = sanitized.start;
@@ -873,6 +870,11 @@ async fn pathogen_visibility(
     claims: Option<&ferrum_core::AuthClaims>,
     organism: Option<&str>,
 ) -> Result<Vec<String>> {
+    if state.anonymous_closed && claims.is_none() {
+        return Err(crate::error::BeaconError::Unauthorized(
+            "sign-in required for pathogen queries on this node".into(),
+        ));
+    }
     let datasets = state.repo.list_dataset_access().await?;
     let mut viewer = BeaconViewer::default();
     if let Some(claims) = claims.filter(|c| !c.is_injected_demo_user()) {
@@ -902,6 +904,54 @@ async fn pathogen_visibility(
         .filter(|d| viewer.may_see(d))
         .map(|d| d.id)
         .collect())
+}
+
+/// The dataset a variant query reads: the one for the assembly, else `default`. Of several,
+/// the first this caller may see. Until v0.5.23 the access level was checked for pathogen
+/// queries only, so a `controlled` dataset answered variant queries of everyone.
+async fn variant_dataset(
+    state: &AppState,
+    claims: Option<&ferrum_core::AuthClaims>,
+    assembly: Option<&str>,
+) -> Result<String> {
+    let datasets = state.repo.list_dataset_access().await?;
+    let claims = claims.filter(|c| !c.is_injected_demo_user());
+    let mut viewer = BeaconViewer::default();
+    if let Some(c) = claims {
+        viewer.registered = true;
+        viewer.admin = c.is_admin();
+        viewer.grants = datasets
+            .iter()
+            .filter(|d| c.has_dataset_grant(&d.id))
+            .map(|d| d.id.clone())
+            .collect();
+    }
+    let candidates: Vec<_> = datasets
+        .iter()
+        .filter(|d| match assembly {
+            Some(aid) => d.assembly_id.as_deref() == Some(aid),
+            None => d.id == "default",
+        })
+        .collect();
+    if candidates.is_empty() {
+        return match assembly {
+            // Beacon conformance: an unknown `assemblyId` is a client error (400), not a
+            // missing resource (404).
+            Some(aid) => Err(crate::error::BeaconError::Validation(format!(
+                "invalid assembly_id '{aid}'"
+            ))),
+            None => Ok("default".into()),
+        };
+    }
+    match candidates.iter().find(|d| viewer.may_see(d)) {
+        Some(d) => Ok(d.id.clone()),
+        None if claims.is_none() => Err(crate::error::BeaconError::Unauthorized(
+            "sign-in required for this dataset".into(),
+        )),
+        None => Err(crate::error::BeaconError::Forbidden(
+            "no access to this dataset".into(),
+        )),
+    }
 }
 
 async fn run_pathogen_query(
@@ -1170,16 +1220,7 @@ async fn local_variant_result(
         from,
         to,
     )?;
-    let dataset_id = match sanitized.assembly_id.as_deref() {
-        Some(aid) => state
-            .repo
-            .dataset_id_for_assembly(aid)
-            .await?
-            .ok_or_else(|| {
-                crate::error::BeaconError::Validation(format!("invalid assembly_id '{aid}'"))
-            })?,
-        None => "default".to_string(),
-    };
+    let dataset_id = variant_dataset(state, claims, sanitized.assembly_id.as_deref()).await?;
     let reference = crate::query::sanitize::sanitize_bases(q.reference_bases.as_deref())?;
     let alternate = crate::query::sanitize::sanitize_bases(q.alternate_bases.as_deref())?;
 
@@ -1282,11 +1323,15 @@ pub async fn query_biosamples() -> Json<serde_json::Value> {
 #[utoipa::path(get, path = "/filtering_terms", responses((status = 200)))]
 pub async fn get_filtering_terms(
     State(state): State<Arc<AppState>>,
+    auth: Option<Extension<ferrum_core::AuthClaims>>,
 ) -> Result<Json<serde_json::Value>> {
-    let mut terms: Vec<serde_json::Value> = state
-        .repo
-        .pathogen_taxa()
-        .await?
+    // Which organisms a laboratory has found is an answer about its data.
+    let taxa = if state.anonymous_closed && auth.is_none() {
+        Vec::new()
+    } else {
+        state.repo.pathogen_taxa().await?
+    };
+    let mut terms: Vec<serde_json::Value> = taxa
         .into_iter()
         .map(|(taxon, organism)| {
             serde_json::json!({

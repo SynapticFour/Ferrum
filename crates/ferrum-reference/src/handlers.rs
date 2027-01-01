@@ -8,7 +8,7 @@ use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, put};
-use axum::{Json, Router};
+use axum::{Extension, Json, Router};
 use ferrum_core::FerrumError;
 use std::sync::Arc;
 
@@ -36,10 +36,30 @@ async fn get_reference(
     }
 }
 
+/// The registry is the same for everyone on the node, so changing it is for administrators.
+/// Until v0.5.23 it could be changed without signing in.
+fn require_admin(auth: &Option<Extension<ferrum_core::AuthClaims>>) -> Result<(), Response> {
+    if !ferrum_core::require_auth_enabled() || auth.as_ref().is_some_and(|c| c.is_admin()) {
+        return Ok(());
+    }
+    let status = if auth.is_some() {
+        StatusCode::FORBIDDEN
+    } else {
+        StatusCode::UNAUTHORIZED
+    };
+    Err((
+        status,
+        Json(serde_json::json!({ "error": "changing reference genomes requires ferrum:admin" })),
+    )
+        .into_response())
+}
+
 async fn register_reference(
     State(registry): State<Arc<ReferenceRegistry>>,
+    auth: Option<Extension<ferrum_core::AuthClaims>>,
     Json(req): Json<RegisterReferenceRequest>,
 ) -> Result<(StatusCode, Json<ReferenceGenome>), Response> {
+    require_admin(&auth)?;
     registry
         .register(&req)
         .await
@@ -50,8 +70,10 @@ async fn register_reference(
 async fn load_reference(
     State(registry): State<Arc<ReferenceRegistry>>,
     Path(id): Path<String>,
+    auth: Option<Extension<ferrum_core::AuthClaims>>,
     Json(req): Json<LoadReferenceRequest>,
 ) -> Result<Json<ReferenceGenome>, Response> {
+    require_admin(&auth)?;
     registry
         .load_fasta(&id, &req)
         .await

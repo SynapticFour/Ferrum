@@ -296,8 +296,13 @@ impl ResidencyAuditLog {
         let entries = self
             .fetch_filtered(from, to, stored.as_deref(), is_admin)
             .await?;
-        let start = self.chain_start_for(entries.first()).await?;
-        let chain_valid = verify_chain_from(&entries, &start);
+        // One person's entries are not a chain of their own: judged alone they looked broken.
+        let chain_valid = if is_admin {
+            let start = self.chain_start_for(entries.first()).await?;
+            verify_chain_from(&entries, &start)
+        } else {
+            self.verify().await?.chain_valid
+        };
         Ok(ResidencyAuditQueryResult {
             entries,
             chain_valid,

@@ -1305,6 +1305,7 @@ pub async fn get_run_provenance(
         .ok_or_else(|| WesError::Other(anyhow::anyhow!("provenance not configured")))?;
     let mut graph = store.run_lineage(&run_id).await?;
     let claims = auth.as_ref().map(|e| &e.0);
+    remove_hidden_objects(&app, &mut graph, claims).await;
     graph.redact_people(
         claims.and_then(|c| c.sub()),
         claims.is_some_and(|c| c.is_admin()),
@@ -1318,6 +1319,34 @@ pub async fn get_run_provenance(
             cytoscape: graph.to_cytoscape_json(),
         },
     }))
+}
+
+async fn object_visible(
+    app: &AppState,
+    object_id: &str,
+    claims: Option<&ferrum_core::AuthClaims>,
+) -> bool {
+    if !ferrum_core::require_auth_enabled() || claims.is_some_and(|c| c.is_admin()) {
+        return true;
+    }
+    match &app.workflow_input_resolver {
+        Some(objects) => objects.object_visible(object_id, claims).await,
+        None => false,
+    }
+}
+
+async fn remove_hidden_objects(
+    app: &AppState,
+    graph: &mut ferrum_core::ProvenanceGraph,
+    claims: Option<&ferrum_core::AuthClaims>,
+) {
+    let mut hidden = std::collections::HashSet::new();
+    for id in graph.object_ids() {
+        if !object_visible(app, &id, claims).await {
+            hidden.insert(id);
+        }
+    }
+    graph.remove_objects(&hidden);
 }
 
 #[derive(serde::Serialize, ToSchema)]
@@ -1368,6 +1397,19 @@ pub async fn get_provenance_graph(
     Query(q): Query<ProvenanceGraphQuery>,
     auth: Option<Extension<ferrum_core::AuthClaims>>,
 ) -> Result<Json<RunProvenanceGraphResponse>> {
+    reject_anonymous_when_auth_required(&auth)?;
+    // The same questions as at the run and at the object itself. Until v0.5.23 none was asked.
+    let may_see_root = if q.root_type == "wes_run" {
+        run_visible(&app, &q.root_id, auth.as_ref()).await?
+    } else {
+        object_visible(&app, &q.root_id, auth.as_ref().map(|e| &e.0)).await
+    };
+    if !may_see_root {
+        return Err(WesError::NotFound(format!(
+            "{} not found: {}",
+            q.root_type, q.root_id
+        )));
+    }
     let store = app
         .provenance_store
         .as_ref()
@@ -1377,6 +1419,7 @@ pub async fn get_provenance_graph(
         .subgraph(&q.root_id, &q.root_type, &q.direction, depth)
         .await?;
     let claims = auth.as_ref().map(|e| &e.0);
+    remove_hidden_objects(&app, &mut graph, claims).await;
     graph.redact_people(
         claims.and_then(|c| c.sub()),
         claims.is_some_and(|c| c.is_admin()),

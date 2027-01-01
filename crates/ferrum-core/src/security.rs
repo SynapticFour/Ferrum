@@ -116,6 +116,11 @@ pub fn validate_object_key(key: &str) -> Result<()> {
     use std::path::Component;
     for component in Path::new(key).components() {
         match component {
+            // The node's secret key lay here until v0.5.23, inside the objects folder. Named
+            // as an object's file, it could be read like any other object.
+            Component::Normal(part) if part == crate::config::KEY_DIR_IN_OBJECTS => {
+                return Err(FerrumError::PathTraversal);
+            }
             Component::Normal(_) | Component::CurDir => {}
             Component::ParentDir | Component::RootDir | Component::Prefix(_) => {
                 return Err(FerrumError::PathTraversal);

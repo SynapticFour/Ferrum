@@ -258,8 +258,14 @@ pub async fn beacon_index(
     }
     let pool = open_database(&cfg, EmbedMode::resolve(&cfg)).await?;
     let repo = ferrum_beacon::repo::BeaconRepo::new(pool.clone());
-    repo.ensure_dataset(dataset, name.unwrap_or(dataset), None, assembly)
-        .await?;
+    repo.ensure_dataset(
+        dataset,
+        name.unwrap_or(dataset),
+        None,
+        assembly,
+        level.unwrap_or(ferrum_beacon::repo::AccessLevel::Controlled),
+    )
+    .await?;
     if let Some(level) = level {
         repo.set_dataset_access(dataset, level).await?;
     }
@@ -573,6 +579,8 @@ pub async fn run_gateway_server() -> Result<(), Box<dyn std::error::Error + Send
         let residency_audit = Arc::new(ferrum_audit::ResidencyAuditLog::new(pool.clone()));
         let background_gate = ferrum_power::node_background_gate();
 
+        let anonymous_read = anonymous_read(pool, config.as_ref().map(|c| &c.auth)).await;
+
         Some(ferrum_drs::AppState {
             repo,
             storage,
@@ -607,12 +615,8 @@ pub async fn run_gateway_server() -> Result<(), Box<dyn std::error::Error + Send
                         .collect()
                 })
                 .unwrap_or_default(),
-            require_passport_for_bytes: ferrum_core::require_passport_for_bytes_from_env_or(
-                config
-                    .as_ref()
-                    .map(|c| c.auth.require_passport_for_bytes)
-                    .unwrap_or(false),
-            ),
+            require_passport_for_bytes: anonymous_read != ferrum_core::AnonymousRead::All,
+            require_sign_in_for_metadata: anonymous_read == ferrum_core::AnonymousRead::None,
             metadata_store_enabled: config
                 .as_ref()
                 .map(|c| c.metadata_store.enabled)
@@ -744,6 +748,16 @@ pub async fn run_gateway_server() -> Result<(), Box<dyn std::error::Error + Send
         // FERRUM_WES_EXECUTOR=local: runs execute in this process's environment
         // (Nextflow, Snakemake, cwltool, … on PATH) instead of going to TES.
         let tes_url = (!wes_executor_is_local()).then_some(tes_url);
+        if tes_url.is_none()
+            && ferrum_core::require_auth_from_env_or(
+                config.as_ref().map(|c| c.auth.require_auth).unwrap_or(true),
+            )
+            && wes_allowed_workflow_sources(config.as_ref()).is_empty()
+        {
+            tracing::warn!(
+                "FERRUM_WES_EXECUTOR=local and no allowed_workflow_sources: a workflow runs with this gateway's own rights, so everyone who may submit a run can read every stored file and the node's secret key. List the workflows you allow in FERRUM_WES_ALLOWED_WORKFLOW_SOURCES, or use a TES (docs/WES-WORKFLOW-ENGINES.md)"
+            );
+        }
         #[cfg(feature = "discovery")]
         let trs_url = wes_trs_register_url(resolved_urls.trs.clone());
         #[cfg(not(feature = "discovery"))]
@@ -838,4 +852,36 @@ fn wes_allowed_workflow_sources(config: Option<&ferrum_core::AppConfig>) -> Vec<
         .and_then(|c| c.services.wes.as_ref())
         .map(|w| w.allowed_workflow_sources.clone())
         .unwrap_or_default()
+}
+
+/// What callers who are not signed in may read (ADR-049). A database that cannot answer
+/// closes the node for them: the operator can open it with one setting, but nobody can
+/// take back a file that was read.
+#[cfg(feature = "drs")]
+async fn anonymous_read(
+    pool: &ferrum_core::FerrumPool,
+    auth: Option<&ferrum_core::AuthConfig>,
+) -> ferrum_core::AnonymousRead {
+    use ferrum_core::AnonymousRead;
+    let chosen = auth.and_then(|a| a.chosen_anonymous_read());
+    let require_auth =
+        ferrum_core::require_auth_from_env_or(auth.map(|a| a.require_auth).unwrap_or(true));
+    match ferrum_drs::anonymous_read::decide(pool, chosen, require_auth).await {
+        Ok(decision) => {
+            if decision.warn_open {
+                tracing::warn!(
+                    "objects without a dataset or workspace can be read by everyone who reaches this node, also without signing in. This node is from before v0.5.24, so that was not changed. Set FERRUM_AUTH__ANONYMOUS_READ=none to close it, or =all to keep it and silence this warning (docs/GA4GH.md)"
+                );
+            }
+            tracing::info!(level = decision.level.as_str(), "anonymous reads");
+            decision.level
+        }
+        Err(err) => {
+            tracing::error!(
+                error = %err,
+                "cannot read what this node decided about anonymous reads, so nobody reads without signing in. Were all migrations applied? FERRUM_AUTH__ANONYMOUS_READ=none|metadata|all sets it directly"
+            );
+            AnonymousRead::None
+        }
+    }
 }

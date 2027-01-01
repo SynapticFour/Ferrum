@@ -423,8 +423,16 @@ pub fn app(
                     .clone()
                     .map(|pool| Arc::new(ferrum_reference::ReferenceRegistry::new(pool)))
             });
+        // A node that hides its files from anonymous callers does not answer them which
+        // organisms it has found either (ADR-049). Public datasets still answer.
+        #[cfg(feature = "drs")]
+        let beacon_closed = drs_state
+            .as_ref()
+            .is_some_and(|ds| ds.require_passport_for_bytes);
+        #[cfg(not(feature = "drs"))]
+        let beacon_closed = false;
         let beacon_routers = match beacon_params {
-            Some(pool) => ferrum_beacon::routers_with_services(
+            Some(pool) => ferrum_beacon::routers_with_options(
                 pool,
                 outbreak_service
                     .clone()
@@ -443,6 +451,7 @@ pub fn app(
                 reference_registry
                     .clone()
                     .map(|r| r as Arc<dyn ferrum_core::ReferenceLookup>),
+                beacon_closed,
             ),
             None => ferrum_beacon::routers_unconfigured(),
         };
@@ -760,6 +769,29 @@ fn wes_run_hooks(pool: &sqlx::PgPool) -> ferrum_core::RunHooks {
         ferrum_core::FerrumPool::Postgres(pool.clone()),
     )));
     hooks
+}
+
+/// The caller's claims, or 401. `Extension<AuthClaims>` alone answers 500 when nobody is
+/// signed in, which reads like a fault of the server.
+#[cfg(feature = "full")]
+pub(crate) struct SignedIn(pub ferrum_core::AuthClaims);
+
+#[cfg(feature = "full")]
+#[axum::async_trait]
+impl<S: Send + Sync> axum::extract::FromRequestParts<S> for SignedIn {
+    type Rejection = (axum::http::StatusCode, &'static str);
+
+    async fn from_request_parts(
+        parts: &mut axum::http::request::Parts,
+        _state: &S,
+    ) -> Result<Self, Self::Rejection> {
+        parts
+            .extensions
+            .get::<ferrum_core::AuthClaims>()
+            .cloned()
+            .map(Self)
+            .ok_or((axum::http::StatusCode::UNAUTHORIZED, "sign-in required"))
+    }
 }
 
 async fn ui_placeholder() -> &'static str {

@@ -10,6 +10,73 @@ use ferrum_drs::types::CreateObjectRequest;
 use ferrum_storage::{LocalStorage, ObjectStorage};
 use std::sync::Arc;
 
+/// ADR-049: the three levels, on the details and on the bytes.
+#[tokio::test]
+async fn closed_node_hides_names_and_bytes_from_anonymous_callers_only() {
+    let (mut state, _tmp) = unbound_object_state(true).await;
+    state.require_sign_in_for_metadata = true;
+    assert!(check_object_metadata_access(&state, "open-obj", None, None)
+        .await
+        .is_err());
+    assert!(check_object_byte_access(&state, "open-obj", None, None)
+        .await
+        .is_err());
+    assert!(
+        !ferrum_drs::access::is_object_visible(&state, "open-obj", None)
+            .await
+            .unwrap()
+    );
+    let me = jwt_claims("alice");
+    check_object_metadata_access(&state, "open-obj", Some(&me), None)
+        .await
+        .unwrap();
+    check_object_byte_access(&state, "open-obj", Some(&me), None)
+        .await
+        .unwrap();
+}
+
+/// ADR-049: a new node decides `none` and keeps it after the first upload; a node that
+/// already held objects keeps `all` and is told to warn; the operator's choice wins.
+#[tokio::test]
+async fn the_first_start_decides_and_an_upload_does_not_reopen() {
+    use ferrum_core::AnonymousRead::{All, Metadata, None as Closed};
+    use ferrum_drs::anonymous_read::decide;
+
+    let pool = sqlx::sqlite::SqlitePoolOptions::new()
+        .max_connections(1)
+        .connect("sqlite::memory:")
+        .await
+        .unwrap();
+    sqlx::migrate!("../ferrum-embed/migrations")
+        .run(&pool)
+        .await
+        .unwrap();
+    let fp = FerrumPool::Sqlite(pool.clone());
+    // Without the migration nothing can be decided: an error, which the gateway turns into `none`.
+    assert!(decide(&fp, None, true).await.is_err());
+    ferrum_core::migrate::run_crate_migrations(&fp, vec![ferrum_drs::migrations()])
+        .await
+        .unwrap();
+
+    assert_eq!(decide(&fp, None, false).await.unwrap().level, All);
+    let new = decide(&fp, None, true).await.unwrap();
+    assert_eq!((new.level, new.warn_open), (Closed, false));
+
+    let insert = "INSERT INTO drs_objects (id, name, size, created_time, updated_time) \
+                  VALUES ('a', 'a', 1, '2027-01-01T00:00:00Z', '2027-01-01T00:00:00Z')";
+    sqlx::query(insert).execute(&pool).await.unwrap();
+    assert_eq!(decide(&fp, None, true).await.unwrap().level, Closed);
+
+    sqlx::query("DELETE FROM drs_node_settings")
+        .execute(&pool)
+        .await
+        .unwrap();
+    let old = decide(&fp, None, true).await.unwrap();
+    assert_eq!((old.level, old.warn_open), (All, true));
+    let chosen = decide(&fp, Some(Metadata), true).await.unwrap();
+    assert_eq!((chosen.level, chosen.warn_open), (Metadata, false));
+}
+
 async fn unbound_object_state(require_passport_for_bytes: bool) -> (AppState, tempfile::TempDir) {
     let pool = sqlx::sqlite::SqlitePoolOptions::new()
         .connect("sqlite::memory:")

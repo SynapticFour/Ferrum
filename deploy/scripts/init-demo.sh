@@ -31,6 +31,8 @@ echo "Running database migrations..."
 MIGRATIONS_DIR="${MIGRATIONS_DIR:-/migrations}"
 SHARED_MIGRATIONS_DIR="${SHARED_MIGRATIONS_DIR:-/shared-migrations}"
 AUDIT_MIGRATIONS_DIR="${AUDIT_MIGRATIONS_DIR:-/audit-migrations}"
+DRS_MIGRATIONS_DIR="${DRS_MIGRATIONS_DIR:-/drs-migrations}"
+TES_MIGRATIONS_DIR="${TES_MIGRATIONS_DIR:-/tes-migrations}"
 PGHOST="${POSTGRES_HOST:-postgres}"
 PGPORT="${POSTGRES_PORT:-5432}"
 PGUSER="${POSTGRES_USER:-ferrum}"
@@ -134,8 +136,16 @@ bootstrap_migration_journal
 # them. The shared set is deliberately left out of bootstrap_migration_journal above --
 # on an existing database its columns are genuinely missing and must be applied, not
 # marked done. Its statements carry IF NOT EXISTS, so applying twice is harmless.
-for f in $(ls -1 "$MIGRATIONS_DIR"/*.up.sql "$SHARED_MIGRATIONS_DIR"/*.up.sql \
-                 "$AUDIT_MIGRATIONS_DIR"/*.up.sql 2>/dev/null | sort); do
+#
+# One folder after the other. Sorted together by path, /drs-migrations came before
+# /migrations and altered tables that did not exist yet.
+migration_files() {
+  for dir in "$MIGRATIONS_DIR" "$SHARED_MIGRATIONS_DIR" "$AUDIT_MIGRATIONS_DIR" \
+             "$DRS_MIGRATIONS_DIR" "$TES_MIGRATIONS_DIR"; do
+    ls -1 "$dir"/*.up.sql 2>/dev/null | sort
+  done
+}
+for f in $(migration_files); do
   [ -f "$f" ] || continue
   version="$(migration_version "$f")"
   filename="$(basename "$f")"

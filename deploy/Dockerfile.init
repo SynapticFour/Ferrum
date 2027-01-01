@@ -59,6 +59,8 @@ RUN grep -q "test-object-1" /app/init-demo.sh && \
 COPY crates/ferrum-core/migrations /migrations
 COPY crates/ferrum-core/shared-migrations/postgres /shared-migrations
 COPY crates/ferrum-audit/migrations/postgres /audit-migrations
+COPY crates/ferrum-drs/migrations/postgres /drs-migrations
+COPY crates/ferrum-tes/migrations/postgres /tes-migrations
 # Ensure migration files include required DROP statements (fail build if stale)
 RUN grep -q "DROP TABLE IF EXISTS wes_runs" /migrations/20250101000003_wes_schema.up.sql && \
     grep -q "DROP TABLE IF EXISTS tes_tasks" /migrations/20250101000004_tes_schema.up.sql && \
@@ -66,8 +68,10 @@ RUN grep -q "DROP TABLE IF EXISTS wes_runs" /migrations/20250101000003_wes_schem
 # The shared set is easy to forget: a missing column only shows as HTTP 500 at runtime.
 RUN test -f /shared-migrations/20261229000001_storage_version_mark.up.sql \
     && test -f /shared-migrations/20261219000001_pathogen_sample_metadata.up.sql \
-    && test -f /audit-migrations/20261221000001_residency_retention.up.sql
-RUN ls -la /migrations /shared-migrations /audit-migrations
+    && test -f /audit-migrations/20261221000001_residency_retention.up.sql \
+    && test -f /drs-migrations/20270101000001_node_settings.up.sql \
+    && test -f /tes-migrations/20270101000003_task_owner.up.sql
+RUN ls -la /migrations /shared-migrations /audit-migrations /drs-migrations /tes-migrations
 
 ENV CRYPT4GH_KEY_DIR=/data/ferrum/keys
 VOLUME /data

@@ -42,6 +42,8 @@ Ferrum **WES** routes runs to an executor from **`workflow_type`** (and optional
 
 **Without TES:** `FERRUM_WES_EXECUTOR=local` makes WES run the engine itself, in its own environment, even when TES is reachable (the `compute` image sets it; Nextflow is on its PATH). A `file:` `workflow_url` is passed to the engine as a path. `workflow_attachment` files are written into the run directory, which is the engine's launch directory (Nextflow: `${launchDir}`); with TES they are not passed on. Nextflow gets `workflow_params` through `-params-file` (before v0.5.3 the local executor passed `--params-file`, which Nextflow reads as a pipeline parameter, so the params were ignored).
 
+**A workflow that runs this way is a program with Ferrum's own rights.** It can read what the gateway can read: every stored file, the node's secret key and the database password, whatever the access rules say. So let only people you trust with all of that submit runs, or list the workflows you allow in `allowed_workflow_sources`, or send runs to a TES, where each task has a container of its own. With sign-in on and no such list, the gateway logs a warning at start.
+
 **Attached `nextflow.config`:** Nextflow runs this file as code when it starts. If `allowed_workflow_sources` is set, a run request that attaches one is refused with 400. Put site settings into the allowed workflow itself or into `$NXF_HOME/config`. Without an allowlist the attachment is accepted, because a caller can run any workflow there anyway. On a shared server, set the allowlist.
 
 **WDL without TES** needs one setting first, see [WDL](#wdl-imports-and-engine).

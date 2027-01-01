@@ -28,10 +28,11 @@ impl TesRepo {
         resources: Option<&Value>,
         volumes: Option<&Value>,
         tags: Option<&Value>,
+        owner_sub: Option<&str>,
     ) -> Result<()> {
         sqlx::query(
-            r#"INSERT INTO tes_tasks (id, state, name, description, inputs, outputs, executors, resources, volumes, tags)
-               VALUES ($1, 'QUEUED', $2, $3, $4, $5, $6, $7, $8, $9)"#,
+            r#"INSERT INTO tes_tasks (id, state, name, description, inputs, outputs, executors, resources, volumes, tags, owner_sub)
+               VALUES ($1, 'QUEUED', $2, $3, $4, $5, $6, $7, $8, $9, $10)"#,
         )
         .bind(id)
         .bind(name)
@@ -42,9 +43,20 @@ impl TesRepo {
         .bind(resources)
         .bind(volumes)
         .bind(tags.unwrap_or(&serde_json::json!({})))
+        .bind(owner_sub)
         .execute(&self.pool)
         .await?;
         Ok(())
+    }
+
+    /// Who submitted the task: `None` for an unknown id, `Some(None)` without an owner.
+    pub async fn owner(&self, id: &str) -> Result<Option<Option<String>>> {
+        let row: Option<(Option<String>,)> =
+            sqlx::query_as("SELECT owner_sub FROM tes_tasks WHERE id = $1")
+                .bind(id)
+                .fetch_optional(&self.pool)
+                .await?;
+        Ok(row.map(|r| r.0))
     }
 
     pub async fn get(
@@ -146,16 +158,19 @@ impl TesRepo {
         page_size: i64,
         page_token: Option<&str>,
         state_filter: Option<&str>,
+        only_of: Option<&str>,
     ) -> Result<(Vec<(String, String)>, Option<String>)> {
         let offset: i64 = page_token.and_then(|t| t.parse().ok()).unwrap_or(0);
         let rows: Vec<(String, String)> = sqlx::query_as::<_, (String, String)>(
             r#"SELECT id, state FROM tes_tasks
                WHERE ($1::text IS NULL OR state = $1)
+                 AND ($4::text IS NULL OR owner_sub = $4)
                ORDER BY created_at DESC LIMIT $2 OFFSET $3"#,
         )
         .bind(state_filter)
         .bind(page_size + 1)
         .bind(offset)
+        .bind(only_of)
         .fetch_all(&self.pool)
         .await?;
         let has_more = rows.len() as i64 > page_size;

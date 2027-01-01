@@ -1008,11 +1008,16 @@ pub struct AuthConfig {
     pub audience: Option<String>,
     #[serde(default = "default_require_auth")]
     pub require_auth: bool,
-    /// When true, DRS `/stream` and `/access/*` require a valid Passport even if the object
-    /// has no `dataset_id` / `workspace_id`. Catalog/metadata for unbound objects stay anonymous.
-    /// Default false preserves historical demo behaviour (ADR-030).
+    /// What a caller who is not signed in may read of objects that belong to no dataset and
+    /// no workspace: `none`, `metadata` or `all` (ADR-049). Unset, a new node with
+    /// `require_auth` on answers `none`; a node from before v0.5.24 keeps `all` and warns.
+    /// Env: `FERRUM_AUTH__ANONYMOUS_READ`.
     #[serde(default)]
-    pub require_passport_for_bytes: bool,
+    pub anonymous_read: Option<AnonymousRead>,
+    /// The older name of part of `anonymous_read` (ADR-030): `true` means `metadata`, `false`
+    /// means `all`. `anonymous_read` wins when both are set.
+    #[serde(default)]
+    pub require_passport_for_bytes: Option<bool>,
     /// When true and `mode = external`, validate Passports via ga4gh-clearinghouse (visa signature verification).
     #[serde(default)]
     pub clearinghouse: bool,
@@ -1219,7 +1224,50 @@ impl DiscoveryConfig {
     }
 }
 
+/// What a caller who is not signed in may read of unbound objects (ADR-049).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum AnonymousRead {
+    /// Nothing: no names in the list, no details, no bytes.
+    None,
+    /// The list and the details, no bytes.
+    Metadata,
+    /// Everything.
+    All,
+}
+
+impl AnonymousRead {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::None => "none",
+            Self::Metadata => "metadata",
+            Self::All => "all",
+        }
+    }
+
+    pub fn parse(value: &str) -> Option<Self> {
+        match value.trim().to_ascii_lowercase().as_str() {
+            "none" => Some(Self::None),
+            "metadata" => Some(Self::Metadata),
+            "all" => Some(Self::All),
+            _ => None,
+        }
+    }
+}
+
 impl AuthConfig {
+    /// What the operator chose for anonymous reads, by either name; `None` when they did not.
+    pub fn chosen_anonymous_read(&self) -> Option<AnonymousRead> {
+        self.anonymous_read
+            .or(self.require_passport_for_bytes.map(|strict| {
+                if strict {
+                    AnonymousRead::Metadata
+                } else {
+                    AnonymousRead::All
+                }
+            }))
+    }
+
     /// Returns true when Ferrum should use an external ga4gh-infra auth plane.
     pub fn is_external(&self) -> bool {
         self.mode == AuthMode::External
@@ -1409,7 +1457,6 @@ impl FerrumConfig {
         let mut builder = config::Config::builder()
             .set_default("bind", default_bind)?
             .set_default("auth.require_auth", true)?
-            .set_default("auth.require_passport_for_bytes", false)?
             .set_default("audit.anonymous_client_ip", "omit")?
             .set_default("audit.denied_events_per_minute", 30)?
             .set_default("database.max_connections", default_max_connections() as i64)?
@@ -1689,6 +1736,10 @@ pub fn crypt4gh_key_dir_for(enc: &EncryptionConfig, storage: &StorageConfig) -> 
     Some(default_key_dir(std::path::Path::new(base)))
 }
 
+/// Name of the key folder inside the objects root, its place until v0.5.23. No object may
+/// name a file in it (`validate_object_key`).
+pub const KEY_DIR_IN_OBJECTS: &str = ".crypt4gh-keys";
+
 /// Where the node key goes when nobody said so: beside the objects root, in `<root>-keys`.
 /// Who copies the objects folder then does not have the key.
 ///
@@ -1698,7 +1749,7 @@ pub fn crypt4gh_key_dir_for(enc: &EncryptionConfig, storage: &StorageConfig) -> 
 ///   in a container one that is gone after the next start, and the objects with it, or
 /// - Ferrum may not create a folder beside it.
 pub fn default_key_dir(objects_root: &std::path::Path) -> PathBuf {
-    let inside = objects_root.join(".crypt4gh-keys");
+    let inside = objects_root.join(KEY_DIR_IN_OBJECTS);
     if inside.exists() {
         return inside;
     }

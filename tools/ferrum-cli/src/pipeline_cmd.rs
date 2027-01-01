@@ -178,7 +178,14 @@ pub async fn pipeline_index_beacon(
     }
     let beacon = BeaconRepo::new(pool.clone());
     beacon
-        .ensure_dataset(&dataset, object_id, name.as_deref(), "GRCh38")
+        .ensure_dataset(
+            &dataset,
+            object_id,
+            name.as_deref(),
+            "GRCh38",
+            // As `ferrum beacon-index`: an administrator opens a new dataset.
+            ferrum_beacon::repo::AccessLevel::Controlled,
+        )
         .await
         .map_err(|e| e.to_string())?;
     // ADR-041: uploads are Crypt4GH by default; decrypt through a pipe with the node key.

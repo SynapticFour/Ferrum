@@ -1,6 +1,60 @@
 ## [Unreleased]
 
+### Security
+
+Found on 2027-01-01 by asking a new node every question as a stranger and as an ordinary signed-in
+person. All of it was in v0.5.23 and earlier. **Update every node that more than one person can
+reach.** From now on CI asks the same questions (`deploy/scripts/ci-access-check.py`).
+
+**Possible for everyone who was signed in:**
+
+- **Reading the node's secret key and protected files.** `POST /api/v1/drs/objects` accepted any
+  stored file by its key, and the new entry had no protection of its own. With the key folder inside
+  the objects folder, its place until now, the secret key could be read this way. So could a file
+  that belonged to somebody else's dataset or workspace, if its id was known. Now nobody can name a
+  file in the key folder. Registering a stored file needs the collector role, and a file that an
+  object already uses can be registered only by someone who may read that object.
+  **If people you do not fully trust could sign in at your node, treat the node's key as known to
+  them.** To look for such entries: `SELECT object_id FROM storage_references WHERE storage_key LIKE
+  '%.crypt4gh-keys%'`, and for a file used twice: `SELECT storage_key FROM storage_references GROUP
+  BY storage_key HAVING COUNT(*) > 1`. The log of reads is in `drs_access_log`.
+- **Taking an object into one's own workspace**, also out of somebody else's. Linking now needs the
+  owner, an editor of the workspace it is in, or an administrator.
+- **Changing and deleting every object without a dataset or workspace.** Now the owner, an editor of
+  its workspace or an administrator can. An object without a recorded owner is for administrators.
+- **Reading and cancelling everyone's TES tasks**, with their commands, environment and logs. Now
+  only the submitter and administrators can. Tasks from before the update are for administrators.
+
+**Possible without signing in:**
+
+- **Beacon: a `controlled` or `registered` dataset answered variant queries of everyone.** The level
+  was checked for pathogen queries only. Who knew a position could ask whether that human variant is
+  in the dataset. Variant queries now answer 401 or 403. Datasets that are `public`, which was the
+  default, are not affected: check yours with `GET /api/v1/beacon/datasets`.
+- **An uploaded VCF file went into a public Beacon dataset**, also on a node with sign-in on. On a
+  new node such a dataset is now `controlled` until an administrator opens it. Existing datasets keep
+  their level. `ferrum beacon-index` without `--access-level` now creates a `controlled` dataset, as
+  its documentation said.
+- **The origin graph of an object named files without asking who the caller is**
+  (`/objects/{id}/provenance` and `/api/v1/wes/provenance/graph`), if the caller knew the object's
+  id. Both now ask the same questions as the object and the run, and leave out other files the caller
+  may not see. The list of recent uploads (`/api/v1/ingest/jobs`) needs a sign-in as well.
+- **Changing the list of reference genomes.** Now for administrators.
+
+**Not new, but now said at every start:** with `FERRUM_WES_EXECUTOR=local` a workflow has the rights
+of the gateway itself. Who may submit a run can then read every stored file and the node's key. The
+gateway warns if sign-in is on and no list of allowed workflows is set.
+
 ### Changed
+
+- **A new node shows nothing to callers who are not signed in.** Until now, a file that belonged to
+  no dataset and no workspace could be listed and read by everyone who reached the node, also with
+  `require_auth = true`. The new setting `auth.anonymous_read` (`none`, `metadata`, `all`) decides
+  this. Unset, a new node with sign-in on answers `none`.
+  **Existing nodes stay as they are** and log a warning at every start. Set
+  `FERRUM_AUTH__ANONYMOUS_READ=none` to close yours. The shipped `pilot.toml` and `production.toml`
+  now contain `none`. `require_passport_for_bytes` still works. See
+  [docs/GA4GH.md](docs/GA4GH.md) and ADR-049.
 
 - **A new installation keeps the encryption key beside the objects, not among them.** With local
   storage and no key folder configured, the key pair is now created in `<objects root>-keys`. Until
@@ -19,6 +73,8 @@
   `Content-Security-Policy`, `X-Frame-Options` and the others. No page on an address you had not
   allowed could read anything. With this, the genome viewer igv.js shows regions of an encrypted
   BAM file straight from Ferrum: [docs/HTSGET.md](docs/HTSGET.md).
+- **The residency log no longer calls its chain broken to a person who sees only their own entries.**
+- **Addresses for administrators answer 401 instead of 500** to callers who are not signed in.
 - **htsget tickets name the caller's sign-in for the data addresses.** Clients send with each
   address what the ticket names, and nothing more. So a signed-in person got the ticket, but a 401
   for protected data. Such tickets are sent with `Cache-Control: no-store`.

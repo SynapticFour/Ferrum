@@ -225,6 +225,12 @@ pub trait WorkflowInputResolver: Send + Sync {
         run_id: &str,
         auth: Option<&crate::AuthClaims>,
     ) -> std::result::Result<ResolvedWorkflowInput, ResolveInputError>;
+
+    /// May this caller see that the object exists, and its name? For graphs of a run, which
+    /// name the files it read and wrote. `false` unless the object store says otherwise.
+    async fn object_visible(&self, _object_id: &str, _auth: Option<&crate::AuthClaims>) -> bool {
+        false
+    }
 }
 
 /// Registered access policies, checked in order; the first refusal wins.

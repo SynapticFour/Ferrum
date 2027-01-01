@@ -107,7 +107,28 @@ pub fn routers_with_services(
     residency_audit: Option<std::sync::Arc<dyn ferrum_core::AuditSink>>,
     reference: Option<std::sync::Arc<dyn ferrum_core::ReferenceLookup>>,
 ) -> ferrum_core::ServiceRouters {
+    routers_with_options(
+        pool,
+        outbreak,
+        federation,
+        residency_audit,
+        reference,
+        false,
+    )
+}
+
+/// [`routers_with_services`], and whether callers who are not signed in get nothing beyond
+/// public datasets (`handlers::AppState::anonymous_closed`).
+pub fn routers_with_options(
+    pool: ferrum_core::FerrumPool,
+    outbreak: Option<std::sync::Arc<dyn ferrum_core::EmergencyAccess>>,
+    federation: Option<std::sync::Arc<dyn ferrum_core::BeaconFederation>>,
+    residency_audit: Option<std::sync::Arc<dyn ferrum_core::AuditSink>>,
+    reference: Option<std::sync::Arc<dyn ferrum_core::ReferenceLookup>>,
+    anonymous_closed: bool,
+) -> ferrum_core::ServiceRouters {
     let state = Arc::new(handlers::AppState {
+        anonymous_closed,
         repo: Arc::new(BeaconRepo::new(pool)),
         outbreak,
         federation,
