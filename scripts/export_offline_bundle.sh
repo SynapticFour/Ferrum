@@ -70,6 +70,14 @@ pull_object_store
 docker_pull_retry "${KEYCLOAK_IMAGE}"
 docker_pull_retry "${NGINX_IMAGE}"
 
+# `docker save` drops the digest, and an image that is loaded again is only known by its name and
+# tag. So the archive carries name:tag, and the Compose file of the bundle asks for name:tag.
+for var in POSTGRES_IMAGE OBJECT_STORE_IMAGE KEYCLOAK_IMAGE NGINX_IMAGE; do
+  pinned="${!var}"
+  docker tag "${pinned}" "${pinned%@*}"
+  printf -v "${var}" '%s' "${pinned%@*}"
+done
+
 echo "Saving images..."
 docker save \
   "${GATEWAY_IMAGE}" \

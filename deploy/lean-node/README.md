@@ -56,6 +56,14 @@ curl -fsS https://$NODE_DOMAIN/ga4gh/drs/v1/service-info
 | `BROKER_ISSUER`, `BROKER_JWKS_URL` | The broker your researchers sign in at. The node verifies tokens against that JWKS and accepts nothing else unless you list more below. |
 | `FERRUM_AUTH__TRUSTED_ISSUERS` | Brokers of other nodes this one accepts, as `issuer=jwks_url` pairs separated by commas. This is what makes the node a federation member rather than an island. Leave it out for a node whose researchers all sign in at its own broker. |
 
+The image has to be an `-edge-infra` one. The plain `-edge` image is built without the part that
+verifies visas, and then refuses them all.
+
+The broker has to speak GA4GH Passports: the token carries `ga4gh_passport_v1`, or the broker
+answers with it at its UserInfo address. The broker of ga4gh-infra does. A plain OpenID Connect
+server does not, and its tokens are refused. Every researcher who signs in can upload files of
+their own; they read those and the ones that a visa or a dataset opens to them.
+
 Two things are not optional and have no setting: objects are Crypt4GH-encrypted at rest
 with a key that stays on this node's disk, and an upload that is not what it claims to be
 does not become a DRS object (`FERRUM_INGEST__CONTENT_CHECK=reject`).

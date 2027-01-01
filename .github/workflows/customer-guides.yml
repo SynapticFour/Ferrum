@@ -18,6 +18,9 @@ on:
       - "install.sh"
       - "demo/**"
       - "deploy/lean-node/**"
+      - "deploy/docker-compose.yml"
+      - "import.sh"
+      - "scripts/*bundle*.sh"
       - "deploy/scripts/ci-operator-guide.sh"
 
 permissions:
@@ -33,7 +36,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        guide: [lean, eval, handbook]
+        guide: [lean, eval]
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     steps:
@@ -47,9 +50,8 @@ jobs:
             grep -E '^v[0-9]+[.][0-9]+[.][0-9]+$' | sort -Vr >tags.txt
           new="$(sed -n 1p tags.txt)"; old="$(sed -n 2p tags.txt)"
           case "$GUIDE" in
-            lean) bash deploy/scripts/ci-operator-guide.sh lean "ghcr.io/synapticfour/ferrum:$old-edge" "ghcr.io/synapticfour/ferrum:$new-edge" ;;
+            lean) bash deploy/scripts/ci-operator-guide.sh lean "ghcr.io/synapticfour/ferrum:$old-edge-infra" "ghcr.io/synapticfour/ferrum:$new-edge-infra" ;;
             eval) bash deploy/scripts/ci-operator-guide.sh eval ;;
-            handbook) bash deploy/scripts/ci-operator-guide.sh handbook "$old" "$new" ;;
           esac
       - name: Logs
         if: failure()
@@ -70,6 +72,47 @@ jobs:
       - uses: actions/checkout@v7
       - name: Install, start, upload, stop, start again
         run: deploy/scripts/ci-first-hour.sh ${{ matrix.way }} install.sh
+
+  # Built on one machine and installed on another, which has none of the images.
+  bundle:
+    name: Offline bundle, build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/load-versions
+      - uses: ./.github/actions/clone-ga4gh-infra
+        with:
+          ref: ${{ env.GA4GH_INFRA_REF }}
+      - uses: docker/setup-buildx-action@v4
+      - uses: azure/setup-helm@v5
+      - name: As the release does it, twice
+        run: |
+          for v in v0.0.1-test v0.0.2-test; do FERRUM_RELEASE_VERSION=$v scripts/package_release_bundle.sh; done
+          ls -l ferrum-offline-*.tar.gz
+      - uses: actions/upload-artifact@v7
+        with:
+          name: bundles
+          path: ferrum-offline-*.tar.gz
+          retention-days: 1
+          compression-level: 0
+
+  handbook:
+    name: Operator guide, offline bundle
+    needs: bundle
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: bundles
+          path: bundles
+      - name: Import, install, update
+        run: BUNDLES="$PWD/bundles" bash deploy/scripts/ci-operator-guide.sh handbook v0.0.1-test v0.0.2-test
+      - name: Logs
+        if: failure()
+        run: df -h /; docker ps -a; docker ps -aq | while read -r c; do docker logs --tail 40 "$c" 2>&1 | sed "s/^/$c /"; done
 
   readme:
     name: README of ${{ matrix.repo }}

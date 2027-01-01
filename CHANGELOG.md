@@ -8,12 +8,16 @@ Found by following the operator guides on empty machines, which CI now does
 - **A list setting works as an environment variable.** `FERRUM_AUTH__TRUSTED_ISSUERS`, by which a
   node accepts the brokers of other nodes, stopped the start with "expected a sequence", filled
   in or empty. So did every other list, except two. They all take one text with commas now.
-- **The lean node starts.** Its example file set that variable to an empty text, and Caddy waited
-  for a health check that the image, which holds no shell, could not answer.
-  In `.env` the setting is now called `FERRUM_AUTH__TRUSTED_ISSUERS`, as everywhere else.
-- **The offline bundle installs as the handbook says.** `import.sh` looked for a folder that the
-  bundle does not have, and `install.sh` was not executable. With the bundles up to v0.5.26 use
-  `./import.sh --bundle-dir .` and `sh install.sh --offline`.
+- **The lean node starts, and it verifies visas.** Its example file set that variable to an empty
+  text, and Caddy waited for a health check that the image, which holds no shell, could not answer.
+  It also named the `-edge` image, which refuses every visa because it is built without the part
+  that verifies them; it is `-edge-infra` now. In `.env` the setting is called
+  `FERRUM_AUTH__TRUSTED_ISSUERS`, as everywhere else.
+- **The offline bundle installs on a machine without a network.** Its Compose file named the
+  images of Postgres, SeaweedFS, Keycloak and nginx by a digest that an imported image no longer
+  has, so nothing started. `import.sh` looked for a folder that the bundle does not contain, and
+  `install.sh` was not executable. The bundles of earlier versions do not install offline; use one
+  from this version on.
 
 ## [0.5.26] - 2027-01-01
 

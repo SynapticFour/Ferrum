@@ -3,7 +3,8 @@
 # What an operator does, on an empty machine, in the order of the guides. Needs Docker.
 #   ci-operator-guide.sh lean OLD_IMAGE NEW_IMAGE     deploy/lean-node/README.md, with an update
 #   ci-operator-guide.sh eval                         make eval
-#   ci-operator-guide.sh handbook OLD_TAG NEW_TAG     docs/customer-runbook.md, bundle, with an update
+#   ci-operator-guide.sh handbook OLD_TAG NEW_TAG     docs/customer-runbook.md, bundle, with an update;
+#                                                     BUNDLES=folder takes bundles that lie there
 set -euo pipefail
 repo="$(cd "$(dirname "$0")/../.." && pwd)"
 work="$(mktemp -d)"
@@ -35,8 +36,10 @@ key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
 jwk = json.loads(jwt.algorithms.RSAAlgorithm.to_jwk(key.public_key())) | {"kid": "k1", "alg": "RS256", "use": "sig"}
 open(sys.argv[1], "w").write(json.dumps({"keys": [jwk]}))
 now = int(time.time())
-print(jwt.encode({"iss": "http://broker:8000", "sub": "ada", "iat": now, "exp": now + 7200,
-                  "scope": "ferrum:collector"}, key, "RS256", {"kid": "k1"}))
+who = {"iss": "http://broker:8000", "sub": "ada", "iat": now, "exp": now + 7200}
+sign = lambda claims: jwt.encode(who | claims, key, "RS256", {"kid": "k1"})
+visa = {"type": "AffiliationAndRole", "value": "ferrum:collector", "source": "http://broker:8000", "asserted": now, "by": "so"}
+print(sign({"ga4gh_passport_v1": [sign({"ga4gh_visa_v1": visa})]}))
 E
   token="$("$work/venv/bin/python" "$work/mint.py" "$work/broker/jwks.json")"
   step "cp .env.example .env, fill in, start with $1"
@@ -94,10 +97,14 @@ eval_guide() {
 bundle() { # bundle TAG: unpack, import, start, as in the handbook; each version in its own folder
   mkdir "$work/$1"
   cd "$work/$1"
-  for f in "ferrum-offline-$1.tar.gz" SHA256SUMS.txt; do
-    curl -fsSLO "https://github.com/SynapticFour/Ferrum/releases/download/$1/$f"
-  done
-  sha256sum -c --ignore-missing SHA256SUMS.txt
+  if [ -n "${BUNDLES:-}" ]; then
+    cp "$BUNDLES/ferrum-offline-$1.tar.gz" .
+  else
+    for f in "ferrum-offline-$1.tar.gz" SHA256SUMS.txt; do
+      curl -fsSLO "https://github.com/SynapticFour/Ferrum/releases/download/$1/$f"
+    done
+    sha256sum -c --ignore-missing SHA256SUMS.txt
+  fi
   tar xzf "ferrum-offline-$1.tar.gz"
   cd "ferrum-offline-$1"
   ./import.sh --bundle-dir .
@@ -116,7 +123,7 @@ handbook() {
   same "$base" none "$id"
   step "update to $2"
   bundle "$2"
-  curl -fsS "$base/health" | grep -F "${2#v}" || fail "it does not run $2"
+  docker ps | grep -F "ferrum-gateway:$2" || fail "it does not run $2"
   same "$base" none "$id"
 }
 

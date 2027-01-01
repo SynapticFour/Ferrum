@@ -23,7 +23,7 @@ Kurzanleitung für IT-Betrieb und Forschungs-IT. Die aktuelle Version steht auf 
 
 **Do not treat demo defaults as pilot evidence.** A stack with `require_auth=false` is intentionally open for local exploration; it is not a customer auth posture.
 
-**WES fail-closed (H2):** When `require_auth=true` / `FERRUM_AUTH__REQUIRE_AUTH=true`, unauthenticated `GET/POST /ga4gh/wes/v1/runs` (and cancel/resume/status/log/tasks) return **HTTP 401**. Service-info remains public. Ingest still requires a Bearer **and** `ferrum:collector` (or admin) — mock-idp Passports alone are not enough; issue a collector visa via IdP or Edge local accounts ([INSTALLATION.md](./INSTALLATION.md) visa table).
+**WES fail-closed (H2):** When `require_auth=true` / `FERRUM_AUTH__REQUIRE_AUTH=true`, unauthenticated `GET/POST /ga4gh/wes/v1/runs` (and cancel/resume/status/log/tasks) return **HTTP 401**. Service-info remains public. Uploading needs a Bearer; registering stored files, batch and ONT ingest also need `ferrum:collector` (or admin) — mock-idp Passports alone are not enough for those; issue a collector visa via IdP or Edge local accounts ([INSTALLATION.md](./INSTALLATION.md) visa table).
 
 **Solum consent teeth (H2.1):** When `[solum]` / `FERRUM_SOLUM__BASE_URL` (+ sidecar token) is set, Ferrum polls Solum `GET /v1/consent/status` for bound DRS byte access and WES `POST /runs`. Binding comes from object metadata / run tags `solum_subject` + `solum_purpose`, or `FERRUM_SOLUM__DEFAULT_SUBJECT` / `DEFAULT_PURPOSE`. Only `status=granted` allows; revoke / unknown / Solum down → **HTTP 403**. Unset `BASE_URL` leaves behaviour unchanged. Contract: Showcase ADR 0001.
 

@@ -163,7 +163,10 @@ jobs:
       # N1: the lean node profile claims it runs on a 1 GB machine. ci-profile.sh above
       # checks how far memory GROWS while streaming; this checks the absolute peak against
       # the mem_limit in deploy/lean-node/docker-compose.yml, so the figure in that
-      # profile's README cannot quietly stop being true. Same binary, nothing rebuilt.
+      # profile's README cannot quietly stop being true. The lean node runs the edge-infra
+      # image, which verifies visas, so that is the binary to measure.
+      - name: Build what the lean node runs (edge-infra)
+        run: cargo build --locked --release -p ferrum-gateway --no-default-features --features edge,external-auth
       - name: Lean node memory budget (N1)
         run: LEAN_NODE_BINARY="${{ github.workspace }}/target/release/ferrum-gateway" bash deploy/lean-node/check-memory.sh
       # N4: the overlay that gives the lean node its own ADS makes two files have to

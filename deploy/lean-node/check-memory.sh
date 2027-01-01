@@ -14,8 +14,7 @@
 #   LEAN_NODE_BINARY=target/release/ferrum-gateway bash ...      # measure a build you have
 #   LEAN_NODE_BUDGET_MB=400 bash ...                            # a tighter budget
 #
-# CI passes LEAN_NODE_BINARY: the profile-edge job has already built that binary, and
-# `edge` and `profile-edge` are the same feature set, so there is nothing to build twice.
+# CI passes LEAN_NODE_BINARY, built with `edge,external-auth` as the -edge-infra image is.
 #
 # What it does NOT prove: a node under real load. It walks the paths a lean node is for
 # (service-info, DRS, one ingest, one read) on a small file. A node that serves whole
@@ -58,14 +57,14 @@ else
   say "docker not here, skipping the compose read"
 fi
 
-# 1. The binary the profile runs: the edge feature set, nothing else.
+# 1. The binary the profile runs: edge with visa verification.
 bin="${LEAN_NODE_BINARY:-}"
 if [ -z "$bin" ]; then
-  # release-edge is the profile the published -edge image is built with: measure that,
+  # release-edge is the profile the published -edge-infra image is built with: measure that,
   # not a plain release build, or the figure describes a binary nobody runs.
-  say "building the edge binary (profile release-edge, features edge only)"
+  say "building the edge binary (profile release-edge, features edge,external-auth)"
   ( cd "$root" && cargo build --quiet --profile release-edge -p ferrum-gateway \
-      --bin ferrum-gateway --no-default-features --features edge ) \
+      --bin ferrum-gateway --no-default-features --features edge,external-auth ) \
     || die "the edge build failed"
   bin="$root/target/release-edge/ferrum-gateway"
 fi
