@@ -23,6 +23,38 @@ The SPDX identifier is Apache-2.0.
 - The origin of data is kept as a graph: which run read and wrote which file. [HELIOS](https://github.com/SynapticFour/HELIOS), a separate program, can seal a signed record of every finished run on its own. The workflow is not changed. A later change to a record is noticed, not prevented. See [docs/PROVENANCE.md](docs/PROVENANCE.md).
 - The demo stack (`make up`) needs Postgres and object storage beside the gateway.
 
+## How it fits together
+
+```mermaid
+flowchart LR
+  user["Researcher<br/>(browser)"]
+  client["GA4GH client"]
+  ops["Node operator"]
+
+  subgraph ferrum["Ferrum, on your own servers"]
+    ui["Web UI"]
+    cli["ferrum CLI"]
+    gw["<b>Ferrum gateway</b><br/>one Rust process<br/><br/>DRS · htsget<br/>Beacon v2 · Crypt4GH<br/>WES · TES · TRS"]
+    db[("PostgreSQL<br/>or SQLite (edge)")]
+    store[("Object store<br/>S3 or local files")]
+  end
+
+  idp["Sign-in<br/>OIDC provider or ga4gh-infra"]
+  compute["Compute<br/>Docker, Podman or Slurm"]
+  peers["Other nodes<br/>Beacon peers, hub Ferrum"]
+
+  user --> ui --> gw
+  client -->|GA4GH APIs| gw
+  ops --> cli --> gw
+  gw -->|metadata, runs| db
+  gw -->|files, encrypted<br/>by default| store
+  gw -->|verifies tokens| idp
+  gw -->|workflows,<br/>tasks| compute
+  gw -.->|optional| peers
+```
+
+Every interface runs in the same gateway process. What is built in depends on the image: `full`, `compute`, `edge`, `drs` or a single standard (see [docs/BUILDING-BLOCKS.md](docs/BUILDING-BLOCKS.md)). The diagram is simplified; details are in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+
 ## Limits
 
 - No clinical pilot deployment.
