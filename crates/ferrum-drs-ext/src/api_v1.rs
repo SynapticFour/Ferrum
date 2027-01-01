@@ -627,6 +627,21 @@ async fn process_register_items(
         ferrum_outbreak::validate_gisaid_metadata(gm)
             .map_err(|e| IngestApiError::validation(e.to_string()))?;
     }
+    let keys: Vec<String> = body
+        .items
+        .iter()
+        .filter_map(|item| match item {
+            RegisterItem::ExistingObject {
+                storage_backend,
+                storage_key,
+                ..
+            } if !storage_backend.eq_ignore_ascii_case("url") => Some(storage_key.clone()),
+            _ => None,
+        })
+        .collect();
+    ferrum_drs::access::check_stored_files(state, &keys, claims)
+        .await
+        .map_err(IngestApiError::from_drs)?;
     let marks = look_at_stored_files(state, &body.items).await?;
     // Everything is checked first, then written in one step. A wrong item in the middle used to
     // leave the ones before it registered, and each object cost several commits.

@@ -247,6 +247,14 @@ jobs:
         run: |
           docker exec "${{ job.services.postgres.id }}" createdb -U ferrum ferrum_tests
           cargo test --locked -p ferrum-audit -p ferrum-provenance
+      # Three people at a node with sign-in on. Every case was possible once and should not
+      # have been, or has to keep working for the owner. Needs workspaces, so the full build.
+      - name: Who may read and change what
+        run: |
+          docker exec "${{ job.services.postgres.id }}" createdb -U ferrum ferrum_access
+          cargo build --locked -p ferrum-gateway
+          python3 deploy/scripts/ci-access-check.py target/debug/ferrum-gateway \
+            postgresql://ferrum:ferrum@127.0.0.1:5432/ferrum_access
 
   # F5: edge -> hub sync between two gateways, through a proxy that cuts the link once.
   # Proves push with sample metadata, 409 without merge, resume from the byte the link

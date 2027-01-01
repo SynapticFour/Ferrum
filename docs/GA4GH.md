@@ -67,9 +67,9 @@ Not implemented from DRS 1.4: bulk retrieval (`POST /objects`), bulk authorizati
 | Method | Path | Description | Auth required |
 |--------|------|-------------|----------------|
 | GET | `/api/v1/drs/objects` | List objects (paginated) | See `anonymous_read` |
-| POST | `/api/v1/drs/objects` | Create object (admin) | Yes |
-| PUT | `/api/v1/drs/objects/{object_id}` | Update object (admin) | Yes |
-| DELETE | `/api/v1/drs/objects/{object_id}` | Delete object (admin) | Yes |
+| POST | `/api/v1/drs/objects` | Register a stored file (collector or admin) | Yes |
+| PUT | `/api/v1/drs/objects/{object_id}` | Update object (owner, editor of its workspace, or admin) | Yes |
+| DELETE | `/api/v1/drs/objects/{object_id}` | Delete object (owner, editor of its workspace, or admin) | Yes |
 | GET | `/api/v1/drs/objects/{object_id}/stream` | **Binary** octet stream of object bytes; Crypt4GH at-rest objects decrypted server-side when configured | Optional (dataset rules apply) |
 | GET | `/api/v1/drs/objects/{object_id}/view` | Inline preview | Optional |
 | GET | `/api/v1/drs/objects/{object_id}/contents` | Bundle members | Optional |

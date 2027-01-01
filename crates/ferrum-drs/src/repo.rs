@@ -237,6 +237,30 @@ impl DrsRepo {
         Ok(row.and_then(|r| r.0))
     }
 
+    /// Objects that already use one of these stored files: `(storage_key, object_id)`.
+    pub async fn objects_using(&self, storage_keys: &[String]) -> Result<Vec<(String, String)>> {
+        Ok(match &self.pool {
+            FerrumPool::Postgres(p) => {
+                sqlx::query_as(
+                    "SELECT storage_key, object_id FROM storage_references \
+                     WHERE storage_key = ANY($1)",
+                )
+                .bind(storage_keys)
+                .fetch_all(p)
+                .await?
+            }
+            FerrumPool::Sqlite(p) => {
+                sqlx::query_as(
+                    "SELECT storage_key, object_id FROM storage_references \
+                     WHERE storage_key IN (SELECT value FROM json_each($1))",
+                )
+                .bind(serde_json::to_string(storage_keys).unwrap_or_else(|_| "[]".into()))
+                .fetch_all(p)
+                .await?
+            }
+        })
+    }
+
     /// Who created this object: `(owner_sub, owner_team)`, both `None` for objects
     /// created before ADR-043 step 5 or without a signed-in caller.
     pub async fn get_owner(&self, object_id: &str) -> Result<(Option<String>, Option<String>)> {

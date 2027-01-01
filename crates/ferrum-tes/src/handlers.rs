@@ -157,6 +157,7 @@ pub async fn create_task(
             resources,
             volumes.as_ref(),
             tags.as_ref(),
+            auth.as_ref().and_then(|c| c.sub()),
         )
         .await?;
     app.repo
@@ -195,6 +196,35 @@ pub async fn create_task(
     Ok(Json(CreateTaskResponse { id }))
 }
 
+/// Whose tasks a caller sees: `None` means all of them (an administrator, or sign-in off).
+fn only_of(auth: &Option<Extension<ferrum_core::AuthClaims>>) -> Result<Option<&str>> {
+    if !ferrum_core::require_auth_enabled() || auth.as_ref().is_some_and(|c| c.is_admin()) {
+        return Ok(None);
+    }
+    auth.as_ref()
+        .and_then(|c| c.sub())
+        .map(Some)
+        .ok_or_else(|| TesError::Unauthorized("sign-in required to see tasks".into()))
+}
+
+/// A task shows its command, its environment and its log. Until v0.5.23 every signed-in
+/// person could read and cancel everyone's. A task of somebody else answers 404, as an
+/// unknown one does. A task from before the owner was recorded is for administrators.
+async fn check_task_access(
+    app: &AppState,
+    id: &str,
+    auth: &Option<Extension<ferrum_core::AuthClaims>>,
+) -> Result<()> {
+    reject_anonymous_when_auth_required(auth)?;
+    let Some(sub) = only_of(auth)? else {
+        return Ok(());
+    };
+    match app.repo.owner(id).await? {
+        Some(Some(owner)) if owner == sub => Ok(()),
+        _ => Err(TesError::NotFound(format!("task not found: {id}"))),
+    }
+}
+
 #[utoipa::path(get, path = "/tasks", params(ListTasksQuery), responses((status = 200, body = TaskListResponse)))]
 pub async fn list_tasks(
     State(app): State<Arc<AppState>>,
@@ -205,7 +235,12 @@ pub async fn list_tasks(
     let page_size = q.page_size.unwrap_or(100).min(1000);
     let (rows, next_page_token) = app
         .repo
-        .list(page_size, q.page_token.as_deref(), q.state.as_deref())
+        .list(
+            page_size,
+            q.page_token.as_deref(),
+            q.state.as_deref(),
+            only_of(&auth)?,
+        )
         .await?;
     let tasks = rows
         .into_iter()
@@ -223,7 +258,7 @@ pub async fn get_task(
     auth: Option<Extension<ferrum_core::AuthClaims>>,
     Path(id): Path<String>,
 ) -> Result<Json<Task>> {
-    reject_anonymous_when_auth_required(&auth)?;
+    check_task_access(&app, &id, &auth).await?;
     let row = app
         .repo
         .get(&id)
@@ -347,7 +382,7 @@ pub async fn cancel_task(
     auth: Option<Extension<ferrum_core::AuthClaims>>,
     Path(id): Path<String>,
 ) -> Result<Json<CreateTaskResponse>> {
-    reject_anonymous_when_auth_required(&auth)?;
+    check_task_access(&app, &id, &auth).await?;
     let row = app
         .repo
         .get(&id)

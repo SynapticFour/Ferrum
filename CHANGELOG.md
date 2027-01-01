@@ -2,8 +2,30 @@
 
 ### Security
 
-Found on 2027-01-01 by asking every read address of a new node without signing in. All three were in
-v0.5.23 and earlier. **Update if other people can reach your node.**
+Found on 2027-01-01 by asking a new node every question as a stranger and as an ordinary signed-in
+person. All of it was in v0.5.23 and earlier. **Update every node that more than one person can
+reach.** From now on CI asks the same questions (`deploy/scripts/ci-access-check.py`).
+
+**Possible for everyone who was signed in:**
+
+- **Reading the node's secret key and protected files.** `POST /api/v1/drs/objects` accepted any
+  stored file by its key, and the new entry had no protection of its own. With the key folder inside
+  the objects folder, its place until now, the secret key could be read this way. So could a file
+  that belonged to somebody else's dataset or workspace, if its id was known. Now nobody can name a
+  file in the key folder. Registering a stored file needs the collector role, and a file that an
+  object already uses can be registered only by someone who may read that object.
+  **If people you do not fully trust could sign in at your node, treat the node's key as known to
+  them.** To look for such entries: `SELECT object_id FROM storage_references WHERE storage_key LIKE
+  '%.crypt4gh-keys%'`, and for a file used twice: `SELECT storage_key FROM storage_references GROUP
+  BY storage_key HAVING COUNT(*) > 1`. The log of reads is in `drs_access_log`.
+- **Taking an object into one's own workspace**, also out of somebody else's. Linking now needs the
+  owner, an editor of the workspace it is in, or an administrator.
+- **Changing and deleting every object without a dataset or workspace.** Now the owner, an editor of
+  its workspace or an administrator can. An object without a recorded owner is for administrators.
+- **Reading and cancelling everyone's TES tasks**, with their commands, environment and logs. Now
+  only the submitter and administrators can. Tasks from before the update are for administrators.
+
+**Possible without signing in:**
 
 - **Beacon: a `controlled` or `registered` dataset answered variant queries of everyone.** The level
   was checked for pathogen queries only. Who knew a position could ask whether that human variant is
@@ -17,6 +39,7 @@ v0.5.23 and earlier. **Update if other people can reach your node.**
   (`/objects/{id}/provenance` and `/api/v1/wes/provenance/graph`), if the caller knew the object's
   id. Both now ask the same questions as the object and the run, and leave out other files the caller
   may not see. The list of recent uploads (`/api/v1/ingest/jobs`) needs a sign-in as well.
+- **Changing the list of reference genomes.** Now for administrators.
 
 ### Changed
 
@@ -46,6 +69,7 @@ v0.5.23 and earlier. **Update if other people can reach your node.**
   `Content-Security-Policy`, `X-Frame-Options` and the others. No page on an address you had not
   allowed could read anything. With this, the genome viewer igv.js shows regions of an encrypted
   BAM file straight from Ferrum: [docs/HTSGET.md](docs/HTSGET.md).
+- **The residency log no longer calls its chain broken to a person who sees only their own entries.**
 - **Addresses for administrators answer 401 instead of 500** to callers who are not signed in.
 - **htsget tickets name the caller's sign-in for the data addresses.** Clients send with each
   address what the ticket names, and nothing more. So a signed-in person got the ticket, but a 401

@@ -104,7 +104,7 @@ fn reject_anonymous_mutation(
     Ok(())
 }
 
-/// Create object (admin).
+/// Register a stored file as an object (collector or admin).
 #[utoipa::path(
     post,
     tag = "handlers",
@@ -124,6 +124,27 @@ pub async fn post_object(
         auth.as_ref().map(|e| &e.0),
     )
     .await?;
+    let claims = auth.as_ref().map(|e| &e.0);
+    // The entry says which stored file it stands for, as `/api/v1/ingest/register` does, so it
+    // needs the same role.
+    if ferrum_core::require_auth_enabled() && !claims.is_some_and(|c| c.can_ingest()) {
+        return Err(DrsError::Forbidden(
+            "registering a stored file requires ferrum:collector or ferrum:admin; to add a file \
+             of your own, upload it"
+                .into(),
+        ));
+    }
+    if req.storage_backend.eq_ignore_ascii_case("url") {
+        ferrum_core::validate_url_ssrf(&req.storage_key, &ferrum_core::SsrfPolicy::default())
+            .map_err(|e| DrsError::Validation(e.to_string()))?;
+    } else {
+        ferrum_drs::access::check_stored_files(
+            &state,
+            std::slice::from_ref(&req.storage_key),
+            claims,
+        )
+        .await?;
+    }
     if let Some(ref name) = req.name {
         ferrum_core::validate_drs_name(name).map_err(|e| DrsError::Validation(e.to_string()))?;
     }
@@ -157,7 +178,7 @@ pub struct CreatedResponse {
     pub id: String,
 }
 
-/// Update object (admin).
+/// Update object (its owner, an editor of its workspace, or an admin).
 #[utoipa::path(
     put,
     tag = "handlers",
@@ -187,6 +208,8 @@ pub async fn put_object(
         .ok_or_else(|| DrsError::NotFound(format!("object not found: {}", object_id)))?;
     // Only an object the caller may see can be changed (owner isolation, workspaces, …).
     check_object_metadata_access(&state, &canonical, auth.as_ref().map(|e| &e.0), None).await?;
+    ferrum_drs::access::check_object_change(&state, &canonical, auth.as_ref().map(|e| &e.0))
+        .await?;
     let updated = state.repo.update_object(&canonical, &req).await?;
     Ok(Json(UpdatedResponse { updated }))
 }
@@ -196,7 +219,7 @@ pub struct UpdatedResponse {
     pub updated: bool,
 }
 
-/// Delete object (admin).
+/// Delete object (its owner, an editor of its workspace, or an admin).
 #[utoipa::path(
     delete,
     tag = "handlers",
@@ -216,6 +239,8 @@ pub async fn delete_object(
         .ok_or_else(|| DrsError::NotFound(format!("object not found: {}", object_id)))?;
     // Only an object the caller may see can be deleted (owner isolation, workspaces, …).
     check_object_metadata_access(&state, &canonical, auth.as_ref().map(|e| &e.0), None).await?;
+    ferrum_drs::access::check_object_change(&state, &canonical, auth.as_ref().map(|e| &e.0))
+        .await?;
     let deleted = state.repo.delete_object(&canonical).await?;
     Ok(Json(DeletedResponse { deleted }))
 }

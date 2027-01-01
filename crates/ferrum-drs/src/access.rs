@@ -296,6 +296,67 @@ pub fn owner_of(state: &AppState, auth: Option<&AuthClaims>) -> Option<(String, 
     Some((sub, state.access_policies.owner_team(claims)))
 }
 
+/// May this caller change or delete the object? An administrator, the person or team that
+/// created it, or an editor of its workspace. Until v0.5.23 seeing an object was enough, so
+/// every signed-in person could delete every object without a dataset or workspace.
+pub async fn check_object_change(
+    state: &AppState,
+    object_id: &str,
+    auth: Option<&AuthClaims>,
+) -> Result<()> {
+    if !ferrum_core::require_auth_enabled() || auth.is_some_and(|c| c.is_admin()) {
+        return Ok(());
+    }
+    if let Some((sub, team)) = owner_of(state, auth) {
+        let (owner_sub, owner_team) = state.repo.get_owner(object_id).await?;
+        if owner_sub.as_deref() == Some(sub.as_str()) || (team.is_some() && owner_team == team) {
+            return Ok(());
+        }
+    }
+    if let Some(workspace) = state.repo.get_workspace_id(object_id).await? {
+        return check_object_create(state, Some(&workspace), auth).await;
+    }
+    Err(DrsError::Forbidden(
+        "only its owner or an administrator may change this object".into(),
+    ))
+}
+
+/// May this caller register objects for these stored files?
+///
+/// Nobody may name a file in the folder of the node's secret key. A file that an object
+/// already uses may be registered again only by someone who may read that object: otherwise a
+/// second entry would be a way around the first one's dataset or workspace. Until v0.5.23
+/// neither was checked.
+pub async fn check_stored_files(
+    state: &AppState,
+    storage_keys: &[String],
+    auth: Option<&AuthClaims>,
+) -> Result<()> {
+    let root = state.storage.as_ref().and_then(|s| s.local_root());
+    for key in storage_keys {
+        ferrum_core::validate_object_key(key).map_err(|_| {
+            DrsError::Validation(
+                "storage_key must be a relative object key without '..', outside the key folder"
+                    .into(),
+            )
+        })?;
+        if let (Some(root), Some(keys)) = (root, state.crypt4gh_key_dir.as_deref()) {
+            if root.join(key).starts_with(keys) {
+                return Err(DrsError::Validation(
+                    "storage_key names the folder of the node's secret key".into(),
+                ));
+            }
+        }
+    }
+    if !ferrum_core::require_auth_enabled() || auth.is_some_and(|c| c.is_admin()) {
+        return Ok(());
+    }
+    for (_, object_id) in state.repo.objects_using(storage_keys).await? {
+        check_object_byte_access(state, &object_id, auth, None).await?;
+    }
+    Ok(())
+}
+
 /// Record the creator of a new object, see [`owner_of`]. Anonymous creates record nothing.
 pub async fn record_owner(
     state: &AppState,

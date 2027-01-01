@@ -454,6 +454,16 @@ pub async fn link_drs_objects(
         ));
     }
     let repo = WorkspaceRepo::new(state.pool.clone());
+    // Linking moves the object: from then on the members of this workspace decide about it.
+    // Until v0.5.23 any object could be linked by its id, one of another workspace too.
+    if ferrum_core::require_auth_enabled() && !auth.is_admin() {
+        if let Some(foreign) = repo.first_object_not_theirs(&req.object_ids, sub).await? {
+            return Err(WorkspaceError::Forbidden(format!(
+                "{foreign}: only its owner, an editor of its workspace or an administrator may \
+                 link this object"
+            )));
+        }
+    }
     let linked = repo.link_drs_objects(&id, &req.object_ids).await?;
     for oid in &req.object_ids {
         state

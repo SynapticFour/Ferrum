@@ -1736,6 +1736,10 @@ pub fn crypt4gh_key_dir_for(enc: &EncryptionConfig, storage: &StorageConfig) -> 
     Some(default_key_dir(std::path::Path::new(base)))
 }
 
+/// Name of the key folder inside the objects root, its place until v0.5.23. No object may
+/// name a file in it (`validate_object_key`).
+pub const KEY_DIR_IN_OBJECTS: &str = ".crypt4gh-keys";
+
 /// Where the node key goes when nobody said so: beside the objects root, in `<root>-keys`.
 /// Who copies the objects folder then does not have the key.
 ///
@@ -1745,7 +1749,7 @@ pub fn crypt4gh_key_dir_for(enc: &EncryptionConfig, storage: &StorageConfig) -> 
 ///   in a container one that is gone after the next start, and the objects with it, or
 /// - Ferrum may not create a folder beside it.
 pub fn default_key_dir(objects_root: &std::path::Path) -> PathBuf {
-    let inside = objects_root.join(".crypt4gh-keys");
+    let inside = objects_root.join(KEY_DIR_IN_OBJECTS);
     if inside.exists() {
         return inside;
     }
