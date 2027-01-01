@@ -748,6 +748,16 @@ pub async fn run_gateway_server() -> Result<(), Box<dyn std::error::Error + Send
         // FERRUM_WES_EXECUTOR=local: runs execute in this process's environment
         // (Nextflow, Snakemake, cwltool, … on PATH) instead of going to TES.
         let tes_url = (!wes_executor_is_local()).then_some(tes_url);
+        if tes_url.is_none()
+            && ferrum_core::require_auth_from_env_or(
+                config.as_ref().map(|c| c.auth.require_auth).unwrap_or(true),
+            )
+            && wes_allowed_workflow_sources(config.as_ref()).is_empty()
+        {
+            tracing::warn!(
+                "FERRUM_WES_EXECUTOR=local and no allowed_workflow_sources: a workflow runs with this gateway's own rights, so everyone who may submit a run can read every stored file and the node's secret key. List the workflows you allow in FERRUM_WES_ALLOWED_WORKFLOW_SOURCES, or use a TES (docs/WES-WORKFLOW-ENGINES.md)"
+            );
+        }
         #[cfg(feature = "discovery")]
         let trs_url = wes_trs_register_url(resolved_urls.trs.clone());
         #[cfg(not(feature = "discovery"))]

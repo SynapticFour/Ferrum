@@ -41,6 +41,10 @@ reach.** From now on CI asks the same questions (`deploy/scripts/ci-access-check
   may not see. The list of recent uploads (`/api/v1/ingest/jobs`) needs a sign-in as well.
 - **Changing the list of reference genomes.** Now for administrators.
 
+**Not new, but now said at every start:** with `FERRUM_WES_EXECUTOR=local` a workflow has the rights
+of the gateway itself. Who may submit a run can then read every stored file and the node's key. The
+gateway warns if sign-in is on and no list of allowed workflows is set.
+
 ### Changed
 
 - **A new node shows nothing to callers who are not signed in.** Until now, a file that belonged to

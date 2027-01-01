@@ -65,7 +65,7 @@ Ferrum is a **customer-operated GA4GH gateway** for genomic data and compute. Th
 | External network attacker | Unauth access, SSRF, injection | Auth middleware, SSRF URL policy, input validation (see SECURITY.md) |
 | Stolen / leaked bearer token | Impersonate researcher | Short-lived tokens, optional revocation, TLS |
 | Insider with OS access to gateway host | Read keys / plaintext during decrypt | Operator key custody + host hardening (out of Ferrum code) |
-| Malicious workflow submitter (auth’d) | Abuse compute / exfil via WES | Authz on WES/TES; operator policy on engines |
+| Malicious workflow submitter (auth’d) | Abuse compute / exfil via WES | Authz on WES/TES; operator policy on engines. With `FERRUM_WES_EXECUTOR=local` a workflow has the gateway's own rights, the node key included: see [WES-WORKFLOW-ENGINES.md](WES-WORKFLOW-ENGINES.md) |
 | Compromised dependency | RCE / supply chain | SBOM on release; cargo-deny in CI; dependency-review |
 | Lost / stolen edge device | Offline data exposure | Crypt4GH at rest when enabled; field wipe/runbook |
 
