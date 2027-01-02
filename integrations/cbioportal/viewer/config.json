@@ -1,0 +1,5 @@
+{
+  "ferrum": "http://127.0.0.1:8080",
+  "login": "http://localhost:8180/login",
+  "genomes": { "GRCh37": "hg19", "GRCh38": "hg38" }
+}
