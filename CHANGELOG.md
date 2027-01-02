@@ -1,5 +1,11 @@
 ## [Unreleased]
 
+### Fixed
+
+- **A person from a trusted second broker is not refused for having no visas in the token.** Ferrum
+  asked its own broker for them, which does not know the token and said no. It asks the broker that
+  made the token now, and only brokers named in the configuration.
+
 ## [0.5.27] - 2027-01-02
 
 ### Fixed
