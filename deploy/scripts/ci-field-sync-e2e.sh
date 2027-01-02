@@ -124,10 +124,12 @@ curl -sf -X POST "${EDGE_BASE}/api/v1/ingest/upload" \
 
 export FERRUM_CONFIG="$TMP/edge.toml"
 "$FERRUM_CLI" sync enqueue --all-local --target "$HUB_BASE"
-"$FERRUM_CLI" sync status | grep -q pending
+status="$("$FERRUM_CLI" sync status)" # read to the end first: grep -q closes the pipe early
+grep -q pending <<<"$status"
 "$FERRUM_CLI" sync push --target "$HUB_BASE" --dry-run
 "$FERRUM_CLI" sync push --target "$HUB_BASE" | tee "$TMP/push.log"
-"$FERRUM_CLI" sync status | grep -q completed
+status="$("$FERRUM_CLI" sync status)" # read to the end first: grep -q closes the pipe early
+grep -q completed <<<"$status"
 # The edge fetched the hub's key and printed its fingerprint.
 grep -q "Hub Crypt4GH key 'node' fingerprint sha256:" "$TMP/push.log"
 
