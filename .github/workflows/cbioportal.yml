@@ -1,0 +1,62 @@
+# From a variant in cBioPortal to the reads in Ferrum (integrations/cbioportal): a real cBioPortal,
+# an invented study, sign-in through ga4gh-infra, and a person who clicks.
+name: cBioPortal
+
+on:
+  pull_request:
+    paths:
+      - "integrations/cbioportal/**"
+      - ".github/workflows/cbioportal.yml"
+  schedule:
+    - cron: "40 4 * * 0"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  reads:
+    name: Reads behind a variant in cBioPortal
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    services:
+      postgres:
+        image: public.ecr.aws/docker/library/postgres:16-alpine
+        env:
+          POSTGRES_PASSWORD: only-here
+        ports: ["5432:5432"]
+        options: --health-cmd pg_isready --health-interval 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: Swatinem/rust-cache@v2
+      - name: Ferrum with visa verification
+        run: cargo build --locked -p ferrum-gateway --features external-auth
+      - name: Broker, browser parts
+        run: |
+          pip install -q 'pysam==0.24.1' 'pyjwt[crypto]==2.15.0'
+          npm install --silent --no-save igv@3.9.0 playwright-core@1.57
+          curl -fsSL https://raw.githubusercontent.com/SynapticFour/ga4gh-infra/main/scripts/install.sh | bash
+      - name: cBioPortal
+        run: |
+          git clone -q https://github.com/cBioPortal/cbioportal-docker-compose.git "$RUNNER_TEMP/cbioportal"
+          cd "$RUNNER_TEMP/cbioportal"
+          git log -1 --format='%H %cd'; cat .env docker-compose.yml; ls -R config study | head -40
+          ./init.sh
+      - name: From the variant to the reads
+        env:
+          DATABASE_URL: postgres://postgres:only-here@127.0.0.1:5432/postgres
+          FERRUM_GATEWAY_BIN: ${{ github.workspace }}/target/debug/ferrum-gateway
+        run: |
+          export WORK="$RUNNER_TEMP/work" GA4GH_INFRA_BIN=~/.local/bin/ga4gh-infra GA4GH_INFRA_CONFIG=~/.config/ga4gh-infra
+          integrations/cbioportal/test/run.sh cbioportal "$RUNNER_TEMP/cbioportal"
+      - name: Pictures
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: pictures
+          path: ${{ runner.temp }}/work/out
+      - name: Logs
+        if: failure()
+        run: |
+          tail -40 "$RUNNER_TEMP"/work/{ferrum,broker}.log || true
+          cd "$RUNNER_TEMP/cbioportal" && docker compose ps -a && docker compose logs --tail 80

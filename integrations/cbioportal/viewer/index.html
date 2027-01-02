@@ -1,0 +1,25 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<meta name="referrer" content="no-referrer">
+<title>Reads behind a variant</title>
+<style>
+  body { font: 15px/1.5 system-ui, sans-serif; margin: 0; color: #1b2430; background: #fff }
+  header { padding: 14px 20px; border-bottom: 1px solid #d5dbe1 }
+  h1 { font-size: 19px; margin: 0 }
+  p { margin: 4px 0 0 }
+  button { font: inherit; padding: 6px 14px; margin-top: 10px; cursor: pointer }
+  #igv { padding: 10px 20px }
+  [hidden] { display: none }
+</style>
+<header>
+  <h1 id="title">Reads behind a variant</h1>
+  <p id="message" role="status">Loading</p>
+  <button id="login" hidden>Sign in</button>
+</header>
+<div id="igv"></div>
+<script src="igv.min.js"></script>
+<script src="viewer.js"></script>
+</html>
