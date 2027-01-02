@@ -1,6 +1,6 @@
 # Ferrum — Installations- und Betriebshandbuch
 
-Kurzanleitung für IT-Betrieb und Forschungs-IT. Released join: Git tag **v0.3.2**. Images: `ghcr.io/synapticfour/ferrum:v0.3.2` or `:edge` (HEAD). GitHub Release **Tag** `v0.3.1` Docker omitted `profiles/meta` — do not install that image. Auth-on Clone: `make eval`. Commercial: [COMMERCIAL.md](COMMERCIAL.md).
+Kurzanleitung für IT-Betrieb und Forschungs-IT. Die aktuelle Version steht auf der [Release-Seite](https://github.com/SynapticFour/Ferrum/releases) und in `deploy/.env.example`. Auth-on Clone: `make eval`. Commercial: [COMMERCIAL.md](COMMERCIAL.md).
 
 ---
 
@@ -23,7 +23,7 @@ Kurzanleitung für IT-Betrieb und Forschungs-IT. Released join: Git tag **v0.3.2
 
 **Do not treat demo defaults as pilot evidence.** A stack with `require_auth=false` is intentionally open for local exploration; it is not a customer auth posture.
 
-**WES fail-closed (H2):** When `require_auth=true` / `FERRUM_AUTH__REQUIRE_AUTH=true`, unauthenticated `GET/POST /ga4gh/wes/v1/runs` (and cancel/resume/status/log/tasks) return **HTTP 401**. Service-info remains public. Ingest still requires a Bearer **and** `ferrum:collector` (or admin) — mock-idp Passports alone are not enough; issue a collector visa via IdP or Edge local accounts ([INSTALLATION.md](./INSTALLATION.md) visa table).
+**WES fail-closed (H2):** When `require_auth=true` / `FERRUM_AUTH__REQUIRE_AUTH=true`, unauthenticated `GET/POST /ga4gh/wes/v1/runs` (and cancel/resume/status/log/tasks) return **HTTP 401**. Service-info remains public. Uploading needs a Bearer; registering stored files, batch and ONT ingest also need `ferrum:collector` (or admin) — mock-idp Passports alone are not enough for those; issue a collector visa via IdP or Edge local accounts ([INSTALLATION.md](./INSTALLATION.md) visa table).
 
 **Solum consent teeth (H2.1):** When `[solum]` / `FERRUM_SOLUM__BASE_URL` (+ sidecar token) is set, Ferrum polls Solum `GET /v1/consent/status` for bound DRS byte access and WES `POST /runs`. Binding comes from object metadata / run tags `solum_subject` + `solum_purpose`, or `FERRUM_SOLUM__DEFAULT_SUBJECT` / `DEFAULT_PURPOSE`. Only `status=granted` allows; revoke / unknown / Solum down → **HTTP 403**. Unset `BASE_URL` leaves behaviour unchanged. Contract: Showcase ADR 0001.
 
@@ -65,15 +65,15 @@ See [TESTING.md](../TESTING.md) and [TES-DOCKER-BACKEND.md](./TES-DOCKER-BACKEND
 **Online (empfohlen):**
 
 1. Release von GitHub laden und entpacken, oder Repository klonen.
-2. Konfiguration anlegen: `cp deploy/.env.example .env` — Passwörter ändern und **`FERRUM_VERSION=v0.3.2`** setzen (aktueller Release-Tag). **Pflicht** — ohne diese Variable bricht `./install.sh` ab; es wird nicht automatisch `:latest` verwendet.
+2. Konfiguration anlegen: `cp deploy/.env.example .env` — Passwörter ändern und **`FERRUM_VERSION`** auf den aktuellen Release-Tag setzen (in der Vorlage schon eingetragen). **Pflicht** — ohne diese Variable bricht `./install.sh` ab; es wird nicht automatisch `:latest` verwendet.
 3. Für **Pilot**: Auth-Profil mit `require_auth=true` verwenden (`deploy/configs/pilot.toml` oder `production.toml`) und JWKS setzen — nicht die Demo-Defaults.
 4. `./install.sh` ausführen (startet Stack, prüft `/health`).
 
 **Offline (Air-Gap):**
 
 1. Auf einem Online-Rechner: Release-Artefakt `ferrum-offline-<version>.tar.gz` laden und Prüfsumme mit `SHA256SUMS.txt` verifizieren.
-2. Bundle auf den Zielserver kopieren, entpacken, `./import.sh` ausführen.
-3. In `.env` **`FERRUM_VERSION`** auf dieselbe Version setzen wie im Bundle, dann `./install.sh --offline` ausführen.
+2. Bundle auf den Zielserver kopieren, entpacken, `./import.sh --bundle-dir .` ausführen.
+3. In `.env` **`FERRUM_VERSION`** auf dieselbe Version setzen wie im Bundle, dann `sh install.sh --offline` ausführen.
 
 **Ersten Start prüfen:** Browser oder `curl` → `http://<server>:8080/health` muss **200 OK** liefern. Weboberfläche: `http://<server>:8082`.
 
@@ -105,6 +105,8 @@ Ohne ga4gh-infra läuft Ferrum im Demo-Modus (Keycloak lokal, ohne Clearinghouse
 ## Update & Rollback
 
 **Update:** Neue Version in `.env` (`FERRUM_VERSION`, z. B. `v0.2.1`) — **muss gesetzt sein**, sonst verweigert `./install.sh` den Start. Anschließend `./install.sh` oder `docker compose -f deploy/docker-compose.yml up -d`. Details: `docs/deployment/UPDATE-SOP.md`.
+
+**Update offline:** Neues Bundle in einen eigenen Ordner entpacken, die bisherige `.env` hineinkopieren und darin `FERRUM_VERSION` anpassen, dann `./import.sh --bundle-dir .` und `sh install.sh --offline`. Die Daten liegen in Docker-Volumes und bleiben erhalten. Vorher Datenbank und Objektspeicher sichern.
 
 **Rollback (2 Schritte):** Vorherige `FERRUM_VERSION` in `.env` setzen → `./install.sh` (oder `docker compose … up -d`). Bei Fehlern vorheriges Offline-Bundle erneut importieren.
 

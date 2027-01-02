@@ -2,7 +2,7 @@
 #
 # N4: the lean node's own Access Decision Service.
 #
-#   cp ads.toml.example ads.toml   # fill in the two lines marked EDIT
+#   cp ads.toml.example ads.toml   # fill in the four lines marked EDIT
 #   bash check-ads.sh              # checks this file against .env before you start
 #
 # Two lines here must agree with .env, and nothing enforces that at runtime: the

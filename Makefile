@@ -64,7 +64,8 @@ eval:
 	@./scripts/eval-up.sh
 
 down-eval:
-	$(COMPOSE_BIN) -f deploy/docker-compose.yml -f deploy/docker-compose.pilot-auth-ci.yml down
+	@# Compose reads the whole file also to stop it, and asks for the secret then too.
+	FERRUM_AUTH__JWT_SECRET=not-used-to-stop $(COMPOSE_BIN) -f deploy/docker-compose.yml -f deploy/docker-compose.pilot-auth-ci.yml down
 
 # Zero-risk product proof (CI workspace tests). Live stack: make up.
 test:

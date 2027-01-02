@@ -17,7 +17,7 @@ It exists for two situations:
 
 WES, TES, TRS, Passports, cohorts and workspaces are not in this image. A node that runs
 workflows or issues visas runs the full profile, `deploy/docker-compose.yml`. The lean node
-can **accept** visas from other brokers (see `TRUSTED_ISSUERS` below) — it just does not
+can **accept** visas from other brokers (see `FERRUM_AUTH__TRUSTED_ISSUERS` below) — it just does not
 mint them.
 
 Nor is it a cluster: one process, one disk. It is backed up by copying one volume, and it
@@ -32,12 +32,16 @@ $EDITOR .env
 docker compose up -d
 ```
 
+To try it on your own machine first, set `NODE_DOMAIN=localhost`: Caddy then signs its own
+certificate, and `curl` needs `-k`.
+
 Caddy fetches the certificate for `NODE_DOMAIN` by itself, so that name has to point at
 the machine and ports 80 and 443 have to reach it before the first start.
 
 Check it:
 
 ```sh
+. ./.env
 curl -fsS https://$NODE_DOMAIN/health
 curl -fsS https://$NODE_DOMAIN/ga4gh/drs/v1/service-info
 ```
@@ -50,7 +54,15 @@ curl -fsS https://$NODE_DOMAIN/ga4gh/drs/v1/service-info
 | `NODE_DOMAIN` | The name the node answers on, the name in its DRS ids, and the certificate Caddy fetches. Changing it later changes the ids. |
 | `NODE_NAME`, `NODE_JURISDICTION` | Who this node is in its own audit trail, and under whose law it holds data. They are written into every audit entry, so an auditor can tell this node's records from a partner's. |
 | `BROKER_ISSUER`, `BROKER_JWKS_URL` | The broker your researchers sign in at. The node verifies tokens against that JWKS and accepts nothing else unless you list more below. |
-| `TRUSTED_ISSUERS` | Brokers of other nodes this one accepts, as `issuer=jwks_url` pairs separated by commas. This is what makes the node a federation member rather than an island. Empty is the right value for a node whose researchers all sign in at its own broker. |
+| `FERRUM_AUTH__TRUSTED_ISSUERS` | Brokers of other nodes this one accepts, as `issuer=jwks_url` pairs separated by commas. This is what makes the node a federation member rather than an island. Leave it out for a node whose researchers all sign in at its own broker. |
+
+The image has to be an `-edge-infra` one. The plain `-edge` image is built without the part that
+verifies visas, and then refuses them all.
+
+The broker has to speak GA4GH Passports: the token carries `ga4gh_passport_v1`, or the broker
+answers with it at its UserInfo address. The broker of ga4gh-infra does. A plain OpenID Connect
+server does not, and its tokens are refused. Every researcher who signs in can upload files of
+their own; they read those and the ones that a visa or a dataset opens to them.
 
 Two things are not optional and have no setting: objects are Crypt4GH-encrypted at rest
 with a key that stays on this node's disk, and an upload that is not what it claims to be
@@ -60,8 +72,8 @@ does not become a DRS object (`FERRUM_INGEST__CONTENT_CHECK=reject`).
 
 Two numbers, and they say different things.
 
-**Measured: 19 MB.** A node at rest and under light traffic (service-info, the DRS
-catalog, health) reaches a peak resident size of about 19 MB. That is not an estimate:
+**Measured: 23 MB.** A node at rest and under light traffic (service-info, the DRS
+catalog, health) reaches a peak resident size of about 23 MB. That is not an estimate:
 `check-memory.sh` starts a node the way the compose file starts it, puts requests through
 it, and reads the highest resident memory the kernel recorded for the process (`VmHWM`).
 The check fails above **128 MB**, which is tight enough to catch a regression.
@@ -97,7 +109,7 @@ Service to this stack, on SQLite, and points Ferrum at it: the institute that ho
 data decides about the data, and the hub learns the outcome rather than making it.
 
 ```sh
-cp ads.toml.example ads.toml     # fill in the two lines it asks for
+cp ads.toml.example ads.toml     # fill in the four lines marked EDIT
 bash check-ads.sh                # refuses the mistakes that are otherwise silent
 docker compose -f docker-compose.yml -f docker-compose.ads.yml up -d
 ```
@@ -124,6 +136,18 @@ not swallowed -- but it is a confusing thing to read if you did not expect it.)
 Signed visas are still not minted here: the ADS needs a visa-registry for those, which is
 the full stack. `GET /researchers/:id/signed-visas` refuses and says so. Decisions arrive
 over the API; a committee that wants a browser needs admin-ui, also the full stack.
+
+## Updating it
+
+Back it up (below), put the new image into `FERRUM_IMAGE` in `.env`, and start again:
+
+```sh
+docker compose pull
+docker compose up -d
+```
+
+The database is migrated at the start, and the data stays in its volume. To go back, put the
+old image in again; if that does not serve you, restore the backup.
 
 ## Backing it up
 

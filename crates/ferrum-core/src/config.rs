@@ -106,12 +106,15 @@ pub struct PathogenDataset {
     pub dataset_id: String,
     /// The DUO codes the submitter published, e.g. `["DUO:0000004"]`. Written as the
     /// ontology writes them; `DUO:0000004` and `duo:0000004` are the same code here.
+    #[serde(deserialize_with = "de_string_list")]
     pub duo: Vec<String>,
     /// For DUO:0000026 (user-specific restriction): the subjects allowed, as `sub` claims.
+    #[serde(deserialize_with = "de_string_list")]
     pub users: Vec<String>,
     /// For DUO:0000027 (project-specific restriction): the projects allowed. A reader
     /// proves one with the scope `project:<id>`, which their broker issues; a project
     /// named by the reader alone proves nothing.
+    #[serde(deserialize_with = "de_string_list")]
     pub projects: Vec<String>,
     /// For DUO:0000025 (time limit on use): the last day this dataset may be read,
     /// `YYYY-MM-DD`. A missing or unreadable date refuses, rather than reading forever.
@@ -139,6 +142,7 @@ pub struct DrsConfig {
     /// run directory is not shared with someone else's work, so the operator states where this
     /// is true instead of a global switch.
     #[serde(default)]
+    #[serde(deserialize_with = "de_string_list")]
     pub workflow_input_local_roots: Vec<String>,
 }
 
@@ -325,6 +329,30 @@ fn de_string_list<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Vec<String>,
     })
 }
 
+/// As [`de_string_list`]; an empty text is no list at all.
+fn de_optional_string_list<'de, D: serde::Deserializer<'de>>(
+    d: D,
+) -> Result<Option<Vec<String>>, D::Error> {
+    Ok(Some(de_string_list(d)?).filter(|v| !v.is_empty()))
+}
+
+/// A table of issuers from a file, or the pairs of [`parse_trusted_issuers`] as one text, which
+/// is all that an environment variable can hold.
+fn de_trusted_issuers<'de, D: serde::Deserializer<'de>>(
+    d: D,
+) -> Result<Vec<TrustedIssuer>, D::Error> {
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum ListOrString {
+        List(Vec<TrustedIssuer>),
+        One(String),
+    }
+    Ok(match ListOrString::deserialize(d)? {
+        ListOrString::List(v) => v,
+        ListOrString::One(s) => parse_trusted_issuers(&s),
+    })
+}
+
 /// See [`IngestConfig::content_check`].
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize, serde::Serialize)]
 #[serde(rename_all = "lowercase")]
@@ -363,6 +391,7 @@ pub struct MiiConnectConfig {
     pub enabled: bool,
     /// Active module set (MII default-17 profile defaults).
     #[serde(default = "default_mii_modules")]
+    #[serde(deserialize_with = "de_string_list")]
     pub modules: Vec<String>,
     /// Version tag of vendored profile set.
     #[serde(default = "default_mii_profile_set_version")]
@@ -603,6 +632,7 @@ fn default_smtp_port() -> u16 {
 pub struct SecurityConfig {
     /// Allowed origins (e.g. ["https://ferrum.institution.edu"]). Empty = same-origin only (no permissive CORS).
     #[serde(default)]
+    #[serde(deserialize_with = "de_optional_string_list")]
     pub allowed_origins: Option<Vec<String>>,
     #[serde(default)]
     pub allow_credentials: Option<bool>,
@@ -717,6 +747,7 @@ pub struct OutbreakPolicy {
     pub trigger_pathogen: String,
     /// Passport issuer domains or explicit recipient identifiers.
     #[serde(default)]
+    #[serde(deserialize_with = "de_string_list")]
     pub emergency_recipients: Vec<String>,
     /// `beacon_only` or `full` (full still requires per-object download approval).
     #[serde(default = "default_outbreak_access_level")]
@@ -1002,6 +1033,7 @@ pub struct AuthConfig {
     pub jwks_cache_ttl_secs: u64,
     /// GA4GH Passport / token endpoints to trust. Env: FERRUM_AUTH__PASSPORT_ENDPOINTS
     #[serde(default)]
+    #[serde(deserialize_with = "de_string_list")]
     pub passport_endpoints: Vec<String>,
     /// Expected JWT audience. Env: FERRUM_AUTH__AUDIENCE
     #[serde(default)]
@@ -1037,6 +1069,7 @@ pub struct AuthConfig {
     /// Env: `FERRUM_AUTH__TRUSTED_ISSUERS`, as `issuer=jwks_url` pairs separated by commas
     /// or whitespace, e.g. `https://broker.za.example=https://broker.za.example/jwks.json`.
     #[serde(default)]
+    #[serde(deserialize_with = "de_trusted_issuers")]
     pub trusted_issuers: Vec<TrustedIssuer>,
     /// Optional ADS introspection URL for controlled-access decisions (ga4gh-infra).
     #[serde(default)]
@@ -1141,10 +1174,12 @@ pub struct SyncConfig {
     /// Key id the hub uses for that key (default `node`).
     pub hub_key_id: Option<String>,
     /// Only enqueue when ferrum-meta includes one of these DUO codes (empty = no DUO filter).
+    #[serde(deserialize_with = "de_string_list")]
     pub allowed_duo_codes: Vec<String>,
     /// Require `metadata_ref` on objects before enqueue.
     pub require_metadata_ref: bool,
     /// When set, ferrum-meta individuals must include one of these consent types.
+    #[serde(deserialize_with = "de_string_list")]
     pub allowed_consent_types: Vec<String>,
     /// Outbreak policy name for GISAID package in `ferrum sync export`.
     pub outbreak_policy_on_export: Option<String>,
@@ -1363,6 +1398,7 @@ pub struct WesServiceConfig {
     pub multiqc: Option<MultiQCConfig>,
     /// A08: Allowed workflow URL prefixes (e.g. https://github.com/, file://). Empty = allow all.
     #[serde(default)]
+    #[serde(deserialize_with = "de_string_list")]
     pub allowed_workflow_sources: Vec<String>,
     /// A04: Optional limits (max_workflow_url_length, max_concurrent_runs per owner, etc.). Enforcement is service-level.
     #[serde(default)]
@@ -1386,16 +1422,19 @@ pub struct MultiQCConfig {
     pub enabled: bool,
     /// Workflow types to run MultiQC for, or ["*"] for all.
     #[serde(default)]
+    #[serde(deserialize_with = "de_string_list")]
     pub run_for: Vec<String>,
     #[serde(default = "default_multiqc_image")]
     pub image: String,
     #[serde(default = "default_scan_patterns")]
+    #[serde(deserialize_with = "de_string_list")]
     pub scan_patterns: Vec<String>,
     #[serde(default = "default_report_mime_type")]
     pub report_mime_type: String,
     #[serde(default = "default_report_name_template")]
     pub report_name_template: String,
     #[serde(default = "default_report_tags")]
+    #[serde(deserialize_with = "de_string_list")]
     pub report_tags: Vec<String>,
 }
 

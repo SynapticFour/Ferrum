@@ -57,6 +57,9 @@ if [[ "${OFFLINE_OK}" == "1" ]]; then
   cp VERSIONS.lock install.sh import.sh "${BUNDLE_DIR}/"
   cp scripts/import_offline_bundle.sh "${BUNDLE_DIR}/scripts/"
   cp deploy/docker-compose.yml deploy/.env.example deploy/nginx-demo.conf "${BUNDLE_DIR}/deploy/"
+  # The images arrive by name and tag (see export_offline_bundle.sh); checksums.sha256 covers them.
+  sed -i.bak -E '/^ *image: /s/@sha256:[0-9a-f]{64}//' "${BUNDLE_DIR}/deploy/docker-compose.yml"
+  mv "${BUNDLE_DIR}/deploy/docker-compose.yml.bak" "${STAGING}/"
   mkdir -p "${BUNDLE_DIR}/deploy/object-store"
   cp deploy/object-store/seaweed-s3.json "${BUNDLE_DIR}/deploy/object-store/"
   {

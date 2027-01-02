@@ -25,7 +25,7 @@ x-logging: &logging
 services:
   ferrum:
     # Pin a digest for a node you run for real: a tag can move under you.
-    image: ${FERRUM_IMAGE:?set FERRUM_IMAGE, e.g. ghcr.io/synapticfour/ferrum:v0.5.26-edge@sha256:...}
+    image: ${FERRUM_IMAGE:?set FERRUM_IMAGE, e.g. ghcr.io/synapticfour/ferrum:v0.5.26-edge-infra@sha256:...}
     restart: unless-stopped
     environment:
       FERRUM_BIND: 0.0.0.0:8080
@@ -44,7 +44,8 @@ services:
       FERRUM_AUTH__JWKS_URL: ${BROKER_JWKS_URL:?set BROKER_JWKS_URL}
       # N2: brokers of other nodes this one accepts, as issuer=jwks_url pairs. Empty is
       # fine for a node whose researchers all sign in at its own broker.
-      FERRUM_AUTH__TRUSTED_ISSUERS: ${TRUSTED_ISSUERS:-}
+      # No value here: it is taken from .env, and not set at all when .env has none.
+      FERRUM_AUTH__TRUSTED_ISSUERS:
       # Objects are Crypt4GH at rest. The key stays on this node's disk.
       FERRUM_ENCRYPTION__CRYPT4GH_KEY_DIR: /data/keys
       FERRUM_ENCRYPTION__CRYPT4GH_MASTER_KEY_ID: node
@@ -58,12 +59,8 @@ services:
     cpus: ${LEAN_NODE_CPUS:-1.00}
     volumes:
       - node-data:/data
-    healthcheck:
-      test: ["CMD", "wget", "-q", "-O", "-", "http://localhost:8080/health"]
-      interval: 30s
-      timeout: 5s
-      retries: 5
-      start_period: 30s
+    # No healthcheck here: the image holds one program, and no shell or wget to ask with.
+    # From outside ask https://NODE_DOMAIN/health.
     logging: *logging
     networks: [lean]
 
@@ -80,9 +77,7 @@ services:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy-data:/data
       - caddy-config:/config
-    depends_on:
-      ferrum:
-        condition: service_healthy
+    depends_on: [ferrum]
     logging: *logging
     networks: [lean]
 

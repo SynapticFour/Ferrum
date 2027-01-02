@@ -7,7 +7,7 @@
 # runs its own Access Decision Service and answers that question itself: the institute
 # that holds the data decides about the data.
 #
-#   cp ads.toml.example ads.toml     # then fill in the two lines it asks for
+#   cp ads.toml.example ads.toml     # then fill in the four lines marked EDIT
 #   bash check-ads.sh                # refuses the mistakes that are quiet otherwise
 #   docker compose -f docker-compose.yml -f docker-compose.ads.yml up -d
 #

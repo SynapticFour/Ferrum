@@ -1,5 +1,27 @@
 ## [Unreleased]
 
+### Fixed
+
+Found by following the operator guides on empty machines, which CI now does
+(`customer-guides.yml`, job "Operator guide").
+
+- **A list setting works as an environment variable.** `FERRUM_AUTH__TRUSTED_ISSUERS`, by which a
+  node accepts the brokers of other nodes, stopped the start with "expected a sequence", filled
+  in or empty. So did every other list, except two. They all take one text with commas now.
+- **The lean node starts, and it verifies visas.** Its example file set that variable to an empty
+  text, and Caddy waited for a health check that the image, which holds no shell, could not answer.
+  It also named the `-edge` image, which refuses every visa because it is built without the part
+  that verifies them; it is `-edge-infra` now. In `.env` the setting is called
+  `FERRUM_AUTH__TRUSTED_ISSUERS`, as everywhere else.
+- `check-ads.sh` refused every `ads.toml` that was filled in as asked, because the comments of the
+  example name the same placeholder addresses. Four lines are to be filled in, not two.
+- `make down-eval` stops the stack of `make eval`. It asked for a secret that only `make eval` knew.
+- **The offline bundle installs on a machine without a network.** Its Compose file named the
+  images of Postgres, SeaweedFS, Keycloak and nginx by a digest that an imported image no longer
+  has, so nothing started. `import.sh` looked for a folder that the bundle does not contain, and
+  `install.sh` was not executable. The bundles of earlier versions do not install offline; use one
+  from this version on.
+
 ## [0.5.26] - 2027-01-01
 
 Found by following the guides as a new user on an empty account.
