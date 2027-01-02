@@ -704,16 +704,12 @@ async fn decode_jwt_or_passport(
         // ADR-036/037: an embedded empty list → UserInfo. 401/403 rejects the token;
         // UserInfo unreachable → identity only.
         if visa_jwts.is_empty() && cfg.external_mode {
-            let issuer = cfg
-                .issuer
-                .as_deref()
-                .filter(|s| !s.is_empty())
-                .ok_or(jsonwebtoken::errors::ErrorKind::InvalidToken)?;
+            let issuer = issuer_to_ask(cfg, claims.iss.as_deref())?;
             let exp = claims.exp.unwrap_or(0);
             visa_jwts = if claim_present {
-                crate::userinfo_visas::visas_for_empty_embedded_list(issuer, token, exp).await?
+                crate::userinfo_visas::visas_for_empty_embedded_list(&issuer, token, exp).await?
             } else {
-                crate::userinfo_visas::visas_from_userinfo(issuer, token, exp).await?
+                crate::userinfo_visas::visas_from_userinfo(&issuer, token, exp).await?
             };
         }
         let visas = if cfg.use_clearinghouse {
@@ -1042,6 +1038,24 @@ fn accepted_issuers(cfg: &AuthMiddlewareConfig) -> Vec<String> {
     out
 }
 
+/// The broker whose UserInfo is asked for the visas of a token that carries none: the one that
+/// made the token. A token of a trusted second broker (N2) is unknown to the first, which would
+/// refuse it, and should not be shown it. The answer is always an address of the configuration,
+/// never one that only the token names.
+fn issuer_to_ask(
+    cfg: &AuthMiddlewareConfig,
+    token_iss: Option<&str>,
+) -> Result<String, jsonwebtoken::errors::Error> {
+    let accepted = accepted_issuers(cfg);
+    let iss = token_iss.unwrap_or("").trim_end_matches('/');
+    accepted
+        .iter()
+        .find(|known| *known == iss)
+        .or_else(|| accepted.first())
+        .cloned()
+        .ok_or(jsonwebtoken::errors::ErrorKind::InvalidToken.into())
+}
+
 fn apply_audience(validation: &mut Validation, cfg: &AuthMiddlewareConfig) {
     if let Some(ref aud) = cfg.audience {
         validation.set_audience(&[aud.as_str()]);
@@ -1193,16 +1207,12 @@ async fn decode_passport_via_clearinghouse(
     // UserInfo unreachable → identity only.
     // The signature was verified above, so reading the payload for the claim is safe.
     if passport.visa_jwts.is_empty() && cfg.external_mode {
-        let issuer = cfg
-            .issuer
-            .as_deref()
-            .filter(|s| !s.is_empty())
-            .ok_or(jsonwebtoken::errors::ErrorKind::InvalidToken)?;
+        let issuer = issuer_to_ask(cfg, Some(&passport.iss))?;
         passport.visa_jwts = if crate::userinfo_visas::passport_claim_present(token) {
-            crate::userinfo_visas::visas_for_empty_embedded_list(issuer, token, passport.exp)
+            crate::userinfo_visas::visas_for_empty_embedded_list(&issuer, token, passport.exp)
                 .await?
         } else {
-            crate::userinfo_visas::visas_from_userinfo(issuer, token, passport.exp).await?
+            crate::userinfo_visas::visas_from_userinfo(&issuer, token, passport.exp).await?
         };
     }
     // No Visa JWTs: nothing to verify. The clearinghouse would ask UserInfo again.
@@ -1964,6 +1974,21 @@ mod trusted_issuer_tests {
             issuer: iss.into(),
             jwks_url: jwks.into(),
         }
+    }
+
+    #[test]
+    fn the_visas_are_asked_at_the_broker_that_made_the_token() {
+        let cfg = AuthMiddlewareConfig {
+            issuer: Some("https://own.example/".into()),
+            trusted_issuers: vec![issuer("https://za.example", "https://za.example/jwks.json")],
+            ..AuthMiddlewareConfig::demo()
+        };
+        let ask = |iss| issuer_to_ask(&cfg, iss).unwrap();
+        assert_eq!(ask(Some("https://za.example/")), "https://za.example");
+        assert_eq!(ask(Some("https://own.example")), "https://own.example");
+        // Never an address that only the token names.
+        assert_eq!(ask(Some("https://evil.example")), "https://own.example");
+        assert_eq!(ask(None), "https://own.example");
     }
 
     #[test]
