@@ -5,8 +5,13 @@
   become: true
   vars:
     postgres_version: "16"
-    postgres_listen_addresses: "*"
   tasks:
+    - name: Refuse to start without a database password
+      ansible.builtin.assert:
+        that: vault_ferrum_db_password | default('', true) | length >= 12
+        fail_msg: Set vault_ferrum_db_password (ansible-vault), at least 12 characters.
+        quiet: true
+
     - name: Install PostgreSQL
       ansible.builtin.apt:
         name: "postgresql-{{ postgres_version }}"
@@ -22,7 +27,7 @@
     - name: Ensure Ferrum DB user
       community.postgresql.postgresql_user:
         name: ferrum
-        password: "{{ vault_ferrum_db_password | default('ferrum') }}"
+        password: "{{ vault_ferrum_db_password }}"
         state: present
       become_user: postgres
       no_log: true

@@ -1,5 +1,13 @@
 ## [Unreleased]
 
+### Security
+
+- **A registered address is looked up before a workflow gets it.** Ferrum checked the text of the
+  address only, so a name that leads into the node's network was handed to the engine. A name
+  that this node cannot look up still passes, because behind a proxy only the proxy may know it.
+- **The Ansible playbook for Postgres has no default password.** Without `vault_ferrum_db_password`
+  it set `ferrum`. Now it stops. If you installed with it, change the password.
+
 ### Fixed
 
 - **A person from a trusted second broker is not refused for having no visas in the token.** Ferrum

@@ -492,13 +492,15 @@ impl ferrum_core::WorkflowInputResolver for AppState {
                      this node stores none of its bytes and cannot decrypt them for a workflow"
                 )));
             }
-            ferrum_core::validate_url_ssrf(&key, &ferrum_core::SsrfPolicy::default()).map_err(
-                |e| {
+            // With a look at where the name leads: registration only reads the address, and a
+            // name can point into this network.
+            ferrum_core::validate_url_ssrf_for_handover(&key, &ferrum_core::SsrfPolicy::default())
+                .await
+                .map_err(|e| {
                     E::NoShareableUrl(format!(
                         "the registered URL for {canonical} may not be handed to a workflow: {e}"
                     ))
-                },
-            )?;
+                })?;
             return Ok(ferrum_core::ResolvedWorkflowInput {
                 url: key,
                 named_url: None,
