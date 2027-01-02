@@ -5,7 +5,8 @@
   add_reads_links.py --study STUDY-FOLDER --samples samples.tsv --viewer https://reads.example.org/
 
 Reads the study's meta_mutations.txt and the mutation file it names, and writes both again with one
-more column, "Reads Link". cBioPortal shows it in its tables: no change to cBioPortal is needed.
+more column, "Reads Link". cBioPortal shows such a column as plain text; viewer/cbioportal-links.js,
+which cBioPortal loads by its own setting, turns it into a link. cBioPortal itself stays unchanged.
 Run it before metaImport.py. Running it again replaces the links.
 
 samples.tsv: a header line, then one line for each sample, separated by tabs:

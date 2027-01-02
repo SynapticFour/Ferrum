@@ -3,8 +3,8 @@
 # Everything together on this computer: the broker of ga4gh-infra, Ferrum, the viewer, and a person
 # in a browser.
 #   run.sh small                 invented genome, starts at a link; needs Postgres (DATABASE_URL)
-#   run.sh cbioportal FOLDER     the same through a real cBioPortal; FOLDER is a clone of
-#                                github.com/cBioPortal/cbioportal-docker-compose. Needs Docker.
+#   run.sh cbioportal FOLDER     the same through a real cBioPortal; FOLDER is its
+#                                cbioportal-docker-compose, config and data set up. Needs Docker.
 # FERRUM_GATEWAY_BIN: built with --features external-auth. GA4GH_INFRA_BIN and its configuration
 # GA4GH_INFRA_CONFIG: from ga4gh-infra's scripts/install.sh.
 set -euo pipefail
@@ -18,7 +18,7 @@ echo "== study and reads"
 if [ "$mode" = small ]; then python3 "$here/test/make_study.py" "$work" --small; else python3 "$here/test/make_study.py" "$work"; fi
 
 echo "== the page"
-cp "$here"/viewer/{index.html,viewer.js} node_modules/igv/dist/igv.min.js "$work/page/"
+cp "$here"/viewer/{index.html,viewer.js,cbioportal-links.js} node_modules/igv/dist/igv.min.js "$work/page/"
 genomes='{"GRCh37":"hg19"}'
 if [ "$mode" = small ]; then
   cp "$work"/ref.fa* "$work/page/"
@@ -68,7 +68,10 @@ if [ "$mode" = cbioportal ]; then
   echo "== cBioPortal"
   cd "$2"
   cp -r "$work/study" study/reads_demo
-  echo "skin.mutation_table.namespace_column.show_by_default=true" >>config/application.properties
+  echo '{"custom_js_urls":"http://localhost:8095/cbioportal-links.js"}' >study/frontend.json
+  printf '\n%s\n' skin.mutation_table.namespace_column.show_by_default=true frontend.config=file:/study/frontend.json >>config/application.properties
+  # Nothing but cBioPortal itself on this computer's ports: the broker uses 9000 too.
+  printf 'services:\n  cbioportal-database:\n    ports: !reset []\n' >docker-compose.override.yml
   docker compose up -d --quiet-pull
   answers http://localhost:8080/api/health 300 || { docker compose ps -a; docker compose logs --tail 60; exit 1; }
   docker compose exec -T cbioportal metaImport.py -u http://cbioportal:8080 -s study/reads_demo/ -o

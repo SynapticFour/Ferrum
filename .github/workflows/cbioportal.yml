@@ -38,10 +38,14 @@ jobs:
           curl -fsSL https://raw.githubusercontent.com/SynapticFour/ga4gh-infra/main/scripts/install.sh | bash
       - name: cBioPortal
         run: |
-          git clone -q https://github.com/cBioPortal/cbioportal-docker-compose.git "$RUNNER_TEMP/cbioportal"
+          # github.com/cBioPortal is not public since 25 December 2026. This is a public copy of
+          # its repository (Apache-2.0), at a fixed commit. The program comes from Docker Hub.
+          git clone -q https://github.com/se4bio/cbioportal-docker-compose.git "$RUNNER_TEMP/cbioportal"
           cd "$RUNNER_TEMP/cbioportal"
-          git log -1 --format='%H %cd'; cat .env docker-compose.yml; ls -R config study | head -40
-          ./init.sh
+          git checkout -q f3f369ee77cf0964f7fffe7e4d3a3b1e92a69982
+          (cd config && ./init.sh)
+          (cd data && ./init.sh)
+          ls -la config data
       - name: From the variant to the reads
         env:
           DATABASE_URL: postgres://postgres:only-here@127.0.0.1:5432/postgres
@@ -58,5 +62,5 @@ jobs:
       - name: Logs
         if: failure()
         run: |
-          tail -40 "$RUNNER_TEMP"/work/{ferrum,broker}.log || true
+          tail -n 40 "$RUNNER_TEMP"/work/ferrum.log "$RUNNER_TEMP"/work/broker.log || true
           cd "$RUNNER_TEMP/cbioportal" && docker compose ps -a && docker compose logs --tail 80
