@@ -2,13 +2,10 @@
 # an invented study, sign-in through ga4gh-infra, and a person who clicks.
 name: cBioPortal
 
+# Only by hand, and not yet: on 22 and 23 December 2026 secrets of cBioPortal's own CI were exposed,
+# Docker Hub logins among them (https://safedep.io/blog/frappe-cbioportal-ci-secrets). Before the
+# first run, take an image by its digest that cBioPortal has confirmed, or one from before that day.
 on:
-  pull_request:
-    paths:
-      - "integrations/cbioportal/**"
-      - ".github/workflows/cbioportal.yml"
-  schedule:
-    - cron: "40 4 * * 0"
   workflow_dispatch:
 
 permissions:

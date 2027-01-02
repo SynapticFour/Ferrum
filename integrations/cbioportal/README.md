@@ -45,5 +45,6 @@ On 2 January 2027, with `test/run.sh small`, in Chrome, with invented reads: ope
 through ga4gh-infra, be refused, get access to the workspace, see tumour and normal. The page counted
 13 of 37 reads with the variant in the tumour and 0 of 37 in the normal. The files were encrypted.
 
-**Not tried yet: a real cBioPortal.** How it shows the column and loads the script was read in its
+**Not tried yet: a real cBioPortal.** Secrets of its CI were exposed on 22 and 23 December 2026, so the
+test waits for an image that is known to be clean. How it shows the column and loads the script was read in its
 source (frontend of 14 December 2026), not seen. Also open: CRAM files, and whole genomes.
