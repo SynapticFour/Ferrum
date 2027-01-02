@@ -58,6 +58,6 @@ Uninstall: [INSTALLATION.md](INSTALLATION.md#uninstall). Resource notes for edge
 
 Operator matrix: [OPERATOR-TRUST.md](OPERATOR-TRUST.md). Install variants: [INSTALLATION.md](INSTALLATION.md). TES Docker: [TES-DOCKER-BACKEND.md](TES-DOCKER-BACKEND.md).
 
-Images: every release has its own tag, such as `ghcr.io/synapticfour/ferrum:v0.5.26-edge`. `ghcr.io/synapticfour/ferrum:edge` follows the newest state of the code.
+Images: every release has its own tag, such as `ghcr.io/synapticfour/ferrum:v0.5.27-edge`. `ghcr.io/synapticfour/ferrum:edge` follows the newest state of the code.
 
 Next: [ARCHITECTURE.md](ARCHITECTURE.md) · [FOR-EVALUATORS.md](FOR-EVALUATORS.md) · [GA4GH.md](GA4GH.md).

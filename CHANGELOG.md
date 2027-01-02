@@ -1,5 +1,7 @@
 ## [Unreleased]
 
+## [0.5.27] - 2027-01-02
+
 ### Fixed
 
 Found by following the operator guides on empty machines, which CI now does
@@ -21,6 +23,11 @@ Found by following the operator guides on empty machines, which CI now does
   has, so nothing started. `import.sh` looked for a folder that the bundle does not contain, and
   `install.sh` was not executable. The bundles of earlier versions do not install offline; use one
   from this version on.
+
+### Changed
+
+- ga4gh-infra v0.2.20: its native installation starts, with secrets of its own, and the agreement
+  registry takes profiles only with a key.
 
 ## [0.5.26] - 2027-01-01
 
