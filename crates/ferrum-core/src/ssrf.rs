@@ -140,6 +140,23 @@ pub async fn validate_url_ssrf_resolved(url: &str, policy: &SsrfPolicy) -> Resul
     Ok(())
 }
 
+/// Like [`validate_url_ssrf_resolved`], for an address that another program will fetch. A name
+/// that this node cannot look up passes: behind a proxy only the proxy may know it, and the
+/// other program then fails on its own.
+pub async fn validate_url_ssrf_for_handover(url: &str, policy: &SsrfPolicy) -> Result<()> {
+    validate_url_ssrf(url, policy)?;
+    let parsed =
+        Url::parse(url).map_err(|_| FerrumError::ValidationError("invalid URL".to_string()))?;
+    if let Some(Host::Domain(host)) = parsed.host() {
+        let port = parsed.port_or_known_default().unwrap_or(443);
+        if let Err(e) = tokio::net::lookup_host((host, port)).await {
+            tracing::warn!(host, error = %e, "cannot look up the host of a registered address");
+            return Ok(());
+        }
+    }
+    validate_url_ssrf_resolved(url, policy).await
+}
+
 /// Looks names up and keeps only addresses the policy allows. The check happens at the
 /// lookup the connection uses, so a name cannot answer differently between check and use.
 struct PolicyResolver(Arc<SsrfPolicy>);
@@ -202,6 +219,32 @@ impl SafeHttpClient {
 mod tests {
     use super::*;
     use std::net::IpAddr;
+
+    #[tokio::test]
+    async fn handover_refuses_a_name_that_leads_inside_and_passes_an_unknown_one() {
+        let policy = SsrfPolicy::default();
+        // Linux names ::1 so in /etc/hosts; the text of the address does not give it away.
+        let inside = "https://ip6-localhost/x";
+        if tokio::net::lookup_host(("ip6-localhost", 443))
+            .await
+            .is_ok()
+        {
+            assert!(validate_url_ssrf(inside, &policy).is_ok());
+            assert!(validate_url_ssrf_for_handover(inside, &policy)
+                .await
+                .is_err());
+        }
+        assert!(
+            validate_url_ssrf_for_handover("https://nobody.invalid/x", &policy)
+                .await
+                .is_ok()
+        );
+        assert!(
+            validate_url_ssrf_for_handover("https://127.0.0.1/x", &policy)
+                .await
+                .is_err()
+        );
+    }
 
     fn refused(url: &str) -> bool {
         let policy = SsrfPolicy {

@@ -85,7 +85,8 @@ pub use security::{
     SecurityEventLogger,
 };
 pub use ssrf::{
-    is_private_ip, validate_url_ssrf, validate_url_ssrf_resolved, SafeHttpClient, SsrfPolicy,
+    is_private_ip, validate_url_ssrf, validate_url_ssrf_for_handover, validate_url_ssrf_resolved,
+    SafeHttpClient, SsrfPolicy,
 };
 pub use types::{
     AccessMethod, AccessType, AccessUrl, Checksum, DrsObject, Organization, ServiceInfo,

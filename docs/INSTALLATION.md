@@ -258,7 +258,7 @@ ansible-playbook playbooks/install-ferrum.yml -i inventory/hpc.yml
 - **compute_nodes** — Slurm workers; WES/TES submit jobs here. (LSF is not implemented.)
 - **storage_nodes** — NFS or MinIO; Ferrum data and DRS objects.
 
-Use **vault** for secrets (`vault_ferrum_db_password`, etc.). SLURM integration is configured via WES/TES executor settings (e.g. `workflow_engine_params` and Ferrum config).
+Use **vault** for secrets. `vault_ferrum_db_password` is required: `install-postgres.yml` stops without it. SLURM integration is configured via WES/TES executor settings (e.g. `workflow_engine_params` and Ferrum config).
 
 ---
 

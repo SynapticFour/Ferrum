@@ -44,6 +44,8 @@ Ferrum **WES** routes runs to an executor from **`workflow_type`** (and optional
 
 **A workflow that runs this way is a program with Ferrum's own rights.** It can read what the gateway can read: every stored file, the node's secret key and the database password, whatever the access rules say. So let only people you trust with all of that submit runs, or list the workflows you allow in `allowed_workflow_sources`, or send runs to a TES, where each task has a container of its own. With sign-in on and no such list, the gateway logs a warning at start.
 
+The list is an offer, not a duty. The [WES specification](https://ga4gh.github.io/workflow-execution-service-schemas/docs/) asks a server to check that a caller may submit runs and leaves the rules to whoever runs it. It names no allowlist and says nothing about workflows from strangers.
+
 **Attached `nextflow.config`:** Nextflow runs this file as code when it starts. If `allowed_workflow_sources` is set, a run request that attaches one is refused with 400. Put site settings into the allowed workflow itself or into `$NXF_HOME/config`. Without an allowlist the attachment is accepted, because a caller can run any workflow there anyway. On a shared server, set the allowlist.
 
 **WDL without TES** needs one setting first, see [WDL](#wdl-imports-and-engine).
